@@ -106,6 +106,7 @@ nav:
           - Folder layout: agents/layout.md
           - Getting data into a Phase: agents/data.md
       - Writing an Agent:
+          - Build on the canvas: agents/canvas.md
           - The agent chat: agents/authoring-chat.md
           - Prepared work: agents/prepared-work.md
           - "Example: weekly sales digest": agents/example.md
@@ -135,6 +136,7 @@ nav:
           - architecture/decisions.md
           - "0006: An Agent keeps its state in its folder": adr/0006-an-agent-keeps-its-state-in-its-folder.md
           - "0007: The analytics agent cannot run an Agent": adr/0007-the-analytics-agent-cannot-run-an-agent.md
+          - "0008: The canvas is a view of the folder": adr/0008-the-canvas-is-a-view-of-the-folder.md
   - Reference:
       - API:
           - api/index.md

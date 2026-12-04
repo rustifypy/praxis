@@ -5,6 +5,7 @@ import * as api from "../api";
 import type { Upload } from "../api";
 import { duration, useElapsed } from "../hooks";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 export interface ComposerHandle {
   fill: (text: string) => void;
@@ -150,7 +151,7 @@ export function Composer({
                     void api.deleteChatFile(chatId!, file.path).catch(() => {});
                   }}
                 >
-                  ✕
+                  <Icon name="close" size={11} />
                 </button>
               </span>
             ))}
@@ -192,14 +193,15 @@ export function Composer({
           className="attach-add"
           disabled={disabled || busy}
           title="Attach a file"
+          aria-label="Attach a file"
           onClick={() => picker.current?.click()}
         >
-          +
+          <Icon name="plus" />
         </Button>
 
         {busy ? (
           <Button variant="danger" className="stop" onClick={onStop} title="Stop the agent">
-            <span className="square" /> Stop
+            <Icon name="stop" size={12} /> Stop
           </Button>
         ) : (
           <Button variant="primary" className="send" onClick={submit} disabled={disabled || !value.trim()}>
@@ -207,6 +209,13 @@ export function Composer({
           </Button>
         )}
       </div>
+
+      {!disabled && (
+        <p className="composer-hint">
+          <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. Drop a
+          file anywhere to attach it.
+        </p>
+      )}
     </div>
   );
 }

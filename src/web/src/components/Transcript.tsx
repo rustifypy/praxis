@@ -2,7 +2,9 @@ import * as api from "../api";
 import type { Item } from "../types";
 
 import { Answer } from "./Answer";
+import { Button } from "./Button";
 import { FileBlock } from "./FileBlock";
+import { Icon } from "./Icon";
 import { Proposal } from "./Proposal";
 import { ResultBlock } from "./ResultBlock";
 import { Thinking } from "./Thinking";
@@ -21,12 +23,15 @@ export function Transcript({
   chatId,
   approve,
   proposals,
+  onRetry,
 }: {
   items: Item[];
   chatId: string;
   /** Where approval answers go; a Run passes its own route, a chat omits it. */
   approve?: (choice: "yes" | "always" | "no") => Promise<unknown>;
   proposals?: Proposals;
+  /** Asks the last question again. Offered only under an error that ends the transcript. */
+  onRetry?: () => void;
 }) {
   return (
     <>
@@ -130,8 +135,14 @@ export function Transcript({
             );
           case "error":
             return (
-              <div key={i} className="row error">
-                {item.message}
+              <div key={i} className="row error" role="alert">
+                <Icon name="alert" />
+                <span className="error-text">{item.message}</span>
+                {onRetry && i === items.length - 1 && (
+                  <Button size="sm" onClick={onRetry}>
+                    Try again
+                  </Button>
+                )}
               </div>
             );
         }

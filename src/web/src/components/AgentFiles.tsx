@@ -36,7 +36,7 @@ export function AgentFiles({
         title={path}
       >
         <span className={`tree-mark ${unsaved.has(path) ? "dirty" : ""}`} aria-hidden />
-        {label}
+        <span className="tree-name">{label}</span>
       </button>
     </li>
   );

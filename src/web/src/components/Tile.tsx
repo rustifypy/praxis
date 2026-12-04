@@ -4,6 +4,7 @@ import { formatCell } from "../format";
 import type { ChartSpec, TileChart, TileResultRow, TileRow } from "../types";
 import { Empty } from "./Empty";
 import { ResultChart } from "./ResultChart";
+import { Icon } from "./Icon";
 
 /**
  * One tile. The window label comes from `resolved_ranges`, the only way to tell a moving window
@@ -89,10 +90,12 @@ export function Tile({
             onNudge(delta);
           }}
         >
-          <span aria-hidden="true">⠿</span>
+          <Icon name="grip" />
         </button>
-        <h3>{tile.title}</h3>
-        {window && <span className="dash-tile-window">{window}</span>}
+        <div className="dash-tile-titles">
+          <h3 title={tile.title}>{tile.title}</h3>
+          {window && <span className="dash-tile-window">{window}</span>}
+        </div>
         {columns > 1 && (
           <button
             className="dash-span"

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ago, dayGroup } from "../hooks";
 import type { Chat } from "../types";
-import { Button } from "./Button";
+import { Button, IconButton } from "./Button";
 import { Empty } from "./Empty";
 
 /** Renames and deletes in place rather than through `window.prompt`/`confirm`. */
@@ -89,27 +89,25 @@ function Row({
         </span>
       ) : (
         <span className="chat-actions">
-          <Button
-            variant="subtle"
+          <IconButton
+            name="edit"
+            label="Rename"
             size="sm"
-            icon
-            title="Rename"
             onClick={(e) => {
               e.stopPropagation();
               setEditing(true);
             }}
-          >
-            ✎
-          </Button>
-          <Button
-            title="Delete"
+          />
+          <IconButton
+            name="trash"
+            label="Delete"
+            size="sm"
+            variant="danger"
             onClick={(e) => {
               e.stopPropagation();
               setConfirming(true);
             }}
-          >
-            ×
-          </Button>
+          />
         </span>
       )}
     </div>
@@ -153,9 +151,15 @@ export function ChatNav({
     <aside className="nav">
       <header className="nav-head">
         <h2>Chats</h2>
-        <Button className="nav-add" onClick={onCreate} title="New chat  ⌘K" aria-label="New chat">
-          +
-        </Button>
+        <IconButton
+          name="plus"
+          size="sm"
+          variant="default"
+          className="nav-add"
+          label="New chat"
+          title="New chat  ⌘K"
+          onClick={onCreate}
+        />
       </header>
 
       {chats.length > 4 && (

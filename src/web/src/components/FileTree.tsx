@@ -51,7 +51,7 @@ export function FileTree({
                       className={`tree-mark ${unsaved.has(path) ? "dirty" : dirty.has(path) ? "staged" : ""}`}
                       aria-hidden
                     />
-                    {path.slice(prefix.length)}
+                    <span className="tree-name">{path.slice(prefix.length)}</span>
                   </button>
                 </li>
               ))}

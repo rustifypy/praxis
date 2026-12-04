@@ -56,13 +56,15 @@ not match is not a Phase and is skipped, so you can keep notes beside your Phase
 - `015` is *fifteen*. It runs after `02`, not between `01` and `02`.
 - Two Phases with the same number is an error.
 
-To **insert a step**, rename the folders after it (`02_compute` → `03_compute`) and update every
-`working:` path that names a renamed folder. A path you miss fails that Phase at run time with
-"input missing", because the check before a run can only see that the number is earlier.
+To **insert a step**, use **Add before** / **Add after** on the [canvas](canvas.md#adding-moving-and-deleting-a-phase):
+it renames the folders after it (`02_compute` → `03_compute`) and rewrites every file that names a
+renamed folder. By hand, you do both yourself — and a `working:` path you miss fails that Phase at
+run time with "input missing", because the check before a run can only see that the number is
+earlier.
 
 ### What can be written as part of the definition
 
-The agent chat and the Edit tab may write only these paths, and are refused with a reason for
+The agent chat, the canvas and the Files view may write only these paths, and are refused with a reason for
 anything else:
 
 - `agent.yml`, `CONTEXT.md`
@@ -72,7 +74,7 @@ anything else:
 - `phases/NN_name/queries/<name>.json`
 
 `runs/`, `chat.json` and `run.lock` are records of what ran and are never part of the definition.
-A run's outputs can be edited, but only at a Gate, through the Runs page.
+A run's outputs can be edited, but only at a Gate, on the Run tab.
 
 ## A run
 

@@ -490,13 +490,15 @@ async def _model_phase(
         async def in_this_phase(_turn_id: str, event: Event) -> None:
             await append(phase.dir_name, event)
 
-        failed = False
+        failed = ""
         async for event in run_turn(build, in_this_phase, thread, "Begin this Phase.", cancel):
             if event.type == "error":
-                failed = True
+                failed = event.data.get("message") or "the phase's model ended in an error"
             yield event
         if failed:
-            raise RunFailed("the phase's model ended in an error")
+            # The model's own words, so the Phase and the Run say what went wrong, not that
+            # something did.
+            raise RunFailed(failed)
 
 
 async def _listing(workspace: str) -> set[str]:

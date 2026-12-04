@@ -4,13 +4,26 @@ import { healthOf, servingNote } from "../sources";
 /** What this conversation is querying, in one line; the chip links to the data page. */
 export function ChatHeader({
   source,
+  reading,
   cubeUrl,
   onShowData,
 }: {
   source: SourceRow | null;
+  /** The connection has not been read yet, which is not the same as there being none. */
+  reading: boolean;
   cubeUrl: string;
   onShowData: () => void;
 }) {
+  if (!source && reading) {
+    return (
+      <header className="chat-head">
+        <span className="src-chip reading" aria-busy="true">
+          <span className="health-dot" />
+          <span className="src-chip-meta">Checking the connection…</span>
+        </span>
+      </header>
+    );
+  }
   if (!source) {
     return (
       <header className="chat-head">

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { formatCell, formatTick } from "../format";
+import { useWidth } from "../hooks";
 import type { ChartSpec, ResultColumn } from "../types";
 
 /**
@@ -8,17 +9,23 @@ import type { ChartSpec, ResultColumn } from "../types";
  * draws it, and the marks use the app's own series tokens in both themes.
  */
 
-/** Logical canvas. The SVG scales to its container, so these are ratios, not pixels. */
+/** Pixels. Each SVG is drawn at its frame's measured width and this height, at 1:1, so a tick
+ *  is the same 11px on a full-width tile as in a narrow chat column. W is only the width
+ *  assumed before the frame has been measured. */
 const W = 720;
-const H = 240;
-const PAD = { l: 58, r: 14, t: 14, b: 30 };
-const PLOT_W = W - PAD.l - PAD.r;
+const H = 220;
+const PAD = { l: 58, r: 14, t: 10, b: 30 };
 const PLOT_H = H - PAD.t - PAD.b;
 
-const BAR_MAX = 24;
+/** The widest a bar gets, and the share of its band it may fill: three bars across a wide
+ *  tile stay bars rather than becoming blocks. */
+const BAR_MAX = 40;
+const BAR_SHARE = 0.6;
 const CORNER = 4;
-/** Room for roughly this many x labels before they touch; above it, labels are thinned. */
+/** The most x labels an axis shows however wide it is; fewer when they would not fit. */
 const MAX_TICKS = 9;
+/** Air between two x labels, in pixels. */
+const TICK_GAP = 16;
 /** Approximate width of one 11px tick character, to fit labels without measuring text. */
 const CHAR_W = 6;
 /** Below this many characters a truncated label says nothing, so thin instead. */
@@ -73,6 +80,7 @@ function barPath(x: number, w: number, from: number, to: number): string {
 
 export function ResultChart({ spec, columns, rows }: ChartProps) {
   const [active, setActive] = useState<number | null>(null);
+  const [frame, w] = useWidth<HTMLDivElement>(W);
   const byId = useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
 
   const measure = byId.get(spec.y[0]);
@@ -158,12 +166,13 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
     : (series.flatMap((s) => s.points.map((p) => p.value)).filter((v) => v !== null) as number[]);
   const { lo, hi, ticks } = niceTicks(Math.min(...flat), Math.max(...flat));
 
+  const plotW = w - PAD.l - PAD.r;
   const y = (value: number) => PAD.t + PLOT_H - ((value - lo) / (hi - lo)) * PLOT_H;
-  const band = PLOT_W / xs.length;
+  const band = plotW / xs.length;
   // A line's points sit on the gridline; a bar's sit in the middle of its band.
   const x = (i: number) =>
     continuous
-      ? PAD.l + (xs.length === 1 ? PLOT_W / 2 : (i / (xs.length - 1)) * PLOT_W)
+      ? PAD.l + (xs.length === 1 ? plotW / 2 : (i / (xs.length - 1)) * plotW)
       : PAD.l + band * (i + 0.5);
 
   const baseline = y(Math.max(lo, Math.min(0, hi)));
@@ -172,7 +181,11 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
   // them; a time axis thins. Bars thin too only when a band can't fit a useful prefix.
   const fit = Math.floor(band / CHAR_W);
   const truncate = bars && fit >= MIN_CHARS;
-  const every = truncate ? 1 : Math.ceil(xs.length / MAX_TICKS);
+  // Thinned to what fits at this width: the axis is drawn at 1:1, so a third-width tile has a
+  // third of the room, and a fixed count lets ten-character dates run into each other.
+  const longest = Math.max(...xs.map((label) => formatCell(label, axis).length));
+  const room = Math.max(2, Math.floor(plotW / (longest * CHAR_W + TICK_GAP)));
+  const every = truncate ? 1 : Math.ceil(xs.length / Math.min(MAX_TICKS, room));
 
   return (
     <div className="res-chart">
@@ -187,19 +200,26 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
         </ul>
       )}
 
-      <div className="res-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${measure.label} by ${axis.label}`}>
+      <div className="res-plot" ref={frame}>
+        <span className="res-axis-title">{measure.label}</span>
+        <svg
+          width={w}
+          height={H}
+          viewBox={`0 0 ${w} ${H}`}
+          role="img"
+          aria-label={`${measure.label} by ${axis.label}`}
+        >
           {ticks.map((tick) => (
             <g key={tick}>
               <line
                 className="res-grid"
                 x1={PAD.l}
-                x2={W - PAD.r}
+                x2={w - PAD.r}
                 y1={y(tick)}
                 y2={y(tick)}
               />
               <text className="res-tick res-tick-y" x={PAD.l - 8} y={y(tick) + 4}>
-                {formatTick(tick, measure)}
+                {formatTick(tick, measure, ticks)}
               </text>
             </g>
           ))}
@@ -217,7 +237,7 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
 
           {spec.type === "grouped_bar"
             ? xs.map((label, i) => {
-                const slotW = Math.min(BAR_MAX, Math.max(2, (band - 4) / series.length));
+                const slotW = Math.min(BAR_MAX, Math.max(2, (band * BAR_SHARE) / series.length));
                 const groupW = slotW * series.length;
                 return series.map((s, si) => {
                   const value = s.points[i].value;
@@ -240,7 +260,7 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
               })
             : spec.type === "stacked_bar" && stacks
               ? xs.map((label, i) => {
-                  const width = Math.min(BAR_MAX, Math.max(2, band - 2));
+                  const width = Math.min(BAR_MAX, Math.max(2, band * BAR_SHARE));
                   return series.map((s, si) => {
                     if (!s.points[i].value) return null;
                     const top = y(stacks[si][i]);
@@ -264,7 +284,7 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
                     const value = series[0].points[i].value;
                     if (value === null) return null;
                     // Capped, not fitted: the leftover air separates bars without a stroke.
-                    const width = Math.min(BAR_MAX, Math.max(2, band - 2));
+                    const width = Math.min(BAR_MAX, Math.max(2, band * BAR_SHARE));
                     return (
                       <path
                         key={label}
@@ -314,7 +334,7 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
                     </g>
                   ))}
 
-          <line className="res-axis" x1={PAD.l} x2={W - PAD.r} y1={baseline} y2={baseline} />
+          <line className="res-axis" x1={PAD.l} x2={w - PAD.r} y1={baseline} y2={baseline} />
 
           {active !== null && continuous && (
             <g>
@@ -358,7 +378,7 @@ export function ResultChart({ spec, columns, rows }: ChartProps) {
         {active !== null && (
           <div
             className="res-tip"
-            style={{ left: `${Math.min(88, Math.max(12, (x(active) / W) * 100))}%` }}
+            style={{ left: `${Math.min(88, Math.max(12, (x(active) / w) * 100))}%` }}
           >
             <div className="res-tip-x">{formatCell(xs[active], axis)}</div>
             {series.map((s) => (
@@ -655,6 +675,7 @@ function Donut({ spec, columns, rows }: ChartProps) {
 }
 
 function HBar({ spec, columns, rows }: ChartProps) {
+  const [frame, w] = useWidth<HTMLDivElement>(W);
   const byId = new Map(columns.map((c) => [c.id, c]));
   const axis = byId.get(spec.x);
   const measure = byId.get(spec.y[0]);
@@ -666,12 +687,14 @@ function HBar({ spec, columns, rows }: ChartProps) {
   }));
   const top = Math.max(...bars.map((b) => b.value), 0) || 1;
   const height = bars.length * HBAR_ROW + 8;
-  const plot = W - HBAR_LABEL - 70;
+  const plot = w - HBAR_LABEL - 70;
 
   return (
-    <div className="res-plot">
+    <div className="res-plot" ref={frame}>
       <svg
-        viewBox={`0 0 ${W} ${height}`}
+        width={w}
+        height={height}
+        viewBox={`0 0 ${w} ${height}`}
         role="img"
         aria-label={`${measure.label} by ${axis.label}`}
       >
@@ -710,6 +733,7 @@ function HBar({ spec, columns, rows }: ChartProps) {
 }
 
 function Scatter({ spec, columns, rows }: ChartProps) {
+  const [frame, w] = useWidth<HTMLDivElement>(W);
   const byId = new Map(columns.map((c) => [c.id, c]));
   const across = byId.get(spec.x);
   const up = byId.get(spec.y[0]);
@@ -722,23 +746,31 @@ function Scatter({ spec, columns, rows }: ChartProps) {
 
   const xs = niceTicks(Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x)));
   const ys = niceTicks(Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y)));
-  const px = (v: number) => PAD.l + ((v - xs.lo) / (xs.hi - xs.lo)) * PLOT_W;
+  const plotW = w - PAD.l - PAD.r;
+  const px = (v: number) => PAD.l + ((v - xs.lo) / (xs.hi - xs.lo)) * plotW;
   const py = (v: number) => PAD.t + PLOT_H - ((v - ys.lo) / (ys.hi - ys.lo)) * PLOT_H;
 
   return (
-    <div className="res-plot">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${up.label} against ${across.label}`}>
+    <div className="res-plot" ref={frame}>
+      <span className="res-axis-title">{up.label}</span>
+      <svg
+        width={w}
+        height={H}
+        viewBox={`0 0 ${w} ${H}`}
+        role="img"
+        aria-label={`${up.label} against ${across.label}`}
+      >
         {ys.ticks.map((tick) => (
           <g key={tick}>
-            <line className="res-grid" x1={PAD.l} x2={W - PAD.r} y1={py(tick)} y2={py(tick)} />
+            <line className="res-grid" x1={PAD.l} x2={w - PAD.r} y1={py(tick)} y2={py(tick)} />
             <text className="res-tick res-tick-y" x={PAD.l - 8} y={py(tick) + 4}>
-              {formatTick(tick, up)}
+              {formatTick(tick, up, ys.ticks)}
             </text>
           </g>
         ))}
         {xs.ticks.map((tick) => (
           <text className="res-tick" key={tick} x={px(tick)} y={H - 10} textAnchor="middle">
-            {formatTick(tick, across)}
+            {formatTick(tick, across, xs.ticks)}
           </text>
         ))}
         {points.map((point, i) => (
@@ -751,13 +783,14 @@ function Scatter({ spec, columns, rows }: ChartProps) {
             style={{ fill: "var(--series-1)" }}
           />
         ))}
-        <line className="res-axis" x1={PAD.l} x2={W - PAD.r} y1={py(ys.lo)} y2={py(ys.lo)} />
+        <line className="res-axis" x1={PAD.l} x2={w - PAD.r} y1={py(ys.lo)} y2={py(ys.lo)} />
       </svg>
     </div>
   );
 }
 
 function Heatmap({ spec, columns, rows }: ChartProps) {
+  const [frame, w] = useWidth<HTMLDivElement>(W);
   const byId = new Map(columns.map((c) => [c.id, c]));
   const axis = byId.get(spec.x);
   const down = spec.series ? byId.get(spec.series) : undefined;
@@ -776,15 +809,17 @@ function Heatmap({ spec, columns, rows }: ChartProps) {
 
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  const cell = (W - HEAT_LABEL - 10) / across.length;
+  const cell = (w - HEAT_LABEL - 10) / across.length;
   const height = bands.length * HEAT_ROW + 26;
   const step = (v: number) =>
     HEAT_STEPS[Math.min(HEAT_STEPS.length - 1, Math.floor(((v - lo) / (hi - lo || 1)) * HEAT_STEPS.length))];
 
   return (
-    <div className="res-heat">
+    <div className="res-heat" ref={frame}>
       <svg
-        viewBox={`0 0 ${W} ${height}`}
+        width={w}
+        height={height}
+        viewBox={`0 0 ${w} ${height}`}
         role="img"
         aria-label={`${measure.label} by ${axis.label} and ${down.label}`}
       >

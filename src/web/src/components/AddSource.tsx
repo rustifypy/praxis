@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { SourceRow } from "../sources";
 import { Button } from "./Button";
 import { Collapse } from "./Collapse";
+import { Icon } from "./Icon";
 
 /** From inside a container these dial the deployment itself. Offered a swap, not refused. */
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "::1"];
@@ -661,7 +662,7 @@ export function ConnectionForm({
       {advanced.length > 0 && (
         <div className="conn-fold">
           <button className="conn-fold-head" type="button" onClick={() => setMore(!more)}>
-            <span className="caret">{more ? "▾" : "▸"}</span>
+            <Icon name="chevron-right" className={more ? "caret open" : "caret"} />
             More settings
             <small>{advanced.map((field) => field.label).join(" · ")}</small>
           </button>
@@ -673,7 +674,7 @@ export function ConnectionForm({
 
       <div className="conn-fold">
         <button className="conn-fold-head" type="button" onClick={() => setOther(!other)}>
-          <span className="caret">{other ? "▾" : "▸"}</span>
+          <Icon name="chevron-right" className={other ? "caret open" : "caret"} />
           Other settings
           <small>
             {extras.length
@@ -723,7 +724,7 @@ export function ConnectionForm({
                   title="Remove"
                   onClick={() => setExtras((prev) => prev.filter((_, at) => at !== i))}
                 >
-                  ×
+                  <Icon name="close" size={12} />
                 </Button>
               </div>
             ))}
@@ -778,8 +779,8 @@ export function AddSource(
       <aside className="drawer wide" onClick={(e) => e.stopPropagation()}>
         <header>
           <h2>{props.editing ? "Edit the connection" : "Connect a database"}</h2>
-          <Button icon onClick={props.onCancel} title="Close">
-            ×
+          <Button icon variant="subtle" onClick={props.onCancel} title="Close" aria-label="Close">
+            <Icon name="close" />
           </Button>
         </header>
         <ConnectionForm {...props} />

@@ -182,4 +182,12 @@ re-run, or a person edited what it read. The output is still there and still rea
 gone is the claim that it follows from what is above it.
 _Avoid_: dirty, invalid, outdated — the first two say it is wrong, and it is not
 
+**Canvas**:
+An **Agent** drawn from its folder: a **block** per **Phase**, plus the **Brief** and each
+**Reference** file, and a **connector** per declared input, from the block that writes the file to
+the one that reads it. A view, never a store — a block's place is its folder number, and every
+change made on it is a change to the files. The same canvas, read-only, shows one **Run**.
+_Avoid_: node, edge, graph in anything a person reads; workflow, which names a builder of a kind an
+Agent deliberately is not
+
 <!-- --8<-- [end:terms] -->

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** Milliseconds since `since`, ticking while `active`. Drives the live timers. */
 export function useElapsed(since: number | undefined, active: boolean): number {
@@ -53,6 +53,12 @@ export function useDismiss<T extends HTMLElement>(
   const ref = useRef<T>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // What had focus when this opened, read during the render that opens it: by the time an
+  // effect runs, an `autoFocus` inside has already moved focus off it.
+  const before = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) before.current = document.activeElement;
+  wasOpen.current = open;
 
   useEffect(() => {
     if (!open) return;
@@ -70,6 +76,16 @@ export function useDismiss<T extends HTMLElement>(
     return () => {
       document.removeEventListener("mousedown", outside);
       document.removeEventListener("keydown", escape);
+      // Closing removes the focused element, which drops focus to <body> and sends a keyboard
+      // user back to the top of the page. Hand it back to what opened this, once it has gone,
+      // and only if nothing else has taken focus meanwhile.
+      const back = before.current;
+      setTimeout(() => {
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (lost && back instanceof HTMLElement && back.isConnected) {
+          back.focus({ preventScroll: true });
+        }
+      });
     };
   }, [open, anchor]);
 
@@ -85,4 +101,26 @@ export function dayGroup(epochSeconds: number): string {
   if (days < 7) return "Previous 7 days";
   if (days < 30) return "Previous 30 days";
   return "Older";
+}
+
+/**
+ * The rendered width of an element, so an SVG can be drawn at 1:1 rather than stretched: a chart
+ * scaled to its tile scales its type and its bars with it. A callback ref, because a chart
+ * mounts its frame only once it has something to draw.
+ */
+export function useWidth<T extends HTMLElement>(
+  fallback: number,
+): [(node: T | null) => void, number] {
+  const [node, setNode] = useState<T | null>(null);
+  const [width, setWidth] = useState(fallback);
+  useLayoutEffect(() => {
+    if (!node) return;
+    // The content box: a frame's padding is not room to draw in.
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(Math.max(200, Math.round(entry.contentRect.width))),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node, fallback]);
+  return [setNode, width];
 }

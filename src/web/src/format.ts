@@ -78,11 +78,17 @@ const compact = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 
-/** A number short enough for an axis tick — 12.4K rather than 12,404.50. Axis labels only. */
-export function formatTick(value: number, column: ResultColumn): string {
+/** A number short enough for an axis tick — 12.4K rather than 12,404.50. Axis labels only.
+ *  `ticks` is the whole axis: one axis reads in one notation, so 5K sits under 10K rather
+ *  than 5,000 under 10K. */
+export function formatTick(
+  value: number,
+  column: ResultColumn,
+  ticks: number[] = [value],
+): string {
   if (!Number.isFinite(value)) return "";
   if (column.format === "percent") return `${grouped.format(value)}%`;
-  if (Math.abs(value) >= 10_000) return compact.format(value);
+  if (Math.max(...ticks.map(Math.abs)) >= 10_000) return compact.format(value);
   return column.format === "currency" ? money.format(value) : grouped.format(value);
 }
 

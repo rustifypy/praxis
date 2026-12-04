@@ -3,19 +3,47 @@
 An **Agent** is an AI agent for data work you repeat. It works in numbered **Phases**, and a person
 checks the result of each before it goes on. To write one, see [Agent authoring](../agents/index.md).
 
-Open **Agents**, pick an Agent, and open the **Runs** tab. An Agent marked *will not run* has a
-problem; the **Edit** tab says what.
+Open **Agents**, click an Agent's card, and open the **Run** tab. An Agent marked *Not ready* has a
+problem; the **Build** tab marks the block it is in.
+
+The bar at the top of the tab picks which run you are looking at — the newest opens by itself —
+toggles between **Canvas** and **Story**, and starts a **New run**.
 
 ## Start a run
 
-Write a **brief** — what this run is for — and click **Start a run**:
+Click **New run**, write a **brief** — what this run is for — and click **Start the run**:
 
 > Focus on the North region, and say which stores drove the change.
 
 The brief is saved with the run as `brief.md`. Phases that read it can change what they pull or
 write; Phases that do not, run the same way every time.
 
-A new run **waits** at the first Phase. Nothing executes until you press **Run 01_pull**.
+A new run **waits** at the first Phase. Nothing executes until you press **Run** *first phase*.
+
+A run can be shown two ways — **Canvas** and **Story**, toggled above it. Both read the same
+record, and the header (status, the main action, the brief) is the same in each.
+
+## The run on the canvas
+
+The canvas from the **Build** tab, read-only, with each block saying how it went in this run:
+
+| Block | Means |
+|---|---|
+| dimmed, *not started* | the run has not reached it |
+| pulsing, *Running…* | working now; the connector into it moves |
+| green, *done · 42s* | finished; each output it wrote is ticked ✓ |
+| red, *failed* | the run stopped here |
+| amber, *stale* | an earlier Phase was re-run or edited since this one ran |
+| a pulsing pause badge on a connector | the run is paused here for your review |
+| a ✓ badge on a connector | a review point the run has gone past |
+
+Below the canvas is one Phase told in full — the same section as in the story. It follows the
+run: the Phase working now, else the one that failed, else the one waiting for review. Click any
+block to read another; everything in the next section works there too, including editing an
+output at a review point and **Re-run from here**.
+
+A run keeps the list of Phases it started with. If the Phases have been reordered since, the run is
+shown as its story, because the canvas draws the Agent as it is now.
 
 ## The run story
 
@@ -60,7 +88,7 @@ A new run **waits** at the first Phase. Nothing executes until you press **Run 0
 <p class="ui-caption">A run paused at a review point after its second Phase. The next Phase reads the outputs exactly as they are when you press <b>Continue</b>.</p>
 
 
-The run page tells the story of the run, Phase by Phase.
+**Story** tells the run Phase by Phase, top to bottom.
 
 - The header shows status, *X of N phases done*, and the main action: **Run** *phase*,
   **Continue to** *phase*, or **Stop** while it works.

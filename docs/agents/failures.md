@@ -1,13 +1,13 @@
 # What fails a Phase
 
-An Agent is checked twice: when it is **written** (every save in the agent chat or the Edit tab, and
+An Agent is checked twice: when it is **written** (every save in the agent chat, on the canvas or under Files, and
 again before each run), and when a Phase **runs**. Everything that goes wrong at run time fails
 the Phase and stops the run where it is. A run never continues on half the work, because the next
 Phase would treat a half-made file as finished.
 
 ## Checked when the Agent is written
 
-These stop a run from starting. The Agents list shows them, and the agent chat is told after every
+These stop a run from starting. The Agent's card marks it *Not ready*, the canvas marks the block, and the agent chat is told after every
 write.
 
 | Problem | Fix |

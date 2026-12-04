@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useDismiss } from "../hooks";
+import { Icon } from "./Icon";
 
 /**
  * An explanation one click away. Positioned `fixed`, not absolute: inside a scroller,
@@ -48,7 +49,7 @@ export function Info({ label, children }: { label: string; children: ReactNode }
         title={label}
         onClick={() => setOpen(!open)}
       >
-        ⓘ
+        <Icon name="info" size={13} />
       </button>
       {open && (
         <span

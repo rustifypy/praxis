@@ -270,7 +270,7 @@ def test_the_brief_is_a_working_input_like_any_other(tmp_path):
     assert report.ok, report.errors
 
 
-def test_a_agent_with_no_phases_has_nothing_to_run(tmp_path):
+def test_an_agent_with_no_phases_has_nothing_to_run(tmp_path):
     agent = build(tmp_path, {})
     _, report = contract.load(agent)
     assert not report.ok
@@ -543,7 +543,7 @@ def test_only_the_definition_is_writable_and_a_runs_path_never_is():
     assert "record of what ran" in layout.writable("run.lock")
 
 
-def test_a_path_that_is_not_part_of_a_agent_says_which_shape_it_wanted():
+def test_a_path_that_is_not_part_of_an_agent_says_which_shape_it_wanted():
     assert "'.' or '..'" in layout.writable("phases/01_pull/../../etc/passwd")
     assert "not one of the agent's own files" in layout.writable("notes.md")
     assert "is not part of an agent" in layout.writable("output/a.md")

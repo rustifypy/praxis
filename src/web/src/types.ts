@@ -148,6 +148,8 @@ export interface DashboardRow {
   id: string;
   title: string;
   tiles: number;
+  /** What the board shows, which is what tells one card from another. */
+  tile_titles: string[];
   refreshed_at: number | null;
   updated_at: number;
 }
@@ -264,6 +266,92 @@ export interface PhaseSpec {
 export interface AgentDetail extends AgentSummary {
   phases_detail: PhaseSpec[];
   files: string[];
+  graph: AgentGraph;
+}
+
+/** The canvas: every block is a phase folder, the Brief or a reference file, and every
+ *  connector one declared input. Drawn as sent — which block may feed which (`feeds`) and
+ *  whether a connector is allowed (`problem`) are the server's answers, never recomputed here. */
+export interface AgentGraph {
+  brief: { id: "brief"; file: string; read_by: string[] };
+  phases: GraphPhase[];
+  references: { id: string; path: string; exists: boolean; read_by: string[] }[];
+  edges: GraphEdge[];
+  /** About the agent as a whole; a block's own errors are on the block. */
+  errors: string[];
+  warnings: string[];
+  /** Why the order cannot change now — a run going or paused. Empty when it can. */
+  held: string[];
+}
+
+/** Inserting, moving or deleting a phase. `at` is the 1-based position it ends up at. */
+export interface Restructure {
+  op: "insert" | "move" | "delete";
+  phase?: string;
+  at?: number;
+  name?: string;
+  kind?: "model" | "script";
+}
+
+/** What a `Restructure` will do, in full; `refused` non-empty means it will do nothing. */
+export interface Proposal {
+  order: string[];
+  renames: { old: string; new: string }[];
+  created: string;
+  deleted: string;
+  disconnects: { phase: string; kind: "working" | "reference"; path: string }[];
+  rewritten: string[];
+  mentions: string[];
+  refused: string[];
+}
+
+export interface GraphPhase {
+  /** The folder name, e.g. `01_pull`. */
+  id: string;
+  number: number;
+  title: string;
+  purpose: string;
+  errors: string[];
+  warnings: string[];
+  /** Null when phase.yml did not parse: the block is drawn, with its errors and no connectors. */
+  kind: "model" | "script" | null;
+  review?: "required" | "none";
+  tools?: string[];
+  script?: string;
+  queries?: string[];
+  scripts?: string[];
+  outputs?: { file: string; may_be_empty: boolean }[];
+  /** The blocks an output of this one may be wired into. */
+  feeds: string[];
+}
+
+/** One declared input: exactly one of the two. */
+export type PhaseInput = { working: string } | { reference: string };
+
+/** What a canvas edit changes. Absent is unchanged; a list given replaces the list. */
+export interface PhaseChange {
+  kind?: "model" | "script";
+  review?: "required" | "none";
+  tools?: ("query" | "python")[];
+  script?: string;
+  outputs?: string[];
+  may_be_empty?: string[];
+  connect?: PhaseInput[];
+  disconnect?: PhaseInput[];
+}
+
+export interface GraphEdge {
+  id: string;
+  /** `brief`, a phase folder, or `ref:<path>`. Empty when the input names no block. */
+  source: string;
+  target: string;
+  /** The output port's file, `brief.md`, or the reference's path. */
+  file: string;
+  kind: "working" | "reference";
+  /** The input as written in phase.yml — what disconnecting it removes. */
+  path: string;
+  /** Why the contract refuses this input; empty when it is allowed. */
+  problem: string;
 }
 
 /** From the Phase's folder as it is now; `title`/`purpose` are the first heading and

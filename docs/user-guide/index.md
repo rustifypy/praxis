@@ -31,7 +31,7 @@ The rail on the left switches between five modes:
 </div>
 </div>
 </div>
-<p class="ui-caption">The rail on the left switches mode; the column beside it belongs to the mode you are in.</p>
+<p class="ui-caption">The rail on the left switches mode. Chat keeps its list of chats beside it; Boards and Agents open on a grid of cards.</p>
 
 `Cmd/Ctrl + K` starts a new chat from anywhere.
 

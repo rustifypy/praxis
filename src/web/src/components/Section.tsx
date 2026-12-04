@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "./Badge";
 import { Info } from "./Info";
+import { Icon } from "./Icon";
 
 /**
  * One collapsible group in a list column. Only the heading is the button: the info popover is a
@@ -37,9 +38,7 @@ export function Section({
           onClick={onToggle}
           title={open ? `Collapse ${title.toLowerCase()}` : `Expand ${title.toLowerCase()}`}
         >
-          <span className="group-caret" aria-hidden>
-            ▸
-          </span>
+          <Icon name="chevron-right" className="group-caret" />
           <h4>{title}</h4>
         </button>
         <Info label={`About ${title.toLowerCase()}`}>{info}</Info>

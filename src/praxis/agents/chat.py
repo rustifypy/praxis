@@ -255,7 +255,10 @@ def summary(agent_name: str) -> dict:
         "name": agent_name,
         "title": agent.spec.title if agent else agent_name,
         "description": agent.spec.description if agent else "",
-        "phases": [phase.dir_name for phase in agent.phases] if agent else [],
+        # Every phase folder, parsed or not: a phase whose phase.yml is broken is still one of
+        # this agent's phases, and counting only the parsed ones is how the list once said 2
+        # beside a canvas drawing 3.
+        "phases": layout.phase_dirs(directory),
         "ok": report.ok,
         "errors": report.errors,
         "warnings": report.warnings,

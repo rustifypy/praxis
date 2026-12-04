@@ -69,9 +69,27 @@ skips approval when the script text matches exactly. `session.wrote` records fil
 wrote, and `write_output` refuses those names and names `extract` wrote — a model can never
 replace data with a transcription.
 
+## Editing from the canvas
+
+The canvas is a view of the folder and stores nothing ([decision 0008](../adr/0008-the-canvas-is-a-view-of-the-folder.md)).
+`api/agents/canvas.graph` draws it from `contract.load` and ships every rule the browser would
+otherwise guess: `feeds` (which blocks a Phase may connect to, asked of `contract.may_read`),
+`problem` on each connector, and `held` (why the order cannot change now). Two modules change the
+files:
+
+| Module | Changes | Refuses |
+|---|---|---|
+| `agents/revise.py` | one `phase.yml`, a field at a time, round-trip with `ruamel.yaml` so comments survive | anything `PhaseSpec` refuses; a backward or undeclared connection; removing an output a later Phase reads |
+| `agents/structure.py` | the order: insert, move, delete — renaming folders and rewriting every text file that names one | a move that puts a reader before what it reads; any change while a run is running or paused |
+
+`structure.propose` is what the confirm sheet shows; `structure.apply` proposes again under the
+runner's lock and applies exactly that. A paused run blocks it because `state.begin` fixed the
+run's Phase list by folder name and `runner.advance` finds the next Phase by it.
+
 ## Tests
 
 The deterministic half is covered: contract parsing and each refusal, path-root resolution,
 which checks belong to write time versus run time, `run.json` transitions including Stale,
-`layout.writable`, and which artifact a Gate permits. A real run needs both services and a model,
+`layout.writable`, which artifact a Gate permits, the canvas's graph, and every `revise` and
+`structure` change and refusal. A real run needs both services and a model,
 so it is verified by running one.

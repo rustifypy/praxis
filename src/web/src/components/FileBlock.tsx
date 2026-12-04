@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import * as api from "../api";
 import type { FilePreview } from "../api";
 import { Collapse } from "./Collapse";
+import { Icon } from "./Icon";
 
 /**
  * What a script wrote. The event carries only paths; each file is fetched from the workspace.
@@ -76,7 +77,7 @@ function Wrote({ chatId, path }: { chatId: string; path: string }) {
           onClick={() => foldable && setOpen(!open)}
           disabled={!foldable}
         >
-          {foldable && <span className="caret">{open ? "▾" : "▸"}</span>}
+          {foldable && <Icon name="chevron-right" className={open ? "caret open" : "caret"} />}
           <span className="wrote-name">{path}</span>
         </button>
         <span className="wrote-meta">{preview ? shape(preview) : ""}</span>
