@@ -184,9 +184,9 @@ function Handover({
           Download docker-compose.yml
         </a>
         <span className="stage-hint">
-          It holds your warehouse password and this deployment's secrets. Treat
-          it the way you would any credentials file — and keep it, since editing
-          it later is how you change what this runs on.
+          {service === "semantic"
+            ? "It holds your warehouse password and this deployment's secrets. Treat it the way you would any credentials file — and keep it, since editing it later is how you change what this runs on."
+            : "It holds the token this portal uses to reach the sandbox, and nothing else — not your warehouse password, and nothing that can sign a Cube token. Keep it, since editing it later is how you change its limits."}
         </span>
       </div>
 

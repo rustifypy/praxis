@@ -70,6 +70,7 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
         {
           kind: "tool",
           tool: event.data.tool,
+          call: event.data.call,
           label: event.data.label ?? "",
           query: event.data.query,
           startedAt: Date.now(),
@@ -78,7 +79,7 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
 
     // Folds onto the step that is asking, so the script sits above its own output.
     case "approval": {
-      const i = items.findLastIndex((item) => item.kind === "tool" && !item.end);
+      const i = openStep(items, event.data.call);
       if (i === -1) return items;
       const tool = items[i] as Extract<Item, { kind: "tool" }>;
       const next = [...items];
@@ -99,7 +100,7 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
       ];
 
     case "output": {
-      const i = items.findLastIndex((item) => item.kind === "tool" && !item.end);
+      const i = openStep(items, event.data.call);
       if (i === -1) return items;
       const tool = items[i] as Extract<Item, { kind: "tool" }>;
       const next = [...items];
@@ -108,7 +109,7 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
     }
 
     case "tool_end": {
-      const i = items.findLastIndex((item) => item.kind === "tool" && !item.end);
+      const i = openStep(items, event.data.call);
       if (i === -1) return items;
       const tool = items[i] as Extract<Item, { kind: "tool" }>;
       const end = event.data as ToolEnd;
@@ -166,4 +167,15 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
 
 export function buildTranscript(events: AgentEvent[]): Item[] {
   return events.reduce(applyEvent, [] as Item[]);
+}
+
+/**
+ * The step an event belongs to. Concurrent calls end in any order, so an event carrying `call`
+ * finds the start that minted it; a transcript recorded before `call` existed has none, and
+ * falls back to the latest open step, which is right whenever calls ran one at a time.
+ */
+function openStep(items: Item[], call?: string): number {
+  return items.findLastIndex(
+    (item) => item.kind === "tool" && !item.end && (!call || !item.call || item.call === call),
+  );
 }

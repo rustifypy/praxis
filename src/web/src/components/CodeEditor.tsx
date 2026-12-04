@@ -17,6 +17,7 @@ export default function CodeEditor({
   readOnly,
   onChange,
   onReviewed,
+  onSave,
 }: {
   /** Changing it rebuilds the view, so undo history doesn't carry across files. */
   path: string;
@@ -26,6 +27,8 @@ export default function CodeEditor({
   readOnly: boolean;
   onChange: (text: string) => void;
   onReviewed: () => void;
+  /** Cmd/Ctrl+S. Absent, the key does nothing here rather than opening the browser's save page. */
+  onSave?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -77,7 +80,19 @@ export default function CodeEditor({
     });
   }, [value]);
 
-  return <div className="cm-host" ref={host} />;
+  return (
+    <div
+      className="cm-host"
+      ref={host}
+      // On the host rather than as a CodeMirror keymap, which would need `@codemirror/view` as a
+      // dependency of its own; the key bubbles here from the editor's content either way.
+      onKeyDown={(event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+        event.preventDefault();
+        onSave?.();
+      }}
+    />
+  );
 }
 
 /** Syntax colours from the app's own tokens, so the editor follows the theme. */

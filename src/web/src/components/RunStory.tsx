@@ -497,6 +497,7 @@ type StepData =
   | {
       kind: "tool";
       tool: string;
+      call: string;
       label: string;
       ok: boolean | null;
       note: string;
@@ -508,7 +509,9 @@ type StepData =
 
 function stepsOf(events: AgentEvent[]): StepData[] {
   const steps: StepData[] = [];
-  // Parallel calls end in any order, so an end closes the earliest open start of that tool.
+  // Parallel calls end in any order, so an end closes the start carrying its `call`. A Run
+  // recorded before `call` existed has none, and an end then closes the earliest open start of
+  // that tool — wrong whenever two calls of one tool finished out of order.
   const open: Extract<StepData, { kind: "tool" }>[] = [];
   for (const event of events) {
     const data = event.data ?? {};
@@ -520,6 +523,7 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       const step = {
         kind: "tool" as const,
         tool: String(data.tool),
+        call: String(data.call ?? ""),
         label: String(data.label ?? ""),
         ok: null,
         note: "",
@@ -529,7 +533,9 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       steps.push(step);
       open.push(step);
     } else if (event.type === "tool_end" && data.tool !== "search_model") {
-      const at = open.findIndex((step) => step.tool === data.tool);
+      const at = data.call
+        ? open.findIndex((step) => step.call === data.call)
+        : open.findIndex((step) => step.tool === data.tool);
       if (at === -1) continue;
       const [step] = open.splice(at, 1);
       step.ok = Boolean(data.ok);

@@ -397,7 +397,7 @@ export default function App() {
             {openBoard ? (
               <Dashboard
                 id={openBoard}
-                onRenamed={() => void refreshDashboards()}
+                onListed={() => void refreshDashboards()}
                 onDeleted={() => {
                   void refreshDashboards();
                   showBoards();
@@ -414,7 +414,12 @@ export default function App() {
         ) : view === "agents" ? (
           <main className="main">
             {openAgent ? (
-              <AgentPage key={openAgent} agent={openAgent} />
+              <AgentPage
+                key={openAgent}
+                agent={openAgent}
+                // Stable, because the page reloads whenever this changes.
+                onListed={refreshAgents}
+              />
             ) : (
               <div className="dash-fail muted">
                 {agents.length

@@ -90,24 +90,28 @@ def _plan(phase: contract.Phase) -> dict:
     """A Phase as a person reading a Run needs it: what it is for, what it reads, what it owes.
 
     The title and purpose are lifted from its `CONTEXT.md` — the first heading and the first
-    paragraph under it — because that is the sentence its author wrote for exactly this. Nothing
-    is generated: a Phase whose prose opens with a list has no purpose line, and says less.
+    paragraph after it — because that is the sentence its author wrote for exactly this. Nothing
+    is generated: a Phase whose prose is all lists has no purpose line, and says less.
+
+    A heading is peeled off its block rather than skipping the block, because `## Goal` with its
+    paragraph on the very next line is one block and that paragraph is usually the purpose.
     """
     title, purpose = "", ""
     for block in phase.prose.strip().split("\n\n"):
         block = block.strip()
-        if not block:
-            continue
-        if block.startswith("#") and not title:
-            title = block.splitlines()[0].lstrip("#").strip()
-            # "Phase 01_pull — extract stock" says the folder name twice on a page that already
-            # shows it. What is left is the author's own name for the step.
-            title = re.sub(
-                rf"^(phase\s+)?{re.escape(phase.dir_name)}\s*[—–:-]*\s*", "", title, flags=re.I
-            )
-            title = title[:1].upper() + title[1:]
-            continue
-        if not block.startswith(("#", "-", "*", "1.", "```", "|")):
+        if block.startswith("#"):
+            heading, _, block = block.partition("\n")
+            block = block.strip()
+            if not title:
+                title = heading.lstrip("#").strip()
+                # "Phase 01_pull — extract stock" says the folder name twice on a page that
+                # already shows it. What is left is the author's own name for the step.
+                title = re.sub(
+                    rf"^(phase\s+)?{re.escape(phase.dir_name)}\s*[—–:-]*\s*", "", title, flags=re.I
+                )
+                title = title[:1].upper() + title[1:]
+        # A list item, numbered or not, is never the purpose: it is one of several steps.
+        if block and not re.match(r"(#|[-*|]|```|\d+[.)]\s)", block):
             # A sentence that introduces a list ("…and extract:") is cut off without it, so its
             # first few bullets come along, joined into the one line a summary has room for.
             lead, items = [], []

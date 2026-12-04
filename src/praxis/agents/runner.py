@@ -402,7 +402,10 @@ async def _script_phase(
     script Phase with nothing new.
     """
     script = (phase.directory / phase.spec.script).read_text()
-    began = Event(type="tool_start", data={"tool": "run_script", "label": phase.spec.script})
+    began = Event(
+        type="tool_start",
+        data={"tool": "run_script", "label": phase.spec.script, "call": phase.dir_name},
+    )
     await append(phase.dir_name, began)
     yield began
 
@@ -414,6 +417,7 @@ async def _script_phase(
         type="tool_end",
         data={
             "tool": "run_script",
+            "call": phase.dir_name,
             "ok": result.ok,
             "exit_code": result.code,
             "output": shown,

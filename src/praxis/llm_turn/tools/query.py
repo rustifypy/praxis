@@ -15,6 +15,7 @@ EVENT_KEYS = frozenset(
     {
         "tool",
         "label",
+        "call",
         "ok",
         "hits",
         "errors",

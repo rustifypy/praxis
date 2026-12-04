@@ -13,7 +13,19 @@ from ..session import Session
 from .trace import end, start
 
 EVENT_KEYS = frozenset(
-    {"tool", "label", "ok", "note", "errors", "exit_code", "output", "wrote", "delta", "script"}
+    {
+        "tool",
+        "call",
+        "label",
+        "ok",
+        "note",
+        "errors",
+        "exit_code",
+        "output",
+        "wrote",
+        "delta",
+        "script",
+    }
 )
 """Every key one of these events may carry, asserted by a test. `wrote` and `script` are paths
 and not contents: the file is in the sandbox's workspace and the download route reads it. Only
@@ -128,7 +140,7 @@ def build_code_tools(session: Session) -> list:
                 # An Agent's prepared script is named and not asked about: it was reviewed when it
                 # was saved into the Agent. Matched on the whole text, so any edit asks again.
                 prepared_as = session.prepared.get(script, "")
-                start("run_python", prepared_as or "a script")
+                call = start("run_python", prepared_as or "a script")
 
                 # Shown before it is saved: the sandbox saves it as it runs, so the text shown
                 # here is the text sent, and `tool_end` names the file it landed in.
@@ -138,6 +150,7 @@ def build_code_tools(session: Session) -> list:
                             type="approval",
                             data={
                                 "tool": "run_python",
+                                "call": call,
                                 "label": "run this script",
                                 "script": script,
                             },
@@ -173,7 +186,12 @@ def build_code_tools(session: Session) -> list:
                     if (now := time.monotonic()) - pushed < STREAM_INTERVAL_S:
                         return
                     pushed, streamed = now, streamed + len(pending)
-                    emit(Event(type="output", data={"tool": "run_python", "delta": pending}))
+                    emit(
+                        Event(
+                            type="output",
+                            data={"tool": "run_python", "call": call, "delta": pending},
+                        )
+                    )
                     pending = ""
 
                 started = time.monotonic()

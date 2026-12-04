@@ -102,6 +102,8 @@ export type Item =
   | {
       kind: "tool";
       tool: string;
+      /** Pairs this step with its `tool_end`, `output` and `approval`; absent on old transcripts. */
+      call?: string;
       label: string;
       query?: unknown;
       end?: ToolEnd;

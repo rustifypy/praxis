@@ -8,7 +8,7 @@ from ...modelstore import charts
 from ...modelstore.catalog import Catalog
 from .trace import end, start
 
-EVENT_KEYS = frozenset({"tool", "label", "ok", "note", "errors"})
+EVENT_KEYS = frozenset({"tool", "call", "label", "ok", "note", "errors"})
 """Every key a dashboard tool's event may carry, asserted by a test. Nothing holding state
 (`layout`, `spec`, `query`, `tiles`) may be added: the row is the truth and an event carries
 only intent, which is what makes undo come from `layouts` being append-only."""

@@ -16,7 +16,14 @@ const CodeEditor = lazy(() => import("./CodeEditor"));
  * One agent, as Edit and Runs tabs. Whether it runs comes from the server (`contract.load`) and
  * is never recomputed here.
  */
-export function AgentPage({ agent }: { agent: string }) {
+export function AgentPage({
+  agent,
+  onListed,
+}: {
+  agent: string;
+  /** The sidebar shows this agent's phase count and whether it runs, so it reloads with this. */
+  onListed: () => void;
+}) {
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [tab, setTab] = useState<"edit" | "runs">("edit");
   const [openPath, setOpenPath] = useState("");
@@ -28,10 +35,11 @@ export function AgentPage({ agent }: { agent: string }) {
     try {
       setDetail(await api.agentDetail(agent));
       setError("");
+      onListed();
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [agent]);
+  }, [agent, onListed]);
 
   useEffect(() => {
     setOpenPath("");
@@ -76,7 +84,7 @@ export function AgentPage({ agent }: { agent: string }) {
       <header className="agent-head">
         <div className="agent-title">
           <h2>{detail.title || detail.name}</h2>
-          <Badge>{detail.phases.length} phases</Badge>
+          <Badge>{detail.phases.length === 1 ? "1 phase" : `${detail.phases.length} phases`}</Badge>
           {detail.ok ? (
             <span className="agent-ok">runs</span>
           ) : (
@@ -142,6 +150,9 @@ export function AgentPage({ agent }: { agent: string }) {
                     readOnly={false}
                     onChange={setText}
                     onReviewed={() => {}}
+                    onSave={() => {
+                      if (text !== savedText) void save();
+                    }}
                   />
                 </Suspense>
               </>

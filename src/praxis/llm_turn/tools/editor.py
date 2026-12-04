@@ -21,7 +21,7 @@ from ...modelstore.client import ModelStore
 from ...modelstore.editing import drafts, workspace
 from .trace import end, start
 
-EVENT_KEYS = frozenset({"tool", "label", "ok", "note", "errors"})
+EVENT_KEYS = frozenset({"tool", "call", "label", "ok", "note", "errors"})
 """Every key an editor tool's `tool_start`/`tool_end` may carry, asserted by a test.
 
 File bodies are absent on purpose, and still are: a proposed body travels on its own `proposal`

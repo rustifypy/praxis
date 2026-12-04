@@ -584,6 +584,27 @@ async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, m
     assert (await api.get("/api/ide/model/summary")).status_code == 503
 
 
+async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
+    """With the store stopped, the summary route raised `StoreError` straight through and the
+    page said only "Internal Server Error". A route that does not catch it gets the app's
+    handler: 503 for no answer, 502 for an answer that refused."""
+    from praxis.api.support import state
+    from praxis.modelstore.client import StoreError
+
+    failure = StoreError("http://localhost:8000 did not answer")
+
+    async def stopped(_app):
+        raise failure
+
+    monkeypatch.setattr(state, "cube", stopped)
+    answer = await api.get("/api/ide/model/summary")
+    assert answer.status_code == 503
+    assert answer.json()["detail"] == "http://localhost:8000 did not answer"
+
+    failure.status = 401
+    assert (await api.get("/api/ide/model/summary")).status_code == 502, "not the store's 401"
+
+
 # --- the editor's two routes -------------------------------------------------
 # Both are thin mappings from a `workspace` refusal to a status code, so what is asserted is the
 # mapping and nothing under it — the tiers themselves are covered in test_workspace.py, and the
@@ -1097,6 +1118,28 @@ async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):
     assert (await api.get("/api/agents/nope/runs")).status_code == 404
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     assert (await api.get("/api/agents/weekly/runs/nope")).status_code == 404
+
+
+async def test_a_purpose_under_a_subheading_is_found_and_a_numbered_step_is_not(api):
+    """`## Goal` with its paragraph on the next line is one block, and the paragraph is the
+    purpose. A sales digest once showed "2. Inspect the brief…" because the heading hid it."""
+    await api.post("/api/agents", json={"name": "digest", "title": "Digest"})
+    await api.put(
+        "/api/agents/digest/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\ntools: [query]\noutputs: [sales.csv]\n"},
+    )
+    await api.put(
+        "/api/agents/digest/files/phases/01_pull/CONTEXT.md",
+        json={
+            "text": "# Phase 01_pull: Pull recent sales\n\n## Steps\n1. Read the brief.\n\n"
+            "2. Inspect the brief.\n\n## Goal\nFetch a clean slice of recent sales.\n"
+        },
+    )
+    run_id = (await api.post("/api/agents/digest/runs", json={"brief": ""})).json()["run_id"]
+
+    plan = (await api.get(f"/api/agents/digest/runs/{run_id}")).json()["phases"][0]["plan"]
+    assert plan["title"] == "Pull recent sales"
+    assert plan["purpose"] == "Fetch a clean slice of recent sales."
 
 
 async def test_a_run_says_what_each_phase_is_for_and_previews_what_it_made(api):
