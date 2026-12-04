@@ -4,8 +4,9 @@ For anyone changing the code, person or coding agent.
 
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
 before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
-`0006` is why an **Agent** keeps its state in its folder and `0007` is why the analytics agent
-cannot start a **Run**. This file is how the code fits together.
+`0006` is why an **Agent** keeps its state in its folder, `0007` is why the analytics agent
+cannot start a **Run**, and `0008` is why the **Canvas** stores nothing. This file is how the code
+fits together.
 
 ## Commands
 
@@ -241,7 +242,7 @@ A sequential pipeline someone repeats, defined by a folder rather than by code, 
 *Interpretable Context Methodology* (arXiv:2603.16021). Read `docs/adr/0006` before proposing a
 table for any of it: **the folder is the definition**, there is no row and no builder behind it,
 and the numbering of `phases/NN_name/` *is* the execution order — so inserting a step is renaming
-folders. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
+folders, which `agents/structure.py` does along with every file that names one. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
 is deliberately not `DATA_DIR`: an Agent beside the code is an Agent in git, which is the only way
 the prose that decides a model's behaviour becomes diffable.
 
@@ -297,15 +298,36 @@ its data wrote a header-only `routes.csv` once, and the Phase passed. `may_be_em
 names the outputs for which no rows is a correct answer, so the exception is written where the
 output is declared.
 
-On screen: `AgentNav` reuses the shared `.nav*` sidebar chrome, and the Edit tab reuses
-`CodeEditor` — but **not `FileTree`**, which is hardcoded to `cubes/`/`views/` and means the model.
-`AgentFiles` groups by phase instead, because a Phase is the unit someone thinks in and the folder
-*is* the meaning, the same argument `FileTree` makes for its two groups.
+On screen, an Agent is two tabs over one **Canvas** (`AgentCanvas.tsx`, `@xyflow/react`, lazy):
+**Build** edits it and **Run** draws one Run over it read-only. **The canvas is a view, never a
+store** (`docs/adr/0008`): `api/agents/canvas.graph` turns `contract.load`'s answer into blocks and
+connectors, positions are computed from folder order on every render, and anything the browser
+might decide for itself — which block may feed which (`feeds`), whether a connector is refused
+(`problem`), whether the order may change (`held`) — is shipped from the server, asked of the same
+rule `load` refuses with. Every edit is a request about files:
+
+- `agents/revise.py` changes one `phase.yml` a field at a time (the block panel, a drawn
+  connector), round-trip with `ruamel.yaml` so a person's comments survive, re-validated against
+  `PhaseSpec` before anything is written. Its two refusals of its own are the ones only a change
+  can break: removing an output a later Phase reads, and connecting a file the source does not
+  declare.
+- `agents/structure.py` inserts, moves and deletes a Phase. `propose` is the confirm sheet and
+  `apply` proposes again under the runner's lock, so the sheet cannot show one plan while another
+  lands. A rename rewrites the folder name as a whole word in every text file of the definition,
+  prose included, because a `CONTEXT.md` naming `02_x/output/…` is an instruction the model
+  follows. Refused while a Run is running or paused: `state.begin` fixed its Phase list by folder
+  name, and `runner.advance` would find the renamed folder gone and call the Run done.
+
+The block panel is `AgentInspector`; **Files** beside the canvas reuses `CodeEditor` — but **not
+`FileTree`**, which is hardcoded to `cubes/`/`views/` and means the model. `AgentFiles` groups by
+phase instead, because a Phase is the unit someone thinks in and the folder *is* the meaning, the
+same argument `FileTree` makes for its two groups.
 
 Tests cover the deterministic half: contract parsing and each of its refusals, path-root
 resolution, which checks belong to write time versus run time, `run.json`'s transitions including
-**Stale**, `layout.writable`'s line between a definition and a record, and which artifact a Gate
-permits. A real Run needs both services and a model, so it is verified by running one.
+**Stale**, `layout.writable`'s line between a definition and a record, which artifact a Gate
+permits, the canvas's graph agreeing with `load`, every `revise` refusal and that comments survive,
+and every `structure` rename, rewrite and refusal. A real Run needs both services and a model, so it is verified by running one.
 
 ### Web portal — `web/`, `src/web/`, `core/transcript.py`, `core/events.py`
 `praxis` opens a browser Jupyter-style. **One flat event stream is the contract** between agent and
@@ -319,7 +341,9 @@ three agents share every seam**: `run_turn`, `api.streamTurn`, `events.applyEven
 A Run shares `run_turn`, `api.streamTurn` and `Approval` and needed two parameters rather than a
 fork: `run_turn` takes its sink and its checkpointer thread, and `Approval` takes where the answer
 goes. It does **not** share `Transcript`: a Run answers in its files, and a transcript of a
-model's turn is the wrong shape for reviewing one. `RunStory.tsx` renders it phase by phase —
+model's turn is the wrong shape for reviewing one. `RunStory.tsx` renders it phase by phase, and
+the Run tab's canvas shows one phase at a time with the same `RunHead` and `PhaseSection` — a Run
+whose Phase list no longer matches the folders is shown only as the story. Each phase shows
 the plan (`controller._plan`, lifted from each Phase's `phase.yml` and the first heading and
 paragraph of its `CONTEXT.md`), what it did as plain sentences, and each output's head with every
 row counted (`/runs/{id}/preview/…`). It reads `run.json` and `events.jsonl` every two seconds

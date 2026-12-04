@@ -185,3 +185,27 @@ def test_a_thread_is_answered_by_its_last_answer():
     # Nothing to say whose it is: an empty thread, or an answer written before tags existed.
     assert llm.answered_by([HumanMessage("first")]) is None
     assert llm.answered_by([AIMessage("old")]) is None
+
+
+def test_an_unreachable_model_is_named_with_its_cause(monkeypatch):
+    import httpx
+    from openai import APIConnectionError
+
+    monkeypatch.setattr(settings, "query_model", "openai:gpt-5")
+    request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+    try:
+        try:
+            raise httpx.ConnectError("[Errno 8] nodename nor servname provided")
+        except httpx.ConnectError as cause:
+            raise APIConnectionError(request=request) from cause
+    except APIConnectionError as exc:
+        said = llm.failure(exc)
+    assert said.startswith("Could not reach the model, openai:gpt-5 ([Errno 8] nodename")
+    assert "Connection error." not in said
+
+
+def test_any_other_failure_is_passed_through_as_it_is():
+    assert llm.failure(ValueError("this chat was answered by anthropic")) == (
+        "this chat was answered by anthropic"
+    )
+    assert llm.failure(RuntimeError()) == "RuntimeError"

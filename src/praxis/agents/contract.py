@@ -191,9 +191,9 @@ def _read_yaml(path: Path) -> tuple[dict, str]:
     return raw, ""
 
 
-def _said(exc: ValidationError) -> list[str]:
+def said(exc: ValidationError) -> list[str]:
     """Pydantic's complaint, as lines naming the field. `loc` first because "tools.0" is the
-    thing someone has to go and edit."""
+    thing someone has to go and edit. Public because `revise` refuses a change in these words."""
     lines = []
     for error in exc.errors():
         where = ".".join(str(part) for part in error["loc"]) or "(top level)"
@@ -219,13 +219,13 @@ def load(directory: Path) -> tuple[Agent | None, Report]:
     if not directory.is_dir():
         return None, Report(False, "missing", [f"{directory.name} is not an agent folder"])
 
-    raw, said = _read_yaml(directory / layout.AGENT_YML)
-    if said:
-        return None, Report(False, "missing", [said])
+    raw, unread = _read_yaml(directory / layout.AGENT_YML)
+    if unread:
+        return None, Report(False, "missing", [unread])
     try:
         spec = AgentSpec.model_validate(raw)
     except ValidationError as exc:
-        return None, Report(False, "field", [f"{layout.AGENT_YML} — {line}" for line in _said(exc)])
+        return None, Report(False, "field", [f"{layout.AGENT_YML} — {line}" for line in said(exc)])
 
     prose_path = directory / layout.CONTEXT_MD
     prose = prose_path.read_text() if prose_path.is_file() else ""
@@ -243,14 +243,14 @@ def load(directory: Path) -> tuple[Agent | None, Report]:
         here = layout.phases_dir(directory) / dir_name
         number = layout.phase_number(dir_name)
         assert number is not None  # `phase_dirs` returned it, so it parsed
-        raw, said = _read_yaml(here / layout.PHASE_YML)
-        if said:
-            errors.append(f"{dir_name}: {said}")
+        raw, unread = _read_yaml(here / layout.PHASE_YML)
+        if unread:
+            errors.append(f"{dir_name}: {unread}")
             continue
         try:
             phase_spec = PhaseSpec.model_validate(raw)
         except ValidationError as exc:
-            errors.extend(f"{dir_name}/{layout.PHASE_YML} — {line}" for line in _said(exc))
+            errors.extend(f"{dir_name}/{layout.PHASE_YML} — {line}" for line in said(exc))
             continue
 
         phase_prose = ""
@@ -276,7 +276,7 @@ def load(directory: Path) -> tuple[Agent | None, Report]:
             try:
                 CubeQuery.model_validate(json.loads(target.read_text()))
             except (ValueError, ValidationError) as exc:
-                first = _said(exc)[0] if isinstance(exc, ValidationError) else str(exc)
+                first = said(exc)[0] if isinstance(exc, ValidationError) else str(exc)
                 errors.append(f"{dir_name}: query {name} is not a Cube query — {first}")
 
         if not phase_spec.outputs:
@@ -339,18 +339,25 @@ def _input_problems(directory: Path, phases: list[Phase]) -> list[str]:
                     problems.append(f"{phase.dir_name}: reference {declared.path} is not there")
                 continue
 
-            head = declared.path.split("/")[0]
-            if head == layout.BRIEF_MD:
-                continue
-            number = layout.phase_number(head)
-            if number is None:
-                problems.append(
-                    f"{phase.dir_name}: working input {declared.path} names neither "
-                    f"{layout.BRIEF_MD} nor a Phase folder"
-                )
-            elif number >= phase.number:
-                problems.append(
-                    f"{phase.dir_name}: working input {declared.path} is from Phase {number}, "
-                    "which does not run before this one"
-                )
+            problem = may_read(phase.number, declared.path)
+            if problem:
+                problems.append(f"{phase.dir_name}: {problem}")
     return problems
+
+
+def may_read(number: int, path: str) -> str:
+    """Why Phase `number` may not read the Working input `path`, or "" when it may.
+
+    The ordering rule, once: the Brief, or a file under an *earlier* Phase's folder. Public
+    because the canvas asks it too — which later Phases an output may be wired to — and a second
+    statement of "earlier" in the browser is one that drifts from this.
+    """
+    head = path.split("/")[0]
+    if head == layout.BRIEF_MD:
+        return ""
+    source = layout.phase_number(head)
+    if source is None:
+        return f"working input {path} names neither {layout.BRIEF_MD} nor a Phase folder"
+    if source >= number:
+        return f"working input {path} is from Phase {source}, which does not run before this one"
+    return ""

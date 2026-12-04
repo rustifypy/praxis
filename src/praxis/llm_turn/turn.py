@@ -9,7 +9,7 @@ from ..core import transcript
 from ..core.config import settings
 from ..core.deployment import MAIN
 from ..core.events import Event
-from ..core.llm import answered_by, provider_of, reasoning_of, text_of
+from ..core.llm import answered_by, failure, provider_of, reasoning_of, text_of
 from ..modelstore.client import Bound, open_store
 from .build import (
     COMPACTION_TAG,
@@ -112,7 +112,7 @@ async def run_turn(
         await flush()
     except Exception as exc:  # noqa: BLE001 — a failed turn is a transcript entry, not a 500
         await flush()
-        event = Event(type="error", data={"message": str(exc)})
+        event = Event(type="error", data={"message": failure(exc)})
         await append(turn_id, event)
         yield event
 

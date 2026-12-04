@@ -148,6 +148,29 @@ def provider_of(role: str = "query") -> str:
     return PROVIDERS[model_for(role).partition(":")[0]][0].removeprefix("azure_")
 
 
+# What every SDK's transport failure is called. `APITimeoutError` subclasses the first in
+# `openai` and `anthropic` both; the httpx names are what a provider without its own wrapper
+# lets through.
+UNREACHABLE = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout"}
+
+
+def failure(exc: BaseException, role: str = "query") -> str:
+    """A failed turn, worded so whoever reads it knows which model, and what to check.
+
+    The SDKs say only "Connection error." when the model cannot be reached — true, and the
+    whole of what a person saw. The cause (a name that does not resolve, a refused port, a
+    proxy) is on `__cause__`. Matched by class name, so no provider's package is imported.
+    """
+    if not UNREACHABLE & {cls.__name__ for cls in type(exc).__mro__}:
+        return str(exc) or type(exc).__name__
+    cause = exc.__cause__ or exc.__context__
+    why = f" ({cause})" if cause and str(cause) else ""
+    return (
+        f"Could not reach the model, {model_for(role)}{why}. Check the network and the "
+        "model's address and key in .env, then send again."
+    )
+
+
 def answered_by(messages: list[BaseMessage]) -> str | None:
     """The provider that wrote a thread's last answer, or None when nothing says so.
 

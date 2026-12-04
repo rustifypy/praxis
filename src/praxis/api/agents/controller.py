@@ -5,14 +5,14 @@ phases with their artifacts and which one may be edited — and `agents/` should
 exists. What it does *not* recompute is anything `run.json` already says.
 """
 
-import re
 from pathlib import Path
 
 from fastapi import HTTPException
 
-from ...agents import chat, contract, events, layout, runner, state
+from ...agents import chat, contract, events, layout, revise, runner, state, structure
 from ..support import preview as previews
 from ..support.preview import FilePreview
+from . import canvas
 
 
 def agent_or_404(name: str) -> Path:
@@ -89,45 +89,9 @@ def run_detail(directory: Path, run_id: str) -> dict:
 def _plan(phase: contract.Phase) -> dict:
     """A Phase as a person reading a Run needs it: what it is for, what it reads, what it owes.
 
-    The title and purpose are lifted from its `CONTEXT.md` — the first heading and the first
-    paragraph after it — because that is the sentence its author wrote for exactly this. Nothing
-    is generated: a Phase whose prose is all lists has no purpose line, and says less.
-
-    A heading is peeled off its block rather than skipping the block, because `## Goal` with its
-    paragraph on the very next line is one block and that paragraph is usually the purpose.
+    Named the way the canvas names it — `canvas.heading` is the one reading of a Phase's prose.
     """
-    title, purpose = "", ""
-    for block in phase.prose.strip().split("\n\n"):
-        block = block.strip()
-        if block.startswith("#"):
-            heading, _, block = block.partition("\n")
-            block = block.strip()
-            if not title:
-                title = heading.lstrip("#").strip()
-                # "Phase 01_pull — extract stock" says the folder name twice on a page that
-                # already shows it. What is left is the author's own name for the step.
-                title = re.sub(
-                    rf"^(phase\s+)?{re.escape(phase.dir_name)}\s*[—–:-]*\s*", "", title, flags=re.I
-                )
-                title = title[:1].upper() + title[1:]
-        # A list item, numbered or not, is never the purpose: it is one of several steps.
-        if block and not re.match(r"(#|[-*|]|```|\d+[.)]\s)", block):
-            # A sentence that introduces a list ("…and extract:") is cut off without it, so its
-            # first few bullets come along, joined into the one line a summary has room for.
-            lead, items = [], []
-            for line in block.splitlines():
-                text = line.strip()
-                if text.startswith(("-", "*")):
-                    # A bullet ends in its list's own glue (", and") and may carry markdown bold;
-                    # neither survives being joined into one line.
-                    item = text.lstrip("-* ").replace("**", "").strip()
-                    items.append(re.sub(r"[,;.]?\s*\b(and|or)?\s*[,;.]?$", "", item).strip())
-                elif not items:
-                    lead.append(text)
-            purpose = " ".join(lead).replace("**", "")
-            if purpose.endswith(":") and items:
-                purpose = f"{purpose} {'; '.join(items[:4])}" + ("; …" if len(items) > 4 else ".")
-            break
+    title, purpose = canvas.heading(phase.dir_name, canvas.prose_of(phase.directory))
     if phase.spec.kind == "script":
         purpose = purpose or f"Runs {phase.spec.script} in the sandbox, with no model."
     return {
@@ -193,7 +157,11 @@ def agent_detail(name: str) -> dict:
             }
             for phase in agent.phases
         ]
-    return chat.summary(name) | {"phases_detail": phases, "files": definition_files(directory)}
+    return chat.summary(name) | {
+        "phases_detail": phases,
+        "files": definition_files(directory),
+        "graph": canvas.graph(directory, agent, report),
+    }
 
 
 def write_file(directory: Path, path: str, text: str) -> dict:
@@ -212,6 +180,38 @@ def write_file(directory: Path, path: str, text: str) -> dict:
     target.write_text(text)
     _, report = contract.load(directory)
     return {"path": path, "ok": report.ok, "errors": report.errors, "warnings": report.warnings}
+
+
+def revise_phase(directory: Path, dir_name: str, change: revise.Change) -> dict:
+    """One canvas edit to a Phase: its new `phase.yml`, written the way any file is.
+
+    Through `write_file` so a canvas edit and a hand edit land identically and the Agent is
+    re-checked after either. A refused change is a 422 and writes nothing.
+
+    Naming a script that is not there yet starts it, as adding a script Phase does: a Phase
+    pointing at a missing file will not run, and the switch is where someone means to write it.
+    """
+    try:
+        text = revise.revise(directory, dir_name, change)
+    except revise.Refused as refused:
+        raise HTTPException(422, "; ".join(refused.reasons)) from None
+    folder = f"{layout.PHASES}/{dir_name}"
+    if change.script and not (directory / folder / change.script).exists():
+        title = Path(change.script).stem.replace("_", " ").capitalize()
+        write_file(directory, f"{folder}/{change.script}", f'"""{title}."""\n')
+    return write_file(directory, f"{folder}/{layout.PHASE_YML}", text)
+
+
+def restructure(directory: Path, change: structure.Restructure) -> structure.Proposal:
+    """Insert, move or delete a Phase. A Run in the way is a 409, as starting one would be; any
+    other refusal is a 422 in the proposal's words, and nothing has moved."""
+    try:
+        return structure.apply(directory, change)
+    except runner.Busy as exc:
+        raise HTTPException(409, f"a run of {directory.name} is going ({exc})") from exc
+    except revise.Refused as refused:
+        status = 409 if structure.active_runs(directory) else 422
+        raise HTTPException(status, "; ".join(refused.reasons)) from None
 
 
 def artifact(run: Path, current: state.RunState, path: str, *, writing: bool) -> Path:

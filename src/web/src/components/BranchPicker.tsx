@@ -4,6 +4,7 @@ import { useDismiss } from "../hooks";
 import type { Refs } from "../sources";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 const BIN = (
   <svg
@@ -67,9 +68,7 @@ export function BranchPicker({
         ) : current?.changed ? (
           <Badge variant="chip" tone="accent">{current.changed} changed</Badge>
         ) : null}
-        <span className="branch-caret" aria-hidden>
-          ▾
-        </span>
+        <Icon name="chevron-down" className="branch-caret" />
       </Button>
 
       {open && (

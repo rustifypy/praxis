@@ -23,6 +23,7 @@ dependencies = [
     "python-multipart>=0.0.20",
     "mcp>=2.0.0",
     "sqlalchemy[asyncio]>=2.0",
+    "ruamel-yaml>=0.18",
 ]
 
 # One extra per provider, so the default install carries only `langchain-openai` — which Azure,

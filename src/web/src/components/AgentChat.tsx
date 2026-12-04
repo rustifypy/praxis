@@ -98,7 +98,7 @@ export function AgentChat({
           }
         >
           It writes this agent's files — the phases, their instructions, and the rules they share.
-          It does not run the work: starting a run is the Runs tab.
+          It does not run the work: a run starts from the Run tab.
         </Empty>
       ) : (
         <div className="edchat-log">

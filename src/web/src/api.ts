@@ -6,7 +6,10 @@ import type {
   AgentDetail,
   AgentSummary,
   McpAccess,
+  PhaseChange,
+  Proposal,
   RefreshOutcome,
+  Restructure,
   ResultColumn,
   RunDetail,
   RunSummary,
@@ -243,6 +246,25 @@ export const writeAgentFile = (agent: string, path: string, body: string) =>
   json<{ path: string; ok: boolean; errors: string[]; warnings: string[] }>(
     `/api/agents/${agent}/files/${encodePath(path)}`,
     { method: "PUT", body: JSON.stringify({ text: body }) },
+  );
+
+/** What inserting, moving or deleting a phase would do, for the confirm sheet. Changes nothing. */
+export const proposeStructure = (agent: string, change: Restructure) =>
+  json<Proposal>(`/api/agents/${agent}/structure/proposal`, {
+    method: "POST",
+    body: JSON.stringify(change),
+  });
+
+/** Do it. 409 while a run is going or paused; 422 for any other refusal. */
+export const restructure = (agent: string, change: Restructure) =>
+  json<Proposal>(`/api/agents/${agent}/structure`, { method: "POST", body: JSON.stringify(change) });
+
+/** One canvas edit to a phase's settings or connections. A refusal is a 422 naming the rule; the
+ *  file is written only when the change is accepted, and `ok` is then about the agent as a whole. */
+export const revisePhase = (agent: string, phase: string, change: PhaseChange) =>
+  json<{ path: string; ok: boolean; errors: string[]; warnings: string[] }>(
+    `/api/agents/${agent}/phases/${phase}`,
+    { method: "PATCH", body: JSON.stringify(change) },
   );
 
 export const deleteAgentFile = (agent: string, path: string) =>

@@ -2,6 +2,10 @@
 
 A dashboard (**Boards** on the rail) is a set of questions you want to see again.
 
+**Boards** opens on a card for each dashboard, with its tile count and when it was last
+refreshed. Click a card to open the dashboard over the full width; **←** goes back to the cards,
+and **New dashboard** is at the top right.
+
 **A tile stores the query, not the rows.** Refreshing runs every query again, so a tile never
 shows data from a query that has quietly stopped matching the model. A window like *last 30
 days* moves with each refresh; a fixed range like *2026-01-01 → 2026-01-31* does not. Each tile

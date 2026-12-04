@@ -5,6 +5,7 @@ import type { JobState, Reached, Service, SourceRow } from "../sources";
 import { Button } from "./Button";
 import { ConnectionForm, warehouseName } from "./AddSource";
 import { BuildModel } from "./BuildModel";
+import { Icon } from "./Icon";
 
 /**
  * First-run setup: credentials, one deployment at a time (so a failure names its deployment),
@@ -110,7 +111,7 @@ function Step({
   const state = n < now ? "done" : n === now ? "live" : "later";
   return (
     <li className={`setup-step ${state}`}>
-      <span className="setup-n">{state === "done" ? "✓" : n}</span>
+      <span className="setup-n">{state === "done" ? <Icon name="check" size={12} /> : n}</span>
       <div className="setup-body">
         <h2>{title}</h2>
         {state === "later" ? (

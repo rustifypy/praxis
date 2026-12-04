@@ -33,6 +33,7 @@ flowchart LR
 
 ## Where to go next
 
+- [Build on the canvas](canvas.md) — blocks, connectors, and adding, moving and deleting Phases.
 - [Folder layout](layout.md) — every file and folder an Agent and a run have.
 - [phase.yml reference](reference.md) — every field, with what it accepts.
 - [Getting data into a Phase](data.md) — `extract`, shapes, and the sandbox.

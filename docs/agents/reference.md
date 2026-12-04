@@ -12,7 +12,7 @@ description: Week-over-week sales and revenue movements by region and category.
 
 ### `title`
 
-Required. A string shown in the Agents list and at the top of every model Phase's prompt.
+Required. A string shown on the Agent's card and at the top of every model Phase's prompt.
 
 ### `description`
 

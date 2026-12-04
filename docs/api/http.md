@@ -105,11 +105,14 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 |---|---|---|
 | GET | `/api/agents` | Every Agent, with whether it runs and its errors and warnings |
 | POST | `/api/agents` | Create an Agent folder. Body `{name, title, description}`. 409 if it exists |
-| GET | `/api/agents/{agent}` | One Agent |
+| GET | `/api/agents/{agent}` | One Agent, with `graph`: its blocks and connectors as the canvas draws them |
 | GET | `/api/agents/{agent}/files` | Its definition files |
 | GET | `/api/agents/{agent}/files/{path}` | Read one, as text |
 | PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}` |
+| POST | `/api/agents/{agent}/structure/proposal` | What inserting, moving or deleting a Phase would do. Body `{op, phase, at, name, kind}`. Returns `{order, renames, created, deleted, disconnects, rewritten, mentions, refused}` and changes nothing |
+| POST | `/api/agents/{agent}/structure` | Do it: renumber the folders and rewrite every mention of a renamed one. 409 while a run is running or paused; 422 for any other refusal, having moved nothing |
 | DELETE | `/api/agents/{agent}/files/{path}` | Delete one; an emptied Phase folder goes too |
+| PATCH | `/api/agents/{agent}/phases/{dir_name}` | Change one Phase's `phase.yml` a field at a time, comments kept — what the canvas sends. Body any of `{kind, review, tools, script, outputs, may_be_empty, connect, disconnect}`. 422 in the contract's words, writing nothing, for a change it would refuse. Returns `{path, ok, errors, warnings}` |
 | GET | `/api/agents/{agent}/runs` | Its runs, newest first |
 | POST | `/api/agents/{agent}/runs` | Start a run. Body `{brief}`. Returns `{run_id, current}`. 422 if the Agent cannot run |
 | GET | `/api/agents/{agent}/runs/{run_id}` | `run.json`, plus each Phase's plan |
