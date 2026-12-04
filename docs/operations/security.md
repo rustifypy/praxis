@@ -30,10 +30,10 @@ values, and it answers as a download (`Content-Disposition: attachment`).
   used.
 - **The sandbox holds no credential.** It cannot sign a Cube token and has no warehouse
   password, so the Python the agent runs there can only see rows the gate already let through.
-- **Script approval** (`APPROVE_SCRIPTS`) shows each chat script before it runs. In a Flow, an
+- **Script approval** (`APPROVE_SCRIPTS`) shows each chat script before it runs. In an Agent, an
   unchanged prepared script runs without approval because it was reviewed when it was saved;
   any other script asks.
-- **The question chat cannot start a Flow run**, and no agent can refresh a dashboard. Both are
+- **The question chat cannot start an Agent run**, and no agent can refresh a dashboard. Both are
   buttons, so an instruction like "tidy up this board" cannot turn into a dozen warehouse
   queries.
 
@@ -47,6 +47,6 @@ that the sandbox can reach the network, which is why its token is mandatory.
 ## MCP
 
 `/mcp` has its own Bearer token, separate from the portal token, and it survives restarts. When
-MCP is switched off, `/mcp` answers 404. **Rotate** on the Agents page mints a new token and
+MCP is switched off, `/mcp` answers 404. **Rotate** on the MCP page mints a new token and
 breaks every pasted client configuration. MCP tools are read-only: search the model, describe
 it, and run a gated query capped at `MAX_ROWS`.

@@ -1,7 +1,7 @@
 # MCP
 
 The portal is an MCP server named `praxis`, over **streamable HTTP** at `/mcp`. Setup from the
-browser is on the [Agents page](../user-guide/agents.md).
+browser is on the [MCP page](../user-guide/mcp.md).
 
 ## Auth
 
@@ -61,5 +61,5 @@ claude mcp add --transport http praxis http://127.0.0.1:8420/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
-Claude Desktop connects through `mcp-remote`, because its connectors expect OAuth; the Agents
+Claude Desktop connects through `mcp-remote`, because its connectors expect OAuth; the MCP
 page shows the exact `claude_desktop_config.json` block.

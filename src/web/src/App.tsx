@@ -7,7 +7,7 @@ import { ChatNav } from "./components/ChatNav";
 import { Composer } from "./components/Composer";
 import type { ComposerHandle } from "./components/Composer";
 import { DashboardNav } from "./components/DashboardNav";
-import { FlowNav } from "./components/FlowNav";
+import { AgentNav } from "./components/AgentNav";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
 import { Transcript } from "./components/Transcript";
@@ -16,7 +16,7 @@ import { applyEvent, buildTranscript } from "./events";
 import { useHash } from "./hooks";
 import * as sourcesApi from "./sources";
 import type { JobState, SourceRow } from "./sources";
-import type { Chat, DashboardRow, FlowSummary, Item } from "./types";
+import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
 
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
 const AddSource = lazy(() =>
@@ -25,8 +25,8 @@ const AddSource = lazy(() =>
 const Dashboard = lazy(() =>
   import("./components/Dashboard").then((m) => ({ default: m.Dashboard })),
 );
-const FlowPage = lazy(() =>
-  import("./components/FlowPage").then((m) => ({ default: m.FlowPage })),
+const AgentPage = lazy(() =>
+  import("./components/AgentPage").then((m) => ({ default: m.AgentPage })),
 );
 const McpPage = lazy(() => import("./components/McpPage").then((m) => ({ default: m.McpPage })));
 const Setup = lazy(() => import("./components/Setup").then((m) => ({ default: m.Setup })));
@@ -62,20 +62,20 @@ export default function App() {
   const hash = useHash();
   const view: Mode = hash.startsWith("#data")
     ? "data"
-    : hash.startsWith("#agents")
-      ? "agents"
-      : hash.startsWith("#flows")
-        ? "flows"
+    : hash.startsWith("#mcp")
+      ? "mcp"
+      : hash.startsWith("#agents")
+        ? "agents"
         : hash.startsWith("#boards")
           ? "dashboards"
           : "chat";
   const openBoard = hash.startsWith("#boards/")
     ? decodeURIComponent(hash.slice("#boards/".length))
     : null;
-  const openFlow = hash.startsWith("#flows/")
-    ? decodeURIComponent(hash.slice("#flows/".length))
+  const openAgent = hash.startsWith("#agents/")
+    ? decodeURIComponent(hash.slice("#agents/".length))
     : null;
-  const [flows, setFlows] = useState<FlowSummary[]>([]);
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [dashboards, setDashboards] = useState<DashboardRow[]>([]);
   const [source, setSource] = useState<SourceRow | null>(null);
   const [job, setJob] = useState<JobState | null>(null);
@@ -124,20 +124,20 @@ export default function App() {
     [refreshDashboards],
   );
 
-  const refreshFlows = useCallback(async () => {
+  const refreshAgents = useCallback(async () => {
     try {
-      setFlows(await api.listFlows());
+      setAgents(await api.listAgents());
     } catch {
       /* The page reports why. */
     }
   }, []);
 
-  const showFlows = useCallback(
+  const showAgents = useCallback(
     (name?: string) => {
-      window.location.hash = name ? `#flows/${encodeURIComponent(name)}` : "#flows";
-      void refreshFlows();
+      window.location.hash = name ? `#agents/${encodeURIComponent(name)}` : "#agents";
+      void refreshAgents();
     },
-    [refreshFlows],
+    [refreshAgents],
   );
 
   const refreshSource = useCallback(async () => {
@@ -165,7 +165,7 @@ export default function App() {
         setChats(loaded);
         if (loaded.length) await open(loaded[0].id);
         await refreshDashboards();
-        await refreshFlows();
+        await refreshAgents();
       } catch (err) {
         setFatal(String(err));
       }
@@ -186,7 +186,7 @@ export default function App() {
         setBooted(true);
       }
     })();
-  }, [open, refreshSource, refreshDashboards, refreshFlows]);
+  }, [open, refreshSource, refreshDashboards, refreshAgents]);
 
   useEffect(() => {
     if (!job || job.done) return;
@@ -320,7 +320,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${view === "data" || view === "agents" ? "no-nav" : ""}`}
+      className={`app ${view === "data" || view === "mcp" ? "no-nav" : ""}`}
     >
       <Rail
         view={view}
@@ -328,8 +328,8 @@ export default function App() {
         onSelect={(next) => {
           if (next === "chat") window.location.hash = "";
           else if (next === "dashboards") showBoards();
-          else if (next === "flows") showFlows();
-          else if (next === "agents") window.location.hash = "#agents";
+          else if (next === "agents") showAgents();
+          else if (next === "mcp") window.location.hash = "#mcp";
           else showData();
         }}
       />
@@ -349,15 +349,15 @@ export default function App() {
             }
           }}
         />
-      ) : view === "flows" ? (
-        <FlowNav
-          flows={flows}
-          selected={openFlow}
-          onOpen={(name) => showFlows(name)}
+      ) : view === "agents" ? (
+        <AgentNav
+          agents={agents}
+          selected={openAgent}
+          onOpen={(name) => showAgents(name)}
           onCreate={async (name, title) => {
-            await api.createFlow(name, title);
-            await refreshFlows();
-            showFlows(name);
+            await api.createAgent(name, title);
+            await refreshAgents();
+            showAgents(name);
           }}
         />
       ) : view === "chat" ? (
@@ -411,19 +411,19 @@ export default function App() {
               </div>
             )}
           </main>
-        ) : view === "flows" ? (
+        ) : view === "agents" ? (
           <main className="main">
-            {openFlow ? (
-              <FlowPage key={openFlow} flow={openFlow} />
+            {openAgent ? (
+              <AgentPage key={openAgent} agent={openAgent} />
             ) : (
               <div className="dash-fail muted">
-                {flows.length
-                  ? "Pick a flow on the left."
-                  : "No flows yet. A flow is a folder of numbered steps you run again and again, reviewing each one."}
+                {agents.length
+                  ? "Pick an agent on the left."
+                  : "No agents yet. An agent is a folder of numbered steps you run again and again, reviewing each one."}
               </div>
             )}
           </main>
-        ) : view === "agents" ? (
+        ) : view === "mcp" ? (
           <main className="main">
             <McpPage />
           </main>

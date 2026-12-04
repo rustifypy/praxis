@@ -16,13 +16,13 @@ def scratch_data_dir(monkeypatch, tmp_path_factory):
     praxis.db and `open_client` reads it, so an unpinned data dir would point a test at a
     real Cube.
 
-    `flows_dir` is pinned for a sharper version of the same reason: it is *relative* by design, so
+    `agents_dir` is pinned for a sharper version of the same reason: it is *relative* by design, so
     it resolves against whatever directory the tests were started from — which is this repository,
-    where `flows/` holds real flows somebody wrote. An unpinned one would have tests creating and
+    where `agents/` holds real agents somebody wrote. An unpinned one would have tests creating and
     deleting them.
     """
     monkeypatch.setattr(settings, "data_dir", str(tmp_path_factory.mktemp("data")))
-    monkeypatch.setattr(settings, "flows_dir", str(tmp_path_factory.mktemp("flows")))
+    monkeypatch.setattr(settings, "agents_dir", str(tmp_path_factory.mktemp("agents")))
 
 
 @pytest.fixture

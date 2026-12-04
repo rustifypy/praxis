@@ -18,7 +18,7 @@ import json
 
 from mcp.server.mcpserver import MCPServer
 
-from ...agent.retrieval import LexicalRetriever, render
+from ...llm_turn.retrieval import LexicalRetriever, render
 from ...modelstore import gate
 from ...modelstore.shape import columns_of
 from ..support import state

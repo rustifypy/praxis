@@ -1,9 +1,9 @@
 import pytest
 
-from praxis.agent.session import replay
 from praxis.core import db
 from praxis.core import transcript as _transcript
 from praxis.core.events import Event
+from praxis.llm_turn.session import replay
 
 
 @pytest.fixture

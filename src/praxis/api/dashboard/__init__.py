@@ -12,7 +12,7 @@ Three invariants, none of them local to one function here:
   the only thing that says which way it went.
 
 **The agent authors and arranges; the page runs.** Refresh is a button and lives here rather than
-in `agent/tools/dashboards.py`, because an agent that could trigger one turns "tidy up this
+in `llm_turn/tools/dashboards.py`, because an agent that could trigger one turns "tidy up this
 board" into two dozen warehouse queries. The rows themselves are `core.boards` — the agent writes
 them, so they cannot live at this tier.
 """

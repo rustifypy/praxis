@@ -6,7 +6,7 @@
 
 Ask questions about your data in plain English, and run repeatable data work step by step.
 
-[![A one-minute tour of the portal: a question answered with a chart, the semantic layer, and a Flow Run](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
+[![A one-minute tour of the portal: a question answered with a chart, the semantic layer, and an Agent Run](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
 
 Praxis sits on top of your SQL warehouse (Postgres, Snowflake, BigQuery, Databricks and
 more). It:
@@ -14,8 +14,8 @@ more). It:
 - **builds a semantic layer**: what each table means, how tables join, which numbers add up;
 - **answers questions through Cube queries**, never SQL written by an AI, so every name it uses
   is checked against your model before anything reaches the warehouse;
-- **runs Flows**: work you repeat, written down as a folder of numbered steps, with rows going to
-  files rather than to the AI and a person checking each step.
+- **runs Agents**: AI agents for work you repeat, written down as a folder of numbered steps, with
+  rows going to files rather than to the AI and a person checking each step.
 
 ```
 browser ─▶ Praxis portal ──Cube JSON──▶ model store + Cube ──SQL──▶ your warehouse
@@ -45,8 +45,8 @@ walks through it.
 | | |
 |---|---|
 | [Getting started](docs/getting-started/index.md) | install, connect, build the model, first question |
-| [User guide](docs/user-guide/index.md) | chat, dashboards, running Flows, editing the model, MCP |
-| [Flow authoring](docs/flows/index.md) | the folder layout, prepared work, every check that fails a Phase |
+| [User guide](docs/user-guide/index.md) | chat, dashboards, running Agents, editing the model, MCP |
+| [Agent authoring](docs/agents/index.md) | the folder layout, prepared work, every check that fails a Phase |
 | [Operating](docs/operations/index.md) | deployment, configuration, security, upgrading, troubleshooting |
 | [Architecture](docs/architecture/index.md) | layering, the query gate, events, storage, decisions |
 | [API](docs/api/index.md) | HTTP routes and MCP tools |

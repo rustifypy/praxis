@@ -18,8 +18,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
-from ...agent.turn import stream_turn
 from ...core import transcript
+from ...llm_turn.turn import stream_turn
 from ..support.preview import FilePreview
 from ..support.stream import turn_stream
 from . import controller

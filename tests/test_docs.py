@@ -1,7 +1,7 @@
 """The reference pages under `docs/` cannot fall behind the code they describe.
 
 Prose drifts silently: a field added to `phase.yml` works, passes every other test, and is simply
-absent from the page someone writes a Flow from. So each reference page is checked against the
+absent from the page someone writes an Agent from. So each reference page is checked against the
 thing it lists — the contract's fields, the settings, the route table — and a name missing from
 the page fails here, where the change that added it is still in front of whoever made it.
 
@@ -12,22 +12,22 @@ import json
 import pathlib
 import re
 
+from praxis.agents.contract import BUNDLES, AgentSpec, PhaseSpec
 from praxis.core.config import Settings
-from praxis.flows.contract import BUNDLES, FlowSpec, PhaseSpec
 
 ROOT = pathlib.Path(__file__).parent.parent
 DOCS = ROOT / "docs"
 
 
 def test_every_contract_field_has_a_section():
-    page = (DOCS / "flows" / "reference.md").read_text()
+    page = (DOCS / "agents" / "reference.md").read_text()
     headed = set(re.findall(r"^### `(\w+)`$", page, re.M))
-    fields = set(PhaseSpec.model_fields) | set(FlowSpec.model_fields)
-    assert fields - headed == set(), "add a '### `field`' section to docs/flows/reference.md"
+    fields = set(PhaseSpec.model_fields) | set(AgentSpec.model_fields)
+    assert fields - headed == set(), "add a '### `field`' section to docs/agents/reference.md"
 
 
 def test_every_bundle_is_documented():
-    page = (DOCS / "flows" / "reference.md").read_text()
+    page = (DOCS / "agents" / "reference.md").read_text()
     assert [name for name in BUNDLES if f"| `{name}` |" not in page] == []
 
 

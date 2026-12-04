@@ -4481,7 +4481,7 @@ textarea {
 /* No `margin-left: auto`: `.served-detail-id` already carries one. */
 
 
-/* =============================== agents (mcp) =============================== */
+/* =============================== mcp =============================== */
 
 /* Reuses `.detail`/`.detail-panel`; buttons come from `.mcp-actions button` in the shared lists. */
 
@@ -5342,11 +5342,11 @@ textarea {
   font-size: var(--text-xs);
 }
 
-/* ================================== flows =================================== */
+/* ================================== agents =================================== */
 
-/* `.nav*` is reused by FlowNav; the rest is `flow-` prefixed, not tied to `.editor-*`. */
+/* `.nav*` is reused by AgentNav; the rest is `agent-` prefixed, not tied to `.editor-*`. */
 
-.flow-new {
+.agent-new {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -5354,7 +5354,7 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
-.flow-page {
+.agent-page {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -5362,48 +5362,48 @@ textarea {
   overflow: hidden;
 }
 
-.flow-head {
+.agent-head {
   padding: var(--space-5) var(--space-6) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
-.flow-title {
+.agent-title {
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
-.flow-title h2 {
+.agent-title h2 {
   margin: 0;
   font-size: var(--text-xl);
 }
 
-.flow-desc {
+.agent-desc {
   margin: var(--space-2) 0 0;
   color: var(--muted);
   font-size: var(--text-md);
 }
 
-.flow-ok {
+.agent-ok {
   color: var(--ok);
   font-size: var(--text-xs);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.flow-warn {
+.agent-warn {
   color: var(--warn);
   font-size: var(--text-xs);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.flow-tabs {
+.agent-tabs {
   width: fit-content;
   margin-top: var(--space-4);
 }
 
-.flow-problems {
+.agent-problems {
   margin: 0;
   padding: var(--space-3) var(--space-6);
   list-style: none;
@@ -5412,34 +5412,34 @@ textarea {
   font-size: var(--text-sm);
 }
 
-.flow-problems .bad {
+.agent-problems .bad {
   color: var(--bad);
 }
 
-.flow-edit {
+.agent-edit {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 340px;
 }
 
-.flow-edit > .tree {
+.agent-edit > .tree {
   border-right: 1px solid var(--line);
   overflow-y: auto;
 }
 
-.flow-edit > .edchat {
+.agent-edit > .edchat {
   border-left: 1px solid var(--line);
 }
 
-.flow-editor {
+.agent-editor {
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.flow-file-head {
+.agent-file-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5450,21 +5450,21 @@ textarea {
 }
 
 /* Narrower list than the Edit tab's tree: a run id is one line. */
-.flow-runs {
+.agent-runs {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
 }
 
-.flow-runs-side {
+.agent-runs-side {
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--line);
 }
 
-.flow-start {
+.agent-start {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -5472,7 +5472,7 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
-.flow-start label {
+.agent-start label {
   color: var(--faint);
   font-size: var(--text-2xs);
   font-weight: 600;
@@ -5480,7 +5480,7 @@ textarea {
   text-transform: uppercase;
 }
 
-.flow-start textarea {
+.agent-start textarea {
   width: 100%;
   resize: vertical;
   font: inherit;
@@ -5492,7 +5492,7 @@ textarea {
   color: var(--ink);
 }
 
-.flow-runs-main {
+.agent-runs-main {
   min-width: 0;
   overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-8);

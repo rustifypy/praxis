@@ -4,7 +4,7 @@ Functions and not a store class: the only state such a class held was a path, ev
 the app used the default, and no test ever substituted a double for it. Which database this
 talks to is `settings.db_path`, in one place.
 
-Storage only. Turning a transcript back into provenance is `agent.session.replay`.
+Storage only. Turning a transcript back into provenance is `llm_turn.session.replay`.
 """
 
 import time
@@ -20,9 +20,9 @@ from . import db
 from .config import settings
 from .events import Event
 
-# TODO: this file does not survive the refactor. Not to the chat controller though — `agent/turn.py`
-# and the query and code tools all append here, and `agent` sits below `web`. It goes to `core/`,
-# beside the other accessors over tables `core.db` already owns.
+# TODO: this file does not survive the refactor. Not to the chat controller though —
+# `llm_turn/turn.py` and the query and code tools all append here, and `llm_turn` sits below
+# `web`. It goes to `core/`, beside the other accessors over tables `core.db` already owns.
 
 
 @dataclass

@@ -51,7 +51,7 @@ the provider is unknown, its package is not installed, or its key is empty, and 
 
 !!! warning "A small local model is a weak agent"
     Any model that calls tools will run, but the agent writes Cube queries, recovers from the
-    gate's rejections, and keeps a Flow Phase within its model-call limit. Small local models
+    gate's rejections, and keeps an Agent Phase within its model-call limit. Small local models
     do this poorly, so expect failed Phases before the plumbing is the problem.
 
 ## Limits
@@ -60,8 +60,8 @@ the provider is unknown, its package is not installed, or its key is empty, and 
 |---|---|---|
 | `MAX_ROWS` | `5000` | Row cap on a chat query, a dashboard tile and an MCP query, applied even when the query sets no limit |
 | `QUERY_TIMEOUT_S` | `60` | Timeout for a query sent through the model store. Must stay under the store's own 120 s |
-| `FLOW_PAGE_ROWS` | `50000` | Rows per request when a Flow `extract` pages through a result. 50,000 is Cube's per-request maximum |
-| `FLOW_MAX_ROWS` | `5000000` | The most rows one `extract` writes. A larger result writes nothing and fails that step |
+| `AGENT_PAGE_ROWS` | `50000` | Rows per request when an Agent `extract` pages through a result. 50,000 is Cube's per-request maximum |
+| `AGENT_MAX_ROWS` | `5000000` | The most rows one `extract` writes. A larger result writes nothing and fails that step |
 
 ## Location
 
@@ -70,7 +70,7 @@ the provider is unknown, its package is not installed, or its key is empty, and 
 | `WEB_HOST` | `127.0.0.1` | Address the portal listens on |
 | `WEB_PORT` | `8420` | Port the portal listens on |
 | `DATA_DIR` | `~/.praxis` | Holds `praxis.db`, `jobs.lock` and `drafts/`. A scratch `DATA_DIR` is a whole scratch install, connection included |
-| `FLOWS_DIR` | `flows` | Where Flows live. Relative paths resolve against the directory `praxis` was started from; set an absolute path to pin it |
+| `AGENTS_DIR` | `agents` | Where Agents live. Relative paths resolve against the directory `praxis` was started from; set an absolute path to pin it |
 
 ## Behaviour
 

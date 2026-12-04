@@ -9,11 +9,11 @@ later — so these exist to keep it from quietly becoming true again.
 import pytest
 import yaml
 
-from praxis.agent.tools import editor as tools
-from praxis.agent.tools import trace
 from praxis.core import db
 from praxis.core import transcript as _transcript
 from praxis.core.deployment import MAIN
+from praxis.llm_turn.tools import editor as tools
+from praxis.llm_turn.tools import trace
 
 ALBUM = {
     "name": "album",

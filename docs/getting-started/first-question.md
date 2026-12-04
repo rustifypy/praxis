@@ -65,6 +65,6 @@ warehouse. More on what a chat shows in [Ask questions](../user-guide/chat.md).
 |---|---|
 | Keep a question and refresh it later | [Dashboards](../user-guide/boards.md) |
 | Improve descriptions, add a measure or a view | [Change the model](../user-guide/editing-the-model.md) |
-| Run work you repeat every week, step by step | [Run a Flow](../user-guide/running-flows.md), then [Flow authoring](../flows/index.md) |
-| Give Claude Desktop or Claude Code the same access | [Give tools to other agents](../user-guide/agents.md) |
+| Run work you repeat every week, step by step | [Run an Agent](../user-guide/running-agents.md), then [Agent authoring](../agents/index.md) |
+| Give Claude Desktop or Claude Code the same access | [Give tools to other agents](../user-guide/mcp.md) |
 | Change settings, upgrade, or fix an error | [Operating](../operations/index.md) |

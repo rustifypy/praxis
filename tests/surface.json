@@ -8,6 +8,144 @@
     },
     {
       "method": "GET",
+      "path": "/api/agents",
+      "name": "list_agents",
+      "answers": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents",
+      "name": "create_agent",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/chats",
+      "name": "open_chat",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/chats/{chat_id}/events",
+      "name": "read_chat_events",
+      "answers": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/chats/{chat_id}/messages",
+      "name": "send_message",
+      "answers": ""
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/chats/{chat_id}/stop",
+      "name": "stop_chat_turn",
+      "answers": "praxis__api__agents__dto__Stopped"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}",
+      "name": "read_agent",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/files",
+      "name": "list_files",
+      "answers": "array"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/{agent}/files/{path:path}",
+      "name": "delete_file",
+      "answers": "Written"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/files/{path:path}",
+      "name": "read_file",
+      "answers": ""
+    },
+    {
+      "method": "PUT",
+      "path": "/api/agents/{agent}/files/{path:path}",
+      "name": "write_file",
+      "answers": "Written"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/runs",
+      "name": "list_runs",
+      "answers": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/runs",
+      "name": "begin_run",
+      "answers": "Started"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/{agent}/runs/{run_id}",
+      "name": "delete_run",
+      "answers": "Removed"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/runs/{run_id}",
+      "name": "read_run",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/runs/{run_id}/advance",
+      "name": "advance_run",
+      "answers": ""
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/runs/{run_id}/approve",
+      "name": "approve_script",
+      "answers": "praxis__api__agents__dto__Decided"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/runs/{run_id}/artifacts/{path:path}",
+      "name": "read_artifact",
+      "answers": ""
+    },
+    {
+      "method": "PUT",
+      "path": "/api/agents/{agent}/runs/{run_id}/artifacts/{path:path}",
+      "name": "write_artifact",
+      "answers": "Written"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/runs/{run_id}/events",
+      "name": "read_run_events",
+      "answers": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/runs/{run_id}/phases/{dir_name}/rerun",
+      "name": "rerun_phase",
+      "answers": "Started"
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/{agent}/runs/{run_id}/preview/{path:path}",
+      "name": "preview_artifact",
+      "answers": "FilePreview"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/runs/{run_id}/stop",
+      "name": "stop_run",
+      "answers": "praxis__api__agents__dto__Stopped"
+    },
+    {
+      "method": "GET",
       "path": "/api/chats",
       "name": "list_chats",
       "answers": "array"
@@ -119,144 +257,6 @@
       "path": "/api/dashboard/{dashboard_id}/refresh",
       "name": "refresh_dashboard",
       "answers": "object"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows",
-      "name": "list_flows",
-      "answers": "array"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows",
-      "name": "create_flow",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/chats",
-      "name": "open_chat",
-      "answers": "object"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/chats/{chat_id}/events",
-      "name": "read_chat_events",
-      "answers": "array"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/chats/{chat_id}/messages",
-      "name": "send_message",
-      "answers": ""
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/chats/{chat_id}/stop",
-      "name": "stop_chat_turn",
-      "answers": "praxis__api__flows__dto__Stopped"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}",
-      "name": "read_flow",
-      "answers": "object"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/files",
-      "name": "list_files",
-      "answers": "array"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/flows/{flow}/files/{path:path}",
-      "name": "delete_file",
-      "answers": "Written"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/files/{path:path}",
-      "name": "read_file",
-      "answers": ""
-    },
-    {
-      "method": "PUT",
-      "path": "/api/flows/{flow}/files/{path:path}",
-      "name": "write_file",
-      "answers": "Written"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/runs",
-      "name": "list_runs",
-      "answers": "array"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/{flow}/runs",
-      "name": "begin_run",
-      "answers": "Started"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/flows/{flow}/runs/{run_id}",
-      "name": "delete_run",
-      "answers": "Removed"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/runs/{run_id}",
-      "name": "read_run",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/{flow}/runs/{run_id}/advance",
-      "name": "advance_run",
-      "answers": ""
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/{flow}/runs/{run_id}/approve",
-      "name": "approve_script",
-      "answers": "praxis__api__flows__dto__Decided"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/runs/{run_id}/artifacts/{path:path}",
-      "name": "read_artifact",
-      "answers": ""
-    },
-    {
-      "method": "PUT",
-      "path": "/api/flows/{flow}/runs/{run_id}/artifacts/{path:path}",
-      "name": "write_artifact",
-      "answers": "Written"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/runs/{run_id}/events",
-      "name": "read_run_events",
-      "answers": "array"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/{flow}/runs/{run_id}/phases/{dir_name}/rerun",
-      "name": "rerun_phase",
-      "answers": "Started"
-    },
-    {
-      "method": "GET",
-      "path": "/api/flows/{flow}/runs/{run_id}/preview/{path:path}",
-      "name": "preview_artifact",
-      "answers": "FilePreview"
-    },
-    {
-      "method": "POST",
-      "path": "/api/flows/{flow}/runs/{run_id}/stop",
-      "name": "stop_run",
-      "answers": "praxis__api__flows__dto__Stopped"
     },
     {
       "method": "GET",

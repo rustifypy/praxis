@@ -9,9 +9,9 @@ import asyncio
 
 import pytest
 
-from praxis.agent.turn import run_turn, sink
 from praxis.core import db
 from praxis.core import transcript as _transcript
+from praxis.llm_turn.turn import run_turn, sink
 
 
 @pytest.fixture

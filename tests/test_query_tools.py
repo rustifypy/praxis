@@ -11,11 +11,11 @@ import json
 
 import pytest
 
-from praxis.agent.session import Session
-from praxis.agent.tools import query as tools_module
-from praxis.agent.tools import trace
-from praxis.agent.tools.query import build_query_tools
 from praxis.core.events import Event, emit
+from praxis.llm_turn.session import Session
+from praxis.llm_turn.tools import query as tools_module
+from praxis.llm_turn.tools import trace
+from praxis.llm_turn.tools.query import build_query_tools
 
 QUERY = {
     "measures": ["orders.net_revenue"],

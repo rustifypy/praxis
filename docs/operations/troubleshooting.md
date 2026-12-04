@@ -54,9 +54,9 @@ A database on the same machine as Docker is `host.docker.internal`, not `localho
 | A slow query arrives as a 502 | It ran past the store's 120 s limit | Narrow the question, or add a filter |
 | Upload refused with 413 | Over 100 MB | Split the file |
 
-## Flows
+## Agents
 
-See [What fails a Phase](../flows/failures.md) for every run-time message. The common ones:
+See [What fails a Phase](../agents/failures.md) for every run-time message. The common ones:
 
 | You see | Fix |
 |---|---|
@@ -65,5 +65,5 @@ See [What fails a Phase](../flows/failures.md) for every run-time message. The c
 | `This query returns more than 5,000,000 rows, so nothing was written` | Narrow the query, or extract it in parts |
 | `the phase stopped before it finished` | The portal restarted or the stream dropped — re-run the Phase |
 | `No streaming chunk received for 120.0s` | The LLM stream stalled — re-run the Phase |
-| 409 when starting a run | A run of this Flow is already going |
-| A Flow missing from the list | Its folder has no `flow.yml`, or `FLOWS_DIR` points elsewhere — Flows are found relative to where `praxis` was started |
+| 409 when starting a run | A run of this Agent is already going |
+| An Agent missing from the list | Its folder has no `agent.yml`, or `AGENTS_DIR` points elsewhere — Agents are found relative to where `praxis` was started |

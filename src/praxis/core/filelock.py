@@ -1,6 +1,6 @@
 """A non-blocking exclusive lock on an open file, on POSIX and on Windows.
 
-Both lock holders (`jobs.hold`, `flows.runner.hold`) write who holds the lock into the locked
+Both lock holders (`jobs.hold`, `agents.runner.hold`) write who holds the lock into the locked
 file so a refused caller can say so. `flock` is advisory, so that read succeeds. Windows locks are
 mandatory byte ranges, so the lock covers one byte far past anything written: the holder text stays
 readable and the lock still excludes a second holder.
