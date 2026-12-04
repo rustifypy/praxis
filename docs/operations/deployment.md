@@ -8,7 +8,7 @@ There are two deployments, and they share nothing — no network, no volume, no 
 | Services | `modelstore`, `cube-api`, `cubestore` | `sandbox` |
 | Published port | `127.0.0.1:8000` (model store) | `127.0.0.1:8600` |
 | Volumes | `model` (every data model you have — **back it up**), `cubestore` | `workspaces` |
-| Needed for | everything: the model, every query | running Python: chat scripts, file uploads, Flows. Required by onboarding |
+| Needed for | everything: the model, every query | running Python: chat scripts, file uploads, Agents. Required by onboarding |
 | Holds | the warehouse credentials, `CUBEJS_API_SECRET` | no credential at all |
 
 ## Connecting is two steps
@@ -104,5 +104,5 @@ One service, hardened: 2 GB memory, 2 CPUs, 512 processes, all capabilities drop
 keeps the query gate load-bearing even though the agent's Python runs here. It **can** reach the
 network, so its port is bound to loopback and its token is mandatory.
 
-Each chat and each Flow run gets its own workspace directory in the `workspaces` volume. Timeouts
+Each chat and each Agent run gets its own workspace directory in the `workspaces` volume. Timeouts
 are written into the file: `SANDBOX_EXEC_TIMEOUT_S=120` and `SANDBOX_PROFILE_TIMEOUT_S=60`.

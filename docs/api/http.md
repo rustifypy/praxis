@@ -99,35 +99,35 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | POST | `/api/dashboard/{dashboard_id}/refresh` | Run every tile — all compile or none execute. 502 when Cube is not answering |
 | POST | `/api/dashboard/{dashboard_id}/layout` | Save a layout version. Body `{spec, note}`. 400 with the validation errors |
 
-## Flows — `/api/flows`
+## Agents — `/api/agents`
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/api/flows` | Every Flow, with whether it runs and its errors and warnings |
-| POST | `/api/flows` | Create a Flow folder. Body `{name, title, description}`. 409 if it exists |
-| GET | `/api/flows/{flow}` | One Flow |
-| GET | `/api/flows/{flow}/files` | Its definition files |
-| GET | `/api/flows/{flow}/files/{path}` | Read one, as text |
-| PUT | `/api/flows/{flow}/files/{path}` | Write one, then re-check the Flow. Body `{text}`. Returns `{path, ok, errors, warnings}` |
-| DELETE | `/api/flows/{flow}/files/{path}` | Delete one; an emptied Phase folder goes too |
-| GET | `/api/flows/{flow}/runs` | Its runs, newest first |
-| POST | `/api/flows/{flow}/runs` | Start a run. Body `{brief}`. Returns `{run_id, current}`. 422 if the Flow cannot run |
-| GET | `/api/flows/{flow}/runs/{run_id}` | `run.json`, plus each Phase's plan |
-| DELETE | `/api/flows/{flow}/runs/{run_id}` | Delete a run. 409 while it is going |
-| GET | `/api/flows/{flow}/runs/{run_id}/events` | The run's `events.jsonl` |
-| POST | `/api/flows/{flow}/runs/{run_id}/advance` | Run Phases until the next Gate, SSE. 409 if done, failed, or already going |
-| POST | `/api/flows/{flow}/runs/{run_id}/stop` | Stop the Phase in progress |
-| POST | `/api/flows/{flow}/runs/{run_id}/approve` | Answer a script approval. Body `{choice}` (default `"no"`) |
-| GET | `/api/flows/{flow}/runs/{run_id}/artifacts/{path}` | Read a run file, as text |
-| PUT | `/api/flows/{flow}/runs/{run_id}/artifacts/{path}` | Edit an output at its Gate. 409 if not at a Gate or not that Phase's output. Later Phases become stale |
-| GET | `/api/flows/{flow}/runs/{run_id}/preview/{path}` | The head of a run file, with every row counted |
-| POST | `/api/flows/{flow}/runs/{run_id}/phases/{dir_name}/rerun` | Point the run back at a Phase. Does not execute it |
-| POST | `/api/flows/chats` | Get or create a Flow's authoring chat. Body `{flow}` |
-| GET | `/api/flows/chats/{chat_id}/events` | Its transcript |
-| POST | `/api/flows/chats/{chat_id}/messages` | One authoring turn, SSE |
-| POST | `/api/flows/chats/{chat_id}/stop` | Cancel the turn |
+| GET | `/api/agents` | Every Agent, with whether it runs and its errors and warnings |
+| POST | `/api/agents` | Create an Agent folder. Body `{name, title, description}`. 409 if it exists |
+| GET | `/api/agents/{agent}` | One Agent |
+| GET | `/api/agents/{agent}/files` | Its definition files |
+| GET | `/api/agents/{agent}/files/{path}` | Read one, as text |
+| PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}` |
+| DELETE | `/api/agents/{agent}/files/{path}` | Delete one; an emptied Phase folder goes too |
+| GET | `/api/agents/{agent}/runs` | Its runs, newest first |
+| POST | `/api/agents/{agent}/runs` | Start a run. Body `{brief}`. Returns `{run_id, current}`. 422 if the Agent cannot run |
+| GET | `/api/agents/{agent}/runs/{run_id}` | `run.json`, plus each Phase's plan |
+| DELETE | `/api/agents/{agent}/runs/{run_id}` | Delete a run. 409 while it is going |
+| GET | `/api/agents/{agent}/runs/{run_id}/events` | The run's `events.jsonl` |
+| POST | `/api/agents/{agent}/runs/{run_id}/advance` | Run Phases until the next Gate, SSE. 409 if done, failed, or already going |
+| POST | `/api/agents/{agent}/runs/{run_id}/stop` | Stop the Phase in progress |
+| POST | `/api/agents/{agent}/runs/{run_id}/approve` | Answer a script approval. Body `{choice}` (default `"no"`) |
+| GET | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Read a run file, as text |
+| PUT | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Edit an output at its Gate. 409 if not at a Gate or not that Phase's output. Later Phases become stale |
+| GET | `/api/agents/{agent}/runs/{run_id}/preview/{path}` | The head of a run file, with every row counted |
+| POST | `/api/agents/{agent}/runs/{run_id}/phases/{dir_name}/rerun` | Point the run back at a Phase. Does not execute it |
+| POST | `/api/agents/chats` | Get or create an Agent's authoring chat. Body `{agent}` |
+| GET | `/api/agents/chats/{chat_id}/events` | Its transcript |
+| POST | `/api/agents/chats/{chat_id}/messages` | One authoring turn, SSE |
+| POST | `/api/agents/chats/{chat_id}/stop` | Cancel the turn |
 
-`chats` is reserved as a Flow name, because `/api/flows/chats` would otherwise be a Flow.
+`chats` is reserved as an Agent name, because `/api/agents/chats` would otherwise be an Agent.
 
 ## MCP settings — `/api/mcp`
 

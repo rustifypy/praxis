@@ -25,7 +25,7 @@ flowchart LR
     D -- refused --> F[leave it — still readable<br/>at candidate; nothing serving moved]
 ```
 
-## Editing it — `modelstore/editing/`, `agent/tools/editor.py`, `api/ide/`
+## Editing it — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
 
 **A ref being edited has a draft on this machine, and the draft is the current model.**
 `editing/drafts.py` keeps two trees per ref under `DATA_DIR/drafts/<ref>`: `origin/` as the store

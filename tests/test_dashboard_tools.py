@@ -8,12 +8,12 @@ event-shape assertions need to observe.
 
 import pytest
 
-from praxis.agent.tools import dashboards as tools
-from praxis.agent.tools import trace
 from praxis.core import boards as _dashboards
 from praxis.core import boards as layout
 from praxis.core import db
 from praxis.core.boards import Tile
+from praxis.llm_turn.tools import dashboards as tools
+from praxis.llm_turn.tools import trace
 
 QUERY = {"measures": ["orders.net_revenue"], "dimensions": ["orders.status"]}
 BAR = {"type": "bar", "x": "orders.status", "y": ["orders.net_revenue"]}

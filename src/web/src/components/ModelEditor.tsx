@@ -578,6 +578,9 @@ export function ModelEditor({
                         readOnly={!editable}
                         onChange={edit}
                         onReviewed={() => setReviewing(null)}
+                        onSave={() => {
+                          if (stage === "save" && !busy) save();
+                        }}
                       />
                     </Suspense>
                   )}

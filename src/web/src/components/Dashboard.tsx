@@ -14,11 +14,12 @@ import { Tile } from "./Tile";
 
 export function Dashboard({
   id,
-  onRenamed,
+  onListed,
   onDeleted,
 }: {
   id: string;
-  onRenamed: () => void;
+  /** What the sidebar shows of this board changed: its name, or when it was last refreshed. */
+  onListed: () => void;
   onDeleted: () => void;
 }) {
   const [detail, setDetail] = useState<DashboardDetail | null>(null);
@@ -64,6 +65,7 @@ export function Dashboard({
       setOutcome(result);
       // Reload even if refused: the checks may have changed.
       await load();
+      onListed();
     } catch (err) {
       setFailed(String(err));
     } finally {
@@ -174,7 +176,7 @@ export function Dashboard({
               const title = window.prompt("Rename dashboard", detail.title);
               if (!title) return;
               await api.renameDashboard(id, title);
-              onRenamed();
+              onListed();
               await load();
             }}
           >

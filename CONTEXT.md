@@ -112,50 +112,56 @@ A model file the editor agent wants written, waiting for a person to accept it. 
 **Ref** — the agent commits nothing.
 _Avoid_: edit, change — both imply it has happened
 
-### Flows
+### Agents
 
-A sequential pipeline someone repeats, defined by a folder rather than by code. The words here
+An AI agent for work someone repeats: a sequential pipeline, defined by a folder rather than by
+code. The words here
 are deliberately not the words the model side already uses: almost every obvious one is taken,
 and reusing it would name two different things.
 
-**Flow**:
-The folder defining one pipeline: its numbered **Phases**, the prose instructing each, and the
-reference material they share. The folder *is* the definition — nothing else describes a Flow,
-and editing the files is how a Flow is changed.
+**Agent**:
+The folder defining one AI agent's pipeline: its numbered **Phases**, the prose instructing each, and the
+reference material they share. The folder *is* the definition — nothing else describes an Agent,
+and editing the files is how an Agent is changed.
 _Avoid_: pipeline — that is the model build (`/api/onboarding/pipeline`); workspace — that is a
-**Draft**'s tree; workflow, which is only a longer way of saying the same thing
+**Draft**'s tree; flow, workflow
 
-`flows/` names two sizes of thing, and both are correct — the same way **Store** does. `flows/`
-in the launch directory is the *content*: the Flow folders someone authors, edits and commits.
-`praxis.flows` is the *engine* that reads them. Neither name is wrong; expecting one word
+"The agent" also means the model answering in a chat — the question chat's, the model
+editor's, or the one that authors an Agent — and its code is `praxis.llm_turn`. Where the two
+could be confused, write **Agent** for the folder and "the model" for the one in a chat. A
+**Phase** that is one model turn is `kind: model`, so that an Agent is not made of agents.
+
+`agents/` names two sizes of thing, and both are correct — the same way **Store** does. `agents/`
+in the launch directory is the *content*: the Agent folders someone authors, edits and commits.
+`praxis.agents` is the *engine* that reads them. Neither name is wrong; expecting one word
 to mean one size of thing is.
 
 **Phase**:
-One step of a **Flow**, and one numbered folder in it. Either an agent turn with a scoped prompt
+One step of an **Agent**, and one numbered folder in it. Either a model turn with a scoped prompt
 and toolset, or a single Python file run in the sandbox with no model call at all.
 _Avoid_: stage — `modelgen` has four and `workspace.stage` is a function; step — those are
 `modelgen`'s step rows; node, task
 
 **Run**:
-One execution of a **Flow**, and one folder under it holding everything that execution produced.
+One execution of an **Agent**, and one folder under it holding everything that execution produced.
 A Run outlives the request that started it: it pauses at a **Gate** and is resumed later.
 _Avoid_: job — `core.jobs` is a different mechanism holding a machine-wide lock, and a Run must
 never take it; execution, invocation
 
 **Gate**:
 The pause after a **Phase** where a person reads what landed and edits it before the next Phase
-reads it. Required unless that Phase says otherwise. This is what a **Flow** is for.
+reads it. Required unless that Phase says otherwise. This is what an **Agent** is for.
 _Avoid_: approval — that is the separate yes/no a script asks before it runs, and the two pause a
 **Run** in structurally different places; checkpoint, breakpoint
 
 **Brief**:
 The free text a **Run** is started from, written into the Run's folder as its first **Working**
-input. What varies between two Runs of one **Flow**; everything else about them is identical.
+input. What varies between two Runs of one **Agent**; everything else about them is identical.
 _Avoid_: prompt, question — a **Phase**'s prose is neither; parameters, which implies a form
 
 **Reference**:
-A **Phase** input belonging to the **Flow** and stable across every **Run** — voice, conventions,
-domain rules. Resolves against the Flow's folder, and reaches the model inlined verbatim, because
+A **Phase** input belonging to the **Agent** and stable across every **Run** — voice, conventions,
+domain rules. Resolves against the Agent's folder, and reaches the model inlined verbatim, because
 it is meant to be read as a constraint.
 _Avoid_: config, static, context
 

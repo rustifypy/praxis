@@ -11,10 +11,10 @@ both is the only thing that catches an argument one of them cannot take.
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 
-from praxis.agent import build as agent_build
-from praxis.agent.session import Session
-from praxis.agent.tools.dashboards import DashboardContext
-from praxis.agent.tools.editor import EditContext
+from praxis.llm_turn import build as agent_build
+from praxis.llm_turn.session import Session
+from praxis.llm_turn.tools.dashboards import DashboardContext
+from praxis.llm_turn.tools.editor import EditContext
 
 
 @pytest.fixture(autouse=True)

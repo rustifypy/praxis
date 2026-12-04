@@ -12,7 +12,7 @@ flowchart TB
     subgraph you["Your machine — Praxis (this repo)"]
         P[portal<br/>127.0.0.1:8420]
         DB[(~/.praxis/praxis.db)]
-        F[flows/]
+        F[agents/]
     end
     subgraph sem["Semantic deployment — compose project praxis-semantic"]
         MS[modelstore<br/>127.0.0.1:8000]

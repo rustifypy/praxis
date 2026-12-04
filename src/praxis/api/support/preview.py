@@ -4,7 +4,7 @@ Run's outputs.
 One parser for both because the hard parts are the same and were learned once: the header line
 alone picks the delimiter, a NUL byte means the extension lied, a read that stops mid-line drops
 the half row. Where the bytes come from is the caller's business — the sandbox over HTTP for a
-chat, the Run's folder on disk for a Flow — so this takes bytes and a size, and reads nothing.
+chat, the Run's folder on disk for an Agent — so this takes bytes and a size, and reads nothing.
 """
 
 import csv

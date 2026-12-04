@@ -102,6 +102,8 @@ export type Item =
   | {
       kind: "tool";
       tool: string;
+      /** Pairs this step with its `tool_end`, `output` and `approval`; absent on old transcripts. */
+      call?: string;
       label: string;
       query?: unknown;
       end?: ToolEnd;
@@ -233,10 +235,10 @@ export interface RefreshOutcome {
   }[];
 }
 
-// --- flows -------------------------------------------------------------------
+// --- agents -------------------------------------------------------------------
 
-/** `ok` is whether the folder is a runnable Flow, decided server-side. */
-export interface FlowSummary {
+/** `ok` is whether the folder is a runnable Agent, decided server-side. */
+export interface AgentSummary {
   name: string;
   title: string;
   description: string;
@@ -251,7 +253,7 @@ export interface FlowSummary {
 export interface PhaseSpec {
   dir_name: string;
   number: number;
-  kind: "agent" | "script";
+  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];
@@ -259,7 +261,7 @@ export interface PhaseSpec {
   script: string;
 }
 
-export interface FlowDetail extends FlowSummary {
+export interface AgentDetail extends AgentSummary {
   phases_detail: PhaseSpec[];
   files: string[];
 }
@@ -267,13 +269,13 @@ export interface FlowDetail extends FlowSummary {
 /** From the Phase's folder as it is now; `title`/`purpose` are the first heading and
  *  paragraph of its CONTEXT.md. */
 export interface PhasePlan {
-  kind: "agent" | "script";
+  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];
   outputs: string[];
   may_be_empty: string[];
-  /** Prepared with the Flow: query files in queries/, scripts beside phase.yml. */
+  /** Prepared with the Agent: query files in queries/, scripts beside phase.yml. */
   queries: string[];
   scripts: string[];
   title: string;
@@ -296,7 +298,7 @@ export interface RunPhase {
 
 export interface RunSummary {
   id: string;
-  flow: string;
+  agent: string;
   status: "running" | "paused" | "done" | "failed";
   current: string;
   /** A Gate is the only pause `run.json` holds; an approval lives on the live stream. */

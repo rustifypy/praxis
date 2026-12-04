@@ -9,10 +9,12 @@ import { Button } from "./Button";
 import { Empty } from "./Empty";
 import { Transcript } from "./Transcript";
 
+// About whatever model is open, never one database's tables: a chip naming a cube that is not
+// there is a question the agent can only answer with "there is no such cube".
 const EXAMPLES = [
-  "Describe the measures on invoice_line",
-  "Add a gross_amount measure to invoice_line",
-  "Make a view of track economics",
+  "Which members have no description yet?",
+  "What measures is this model missing?",
+  "Make a view of the main fact table and its dimensions",
 ];
 
 /**

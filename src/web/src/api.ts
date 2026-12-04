@@ -3,8 +3,8 @@ import type {
   Chat,
   DashboardDetail,
   DashboardRow,
-  FlowDetail,
-  FlowSummary,
+  AgentDetail,
+  AgentSummary,
   McpAccess,
   RefreshOutcome,
   ResultColumn,
@@ -207,7 +207,7 @@ export const setMcpEnabled = (enabled: boolean) =>
 export const rotateMcpToken = () =>
   json<Pick<McpAccess, "token" | "url" | "desktop" | "cli">>("/api/mcp/rotate", { method: "POST" });
 
-// --- flows --------------------------------------------------------------------
+// --- agents --------------------------------------------------------------------
 
 /** A route that answers `text/plain`. A refusal is still JSON with `detail`. */
 export async function text(path: string, init?: RequestInit): Promise<string> {
@@ -225,94 +225,94 @@ export async function text(path: string, init?: RequestInit): Promise<string> {
   return body;
 }
 
-export const listFlows = () => json<FlowSummary[]>("/api/flows");
+export const listAgents = () => json<AgentSummary[]>("/api/agents");
 
-export const createFlow = (name: string, title: string, description = "") =>
-  json<FlowSummary>("/api/flows", {
+export const createAgent = (name: string, title: string, description = "") =>
+  json<AgentSummary>("/api/agents", {
     method: "POST",
     body: JSON.stringify({ name, title, description }),
   });
 
-export const flowDetail = (flow: string) => json<FlowDetail>(`/api/flows/${flow}`);
+export const agentDetail = (agent: string) => json<AgentDetail>(`/api/agents/${agent}`);
 
-export const flowFile = (flow: string, path: string) =>
-  text(`/api/flows/${flow}/files/${encodePath(path)}`);
+export const agentFile = (agent: string, path: string) =>
+  text(`/api/agents/${agent}/files/${encodePath(path)}`);
 
-/** `ok` is whether the *flow* still runs; the write lands either way. */
-export const writeFlowFile = (flow: string, path: string, body: string) =>
+/** `ok` is whether the *agent* still runs; the write lands either way. */
+export const writeAgentFile = (agent: string, path: string, body: string) =>
   json<{ path: string; ok: boolean; errors: string[]; warnings: string[] }>(
-    `/api/flows/${flow}/files/${encodePath(path)}`,
+    `/api/agents/${agent}/files/${encodePath(path)}`,
     { method: "PUT", body: JSON.stringify({ text: body }) },
   );
 
-export const deleteFlowFile = (flow: string, path: string) =>
-  json<{ ok: boolean; errors: string[] }>(`/api/flows/${flow}/files/${encodePath(path)}`, {
+export const deleteAgentFile = (agent: string, path: string) =>
+  json<{ ok: boolean; errors: string[] }>(`/api/agents/${agent}/files/${encodePath(path)}`, {
     method: "DELETE",
   });
 
-export const listRuns = (flow: string) => json<RunSummary[]>(`/api/flows/${flow}/runs`);
+export const listRuns = (agent: string) => json<RunSummary[]>(`/api/agents/${agent}/runs`);
 
-export const beginRun = (flow: string, brief: string) =>
-  json<{ run_id: string; current: string }>(`/api/flows/${flow}/runs`, {
+export const beginRun = (agent: string, brief: string) =>
+  json<{ run_id: string; current: string }>(`/api/agents/${agent}/runs`, {
     method: "POST",
     body: JSON.stringify({ brief }),
   });
 
-export const runDetail = (flow: string, run: string) =>
-  json<RunDetail>(`/api/flows/${flow}/runs/${run}`);
+export const runDetail = (agent: string, run: string) =>
+  json<RunDetail>(`/api/agents/${agent}/runs/${run}`);
 
-export const runEvents = (flow: string, run: string) =>
-  json<AgentEvent[]>(`/api/flows/${flow}/runs/${run}/events`);
+export const runEvents = (agent: string, run: string) =>
+  json<AgentEvent[]>(`/api/agents/${agent}/runs/${run}/events`);
 
 /** Run phases until the next Gate; call again to continue past it. A closed tab loses the
  *  stream, never the Run. */
-export const advanceRun = (flow: string, run: string, signal: AbortSignal) =>
-  streamTurn(`/api/flows/${flow}/runs/${run}/advance`, {}, signal);
+export const advanceRun = (agent: string, run: string, signal: AbortSignal) =>
+  streamTurn(`/api/agents/${agent}/runs/${run}/advance`, {}, signal);
 
-export const stopRun = (flow: string, run: string) =>
-  json<{ stopped: boolean }>(`/api/flows/${flow}/runs/${run}/stop`, { method: "POST" });
+export const stopRun = (agent: string, run: string) =>
+  json<{ stopped: boolean }>(`/api/agents/${agent}/runs/${run}/stop`, { method: "POST" });
 
-export const approveRunScript = (flow: string, run: string, choice: "yes" | "always" | "no") =>
-  json(`/api/flows/${flow}/runs/${run}/approve`, {
+export const approveRunScript = (agent: string, run: string, choice: "yes" | "always" | "no") =>
+  json(`/api/agents/${agent}/runs/${run}/approve`, {
     method: "POST",
     body: JSON.stringify({ choice }),
   });
 
-export const runArtifact = (flow: string, run: string, path: string) =>
-  text(`/api/flows/${flow}/runs/${run}/artifacts/${encodePath(path)}`);
+export const runArtifact = (agent: string, run: string, path: string) =>
+  text(`/api/agents/${agent}/runs/${run}/artifacts/${encodePath(path)}`);
 
 /** One Phase output's head, with every row counted. */
-export const runPreview = (flow: string, run: string, path: string) =>
-  json<FilePreview>(`/api/flows/${flow}/runs/${run}/preview/${encodePath(path)}`);
+export const runPreview = (agent: string, run: string, path: string) =>
+  json<FilePreview>(`/api/agents/${agent}/runs/${run}/preview/${encodePath(path)}`);
 
 /** Edit a Phase's output at its Gate; a 409 anywhere else. */
-export const writeRunArtifact = (flow: string, run: string, path: string, body: string) =>
+export const writeRunArtifact = (agent: string, run: string, path: string, body: string) =>
   json<{ path: string; ok: boolean }>(
-    `/api/flows/${flow}/runs/${run}/artifacts/${encodePath(path)}`,
+    `/api/agents/${agent}/runs/${run}/artifacts/${encodePath(path)}`,
     { method: "PUT", body: JSON.stringify({ text: body }) },
   );
 
 /** Point the Run back at one Phase; `advanceRun` runs it. */
-export const rerunPhase = (flow: string, run: string, phase: string) =>
+export const rerunPhase = (agent: string, run: string, phase: string) =>
   json<{ run_id: string; current: string }>(
-    `/api/flows/${flow}/runs/${run}/phases/${phase}/rerun`,
+    `/api/agents/${agent}/runs/${run}/phases/${phase}/rerun`,
     { method: "POST" },
   );
 
-export const deleteRun = (flow: string, run: string) =>
-  json(`/api/flows/${flow}/runs/${run}`, { method: "DELETE" });
+export const deleteRun = (agent: string, run: string) =>
+  json(`/api/agents/${agent}/runs/${run}`, { method: "DELETE" });
 
-export const openFlowChat = (flow: string) =>
-  json<{ chat_id: string; flow: string; title: string }>("/api/flows/chats", {
+export const openAgentChat = (agent: string) =>
+  json<{ chat_id: string; agent: string; title: string }>("/api/agents/chats", {
     method: "POST",
-    body: JSON.stringify({ flow }),
+    body: JSON.stringify({ agent }),
   });
 
-export const flowChatEvents = (id: string) =>
-  json<AgentEvent[]>(`/api/flows/chats/${id}/events`);
+export const agentChatEvents = (id: string) =>
+  json<AgentEvent[]>(`/api/agents/chats/${id}/events`);
 
-export const sendFlowMessage = (id: string, question: string, signal: AbortSignal) =>
-  streamTurn(`/api/flows/chats/${id}/messages`, { question }, signal);
+export const sendAgentMessage = (id: string, question: string, signal: AbortSignal) =>
+  streamTurn(`/api/agents/chats/${id}/messages`, { question }, signal);
 
-export const stopFlowChat = (id: string) =>
-  json(`/api/flows/chats/${id}/stop`, { method: "POST" });
+export const stopAgentChat = (id: string) =>
+  json(`/api/agents/chats/${id}/stop`, { method: "POST" });

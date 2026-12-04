@@ -26,7 +26,7 @@ export function ToolCall({
   approve,
 }: {
   chatId: string;
-  /** Where an approval's answer goes, when not this chat's route (a Flow's Run). */
+  /** Where an approval's answer goes, when not this chat's route (an Agent's Run). */
   approve?: (choice: "yes" | "always" | "no") => Promise<unknown>;
   tool: string;
   label: string;

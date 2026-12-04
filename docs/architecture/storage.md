@@ -24,16 +24,16 @@ needs nothing from above, and a table's accessors never do.
 ## No migrations, deliberately
 
 `create_all` does not diff. A new table appears on an existing database; a new column silently does not, and changing one means deleting the file. Affordable for one machine,
-and the first thing to revisit if this ever runs shared. It is also why the flow chat's binding
-is `flows/<flow>/chat.json`, not a column on `chats`.
+and the first thing to revisit if this ever runs shared. It is also why the agent chat's binding
+is `agents/<agent>/chat.json`, not a column on `chats`.
 
 ## A file is not a row
 
 An uploaded CSV, a script's chart and a file's profile live in the **sandbox service's** volume,
 one directory per chat, with no table — a row would only ever be a stale copy of `ls`.
 
-Everything about a Flow — definition, runs, event logs, artifacts, Gate state — is files under
-`FLOWS_DIR`. See [decision 0006](../adr/0006-a-flow-keeps-its-state-in-its-folder.md).
+Everything about an Agent — definition, runs, event logs, artifacts, Gate state — is files under
+`AGENTS_DIR`. See [decision 0006](../adr/0006-an-agent-keeps-its-state-in-its-folder.md).
 
 ## Elsewhere in `DATA_DIR`
 

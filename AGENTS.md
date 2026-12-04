@@ -4,7 +4,7 @@ For anyone changing the code, person or coding agent.
 
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
 before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
-`0006` is why a **Flow** keeps its state in its folder and `0007` is why the analytics agent
+`0006` is why an **Agent** keeps its state in its folder and `0007` is why the analytics agent
 cannot start a **Run**. This file is how the code fits together.
 
 ## Commands
@@ -69,9 +69,9 @@ runner, the deployment row and the hand-over it renders — is tier 0.
 | 0 | `core/` | settings, the sqlite file and the accessors over every table in it (`deployment`, `transcript`, `boards`), the event format, the LLM builder, the job runner, `deployenv`. Imports nothing else in the project — the moment that relaxes, `core` becomes a junk drawer |
 | 1 | `modelstore/` | the model store, Cube behind it, the model it serves, and everything that generates or edits that model |
 | 1 | `sandbox/` | where the agent runs Python |
-| 2 | `agent/` | everything the LLM touches: prompts, the toolsets, one turn |
-| 3 | `flows/` | the **Flow** folder, the **Phase** contract, and one **Run**. It sits above `agent/` because executing an agent Phase *is* `run_turn`, which is why there is no `run_flow` tool — see `docs/adr/0007` |
-| 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `flows`. May reach anything; nothing may reach it |
+| 2 | `llm_turn/` | everything the LLM touches: prompts, the toolsets, one turn |
+| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a model Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
+| 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `agents`. May reach anything; nothing may reach it |
 
 `core.llm.build_model` and `core.events.emit` are what make the rule matter: nearly every package
 needs them, so putting either in a feature package would make that feature a dependency of its
@@ -85,7 +85,7 @@ Three ways a feature is kept from crossing a tier:
   exist — `test_layering.FORBIDDEN` is the assertion, and it reads both spellings of an import
   because `from ...core import boards` is how that edge came back the first time.
 - **A tool is agent vocabulary wherever the state it edits lives.** All toolsets are in
-  `agent/tools/`, importing the stores they write through, and all author their events through
+  `llm_turn/tools/`, importing the stores they write through, and all author their events through
   `tools/trace.py` (one `start`/`end` pair — a second spelling drifts from what the browser matches on).
 - **`if TYPE_CHECKING:` is a cycle that hasn't failed yet**, not a fix. Move the thing down a tier
   or pass it in.
@@ -106,7 +106,7 @@ one tier and the model at another described a deployment that no longer exists.
 Two things at tier 0 look like they belong elsewhere and do not. **`core/boards.py`** is the
 dashboard rows: accessors over four tables `core.db.SCHEMA` already owns, plus geometry that reads
 nothing but `Tile`. They cannot go to `api/` however much a dashboard looks like a page — the agent
-creates boards, adds tiles and saves layouts, and `agent` sits below `web`. Same argument for
+creates boards, adds tiles and saves layouts, and `llm_turn` sits below `web`. Same argument for
 `core/transcript.py`: the event log *is* the transcript, and the agent authors it. **`core/deployenv.py`**
 renders the compose hand-over for *both* services, so inside `modelstore/` the sandbox's deployment
 file would be generated from within the model store's package.
@@ -124,7 +124,7 @@ are refused in the same words.
 
 ## The subsystems
 
-### Query time — `modelstore/`, `agent/`
+### Query time — `modelstore/`, `llm_turn/`
 The agent answers questions about the one connected database and **never writes SQL**. It emits
 Cube JSON queries that pass a four-tier gate:
 
@@ -177,7 +177,7 @@ leftover candidate → create `candidate` from the target ref → replace the wh
 refuses stays readable at `candidate` and nothing serving moves until it compiles. This replaced
 unlinking every `*.yml` in the served model — the single worst trap the codebase used to have.
 
-### Editing on a ref — `modelstore/editing/`, `agent/tools/editor.py`, `api/ide/`
+### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
 Changing a model by hand on a ref of its own, then merging to main.
 
 **A ref being edited has a draft on this machine, and the draft is the current model.**
@@ -225,7 +225,7 @@ prompt says so. `charts.CHART_TYPES` is exactly what `ResultChart` draws — wid
 *before* the tuple. It sits in `modelstore/` beside the renderer limits it has to agree with,
 because "does this chart fit these columns" is a question about a query and never about a row.
 
-### Code execution — `sandbox/` (client), `agent/tools/code.py`
+### Code execution — `sandbox/` (client), `llm_turn/tools/code.py`
 A Python sandbox on the *query* agent, not an agent of its own. Read `sandbox/__init__.py` first.
 **What keeps the gate load-bearing is that the sandbox holds no credential** — `run_query` and the
 interpreter are in the same hands, safe because the sandbox can't sign a Cube token and has no
@@ -236,22 +236,22 @@ nothing. A script is shown before it runs
 (`approve_scripts`); the approval carries the script body and is the one event with a body. Stopping
 asks the service to kill the process *group*; it does not cancel the stream.
 
-### Flows — `flows/`, `api/flows/`
+### Agents — `agents/`, `api/agents/`
 A sequential pipeline someone repeats, defined by a folder rather than by code, following
 *Interpretable Context Methodology* (arXiv:2603.16021). Read `docs/adr/0006` before proposing a
 table for any of it: **the folder is the definition**, there is no row and no builder behind it,
 and the numbering of `phases/NN_name/` *is* the execution order — so inserting a step is renaming
-folders. The root is the directory `praxis` was launched from, `FLOWS_DIR` overrides it, and it
-is deliberately not `DATA_DIR`: a Flow beside the code is a Flow in git, which is the only way the
-prose that decides an agent's behaviour becomes diffable.
+folders. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
+is deliberately not `DATA_DIR`: an Agent beside the code is an Agent in git, which is the only way
+the prose that decides a model's behaviour becomes diffable.
 
 Two files at every level and the same split at both: `.yml` is what the machine reads, `.md` is
-what the model reads. A Phase is `kind: agent` (one `run_turn` with a scoped prompt and the tool
+what the model reads. A Phase is `kind: model` (one `run_turn` with a scoped prompt and the tool
 **Bundles** it asked for, plus `write_output`, which no Bundle contains) or `kind: script` (one
 named `.py` posted to `sandbox.run`, no model call at all). A **Reference** input is inlined into
 the prompt verbatim; a **Working** input arrives as prose or as a `Profile` shape with the bytes
 in the sandbox. That is the whole of the layer distinction, and it is expressed as two path roots
-— Reference resolves against the Flow, Working against the Run.
+— Reference resolves against the Agent, Working against the Run.
 
 **A Run pauses in two structurally different places**, and conflating them is the mistake this
 section exists to prevent. A **Gate** is between Phases, recorded in `run.json`, and survives a
@@ -264,7 +264,7 @@ confident artifact from half the work is worse than one that stops.
 **A Phase's `query` Bundle is not the chat's.** `run_query` answers a person — rows in the reply,
 a table in the transcript, capped at `max_rows`. A Phase answers the next Phase, so it gets
 `extract` instead: `gate.check`, then `gate.pages` reading 50,000-row pages (Cube's per-request
-maximum) straight into a CSV in the Phase's `output/`, up to `flow_max_rows`, past which it writes
+maximum) straight into a CSV in the Phase's `output/`, up to `agent_max_rows`, past which it writes
 nothing rather than a file that looks finished. The model gets the file's `Profile` and never the
 rows, and the event carries no `preview`, so no rows reach the Run's log either. Offset paging is
 safe because there is no `ungrouped`: every row has a unique set of dimension values, and `pages`
@@ -276,20 +276,20 @@ sinks, never a second copy of the loop. Declared outputs land in `output/` and e
 the script wrote lands in `scratch/`, because only `output/` is visible to the next Phase while a
 chart nobody declared is still worth keeping.
 
-One Run per Flow, held by a lock file in the Flow's folder — **never `core.jobs`**, whose lock is
+One Run per Agent, held by a lock file in the Agent's folder — **never `core.jobs`**, whose lock is
 machine-wide and would let a twelve-minute Run block a model rebuild. There is no scheduler, and
 adding one would undercut the Gate the rest of this rests on.
 
-**Prepared work is written with the Flow, so a Run does not re-derive it.** An agent Phase may
+**Prepared work is written with the Agent, so a Run does not re-derive it.** A model Phase may
 list `queries:` (`phases/NN/queries/<name>.json`, each writing `<name>.csv`) and `scripts:` (`.py`
 beside `phase.yml`). The Phase's prompt inlines them and the agent runs them with
 `extract_prepared` / `run_prepared`; it writes its own only when the Brief or the data needs it,
 and the Run page flags a step that was not the prepared one. An unchanged prepared script runs
 without approval — it was reviewed when it was saved, as a `kind: script` Phase is — and that is
-matched on the whole text (`Session.prepared`), so any edit asks again. The flow chat writes them
+matched on the whole text (`Session.prepared`), so any edit asks again. The agent chat writes them
 at creation with `search_model` and `check_query`, which compile a query without running it and
 return the CSV header `extract` will write; that header is what lets a script be written against
-real column names. `contract.load` checks a query's shape only; `validate_flow` checks its members
+real column names. `contract.load` checks a query's shape only; `validate_agent` checks its members
 against the served model. A script cannot be checked until a Run executes it.
 
 A declared `.csv`/`.tsv` holding only a header **fails its Phase** — an agent that could not find
@@ -297,9 +297,9 @@ its data wrote a header-only `routes.csv` once, and the Phase passed. `may_be_em
 names the outputs for which no rows is a correct answer, so the exception is written where the
 output is declared.
 
-On screen: `FlowNav` reuses the shared `.nav*` sidebar chrome, and the Edit tab reuses
+On screen: `AgentNav` reuses the shared `.nav*` sidebar chrome, and the Edit tab reuses
 `CodeEditor` — but **not `FileTree`**, which is hardcoded to `cubes/`/`views/` and means the model.
-`FlowFiles` groups by phase instead, because a Phase is the unit someone thinks in and the folder
+`AgentFiles` groups by phase instead, because a Phase is the unit someone thinks in and the folder
 *is* the meaning, the same argument `FileTree` makes for its two groups.
 
 Tests cover the deterministic half: contract parsing and each of its refusals, path-root
@@ -310,8 +310,8 @@ permits. A real Run needs both services and a model, so it is verified by runnin
 ### Web portal — `web/`, `src/web/`, `core/transcript.py`, `core/events.py`
 `praxis` opens a browser Jupyter-style. **One flat event stream is the contract** between agent and
 browser. Two invariants: **the event log is the transcript** — `Session` provenance is rebuilt from
-it (`agent.session.replay`), so nothing lives only in memory; and **tools author their own events**
-via `agent/tools/trace.py`, so a gate rejection reaches the browser with its reasons. The one
+it (`llm_turn.session.replay`), so nothing lives only in memory; and **tools author their own events**
+via `llm_turn/tools/trace.py`, so a gate rejection reaches the browser with its reasons. The one
 exception is `output` (a running script's stdout, live-only — the whole of it lands trimmed on
 `tool_end`); check a type is already stored elsewhere before adding another wire-only one. **All
 three agents share every seam**: `run_turn`, `api.streamTurn`, `events.applyEvent`,
@@ -333,12 +333,12 @@ returning `None` (no chart) is a normal, correct answer.
 
 **The HTTP surface is seven product areas**, each a package under `api/` and a prefix on the wire:
 `/api/onboarding` (connect → hand over → build), `/api/ide` (the model and its branches),
-`/api/chats` (a chat in use), `/api/dashboard`, `/api/flows` (a **Flow**, its **Runs**, and the
+`/api/chats` (a chat in use), `/api/dashboard`, `/api/agents` (an **Agent**, its **Runs**, and the
 chat that authors it), `/api/mcp`. An eighth prefix is a claim there is an eighth thing someone is
 trying to do.
 
-`flows` carries its own chat routes rather than sharing `/api/chats`, on the `ide` precedent —
-and the flow chat's scope is `flows/<flow>/chat.json`, not a column on `chats`. There is no
+`agents` carries its own chat routes rather than sharing `/api/chats`, on the `ide` precedent —
+and the agent chat's scope is `agents/<agent>/chat.json`, not a column on `chats`. There is no
 migration mechanism, so a new column would mean every existing user deleting `praxis.db` to get
 the feature.
 
@@ -353,11 +353,11 @@ gets — under a shared `/api/onboarding` prefix it would have answered for `/co
 `modelstore.catalog.Catalog` (the served model), and the warehouse's tables are
 `/api/onboarding/pipeline/tables`.
 
-The browser is separate products, so separate modes (`Rail.tsx` — chat / boards / data / flows /
-agents), read off the hash and nowhere else. **`agents` is the MCP page**, not Flows: it is about
-handing these tools to something that is not this app. Flows has two tabs over one Flow, because
-authoring it is an unbounded editing session and running it is a stateful object with consequential
-buttons — the same argument the rail makes about chat versus data.
+The browser is separate products, so separate modes (`Rail.tsx` — chat / boards / data / agents /
+mcp), read off the hash and nowhere else. **`mcp` is the page that hands these tools out** to
+something that is not this app. Agents has two tabs over one Agent, because authoring it is
+an unbounded editing session and running it is a stateful object with consequential buttons —
+the same argument the rail makes about chat versus data.
 
 ## The deployment — the portal runs nothing
 
@@ -418,9 +418,9 @@ deleting the file. Affordable for one machine, the first thing to revisit if thi
 **sandbox service's** volume, one directory per chat, with no table — a row would only ever be a
 stale copy of `ls`.
 
-**Everything about a Flow is the same argument, made deliberately** — its definition, its Runs,
+**Everything about an Agent is the same argument, made deliberately** — its definition, its Runs,
 each Run's event log and artifacts, and the record of where a Run is paused are all files under
-`flows/`, and `SCHEMA` gains nothing. `docs/adr/0006` is why, and the one thing given up: an
+`agents/`, and `SCHEMA` gains nothing. `docs/adr/0006` is why, and the one thing given up: an
 approval pause cannot be written down, so a restart mid-Phase costs that Phase.
 
 ## Conventions
@@ -439,8 +439,8 @@ approval pause cannot be written down, so a restart mid-Phase costs that Phase.
 - **A name is taken once.** `Catalog`/`Entity`/`MemberDoc`/`Folder` mean the *served* model
   (`modelstore.catalog`); the generation side is `Introspection`/`Definition`/`MemberDescription`/
   `FolderDecision`. Grep before naming.
-- **`flows/` points at two sizes of thing, and both are correct.** `flows/` in the launch directory
-  is the *content* — the Flow folders someone authors and commits. `praxis.flows` is the
+- **`agents/` points at two sizes of thing, and both are correct.** `agents/` in the launch directory
+  is the *content* — the Agent folders someone authors and commits. `praxis.agents` is the
   *engine* that reads them. The same shape as `modelstore` beside `semantic`, and documented here
   rather than renamed: renaming either would move the name off the thing the domain word means.
 - **One rule, one place.** What re-running a step discards, what a failed step looks like, layout

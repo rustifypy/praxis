@@ -147,7 +147,7 @@ reason, a predicate. The id shows up in the rejection line, so failures stay cou
 
 ## Changing the model editor
 
-`modelstore/editing/{edits,impact,workspace}.py`, `agent/tools/editor.py` and `api/ide/`
+`modelstore/editing/{edits,impact,workspace}.py`, `llm_turn/tools/editor.py` and `api/ide/`
 let a ref of the model be edited safely. There is no local model directory and no git
 subprocess: the store does refs, diff and merge over HTTP, and one Cube compiles every ref
 independently, so a ref is not switched *to* — it is asked *about*. Two invariants hold before
@@ -163,7 +163,7 @@ you touch it:
    ref's own compiled catalog rather than diffing members against main, because "is what this
    tile reads still here" is the question that survives whatever caused the breakage.
 
-The editor agent's tools (`agent/tools/editor.py`) deliberately exclude merge and ref-create —
+The editor agent's tools (`llm_turn/tools/editor.py`) deliberately exclude merge and ref-create —
 those land work, so they stay buttons on the page rather than something an agent can trigger
 mid-conversation. There is no commit tool either: every write to a ref is already a commit.
 

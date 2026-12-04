@@ -584,6 +584,27 @@ async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, m
     assert (await api.get("/api/ide/model/summary")).status_code == 503
 
 
+async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
+    """With the store stopped, the summary route raised `StoreError` straight through and the
+    page said only "Internal Server Error". A route that does not catch it gets the app's
+    handler: 503 for no answer, 502 for an answer that refused."""
+    from praxis.api.support import state
+    from praxis.modelstore.client import StoreError
+
+    failure = StoreError("http://localhost:8000 did not answer")
+
+    async def stopped(_app):
+        raise failure
+
+    monkeypatch.setattr(state, "cube", stopped)
+    answer = await api.get("/api/ide/model/summary")
+    assert answer.status_code == 503
+    assert answer.json()["detail"] == "http://localhost:8000 did not answer"
+
+    failure.status = 401
+    assert (await api.get("/api/ide/model/summary")).status_code == 502, "not the store's 401"
+
+
 # --- the editor's two routes -------------------------------------------------
 # Both are thin mappings from a `workspace` refusal to a status code, so what is asserted is the
 # mapping and nothing under it — the tiers themselves are covered in test_workspace.py, and the
@@ -991,131 +1012,153 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
     assert rotated["token"] in rotated["desktop"], "a new token beside a stale config block"
 
 
-# --- flows -------------------------------------------------------------------
+# --- agents -------------------------------------------------------------------
 
 
-async def test_a_new_flow_is_scaffolded_and_cannot_run_until_it_has_a_phase(api):
-    """The honest starting state. A Flow created with an invented `01_something` would be a guess
+async def test_a_new_agent_is_scaffolded_and_cannot_run_until_it_has_a_phase(api):
+    """The honest starting state. An Agent created with an invented `01_something` would be a guess
     at the work, so a fresh one is refused a Run and says why."""
     made = await api.post(
-        "/api/flows", json={"name": "weekly", "title": "Weekly revenue", "description": "Mondays."}
+        "/api/agents", json={"name": "weekly", "title": "Weekly revenue", "description": "Mondays."}
     )
     assert made.status_code == 200
     assert made.json()["title"] == "Weekly revenue"
     assert made.json()["ok"] is False, "no phases yet, so it does not run"
 
-    listed = await api.get("/api/flows")
+    listed = await api.get("/api/agents")
     assert [row["name"] for row in listed.json()] == ["weekly"]
 
-    refused = await api.post("/api/flows/weekly/runs", json={"brief": "go"})
+    refused = await api.post("/api/agents/weekly/runs", json={"brief": "go"})
     assert refused.status_code == 422
     assert "nothing to run" in refused.json()["detail"]
 
 
-async def test_a_flow_name_that_would_shadow_the_chat_surface_is_refused(api):
-    """`/api/flows/chats` is a route, so `chats` cannot also be a folder name. The routers are
+async def test_a_agent_name_that_would_shadow_the_chat_surface_is_refused(api):
+    """`/api/agents/chats` is a route, so `chats` cannot also be a folder name. The routers are
     registered narrowest-first, and this is the other half of keeping that true."""
-    assert (await api.post("/api/flows", json={"name": "chats", "title": "x"})).status_code == 400
-    assert (await api.post("/api/flows", json={"name": "Weekly", "title": "x"})).status_code == 400
-    await api.post("/api/flows", json={"name": "weekly", "title": "x"})
-    again = await api.post("/api/flows", json={"name": "weekly", "title": "x"})
+    assert (await api.post("/api/agents", json={"name": "chats", "title": "x"})).status_code == 400
+    assert (await api.post("/api/agents", json={"name": "Weekly", "title": "x"})).status_code == 400
+    await api.post("/api/agents", json={"name": "weekly", "title": "x"})
+    again = await api.post("/api/agents", json={"name": "weekly", "title": "x"})
     assert again.status_code == 409
 
 
-async def test_writing_a_phase_reports_whether_the_flow_still_runs(api):
+async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
     """Every write is checked, and the answer is the same one the authoring agent is given — the
-    route does not spell its own version of "is this a flow"."""
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
+    route does not spell its own version of "is this an agent"."""
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
 
     half = await api.put(
-        "/api/flows/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: agent\noutputs: [revenue.csv]\n"},
+        "/api/agents/weekly/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\noutputs: [revenue.csv]\n"},
     )
     assert half.status_code == 200
-    assert half.json()["ok"] is False, "an agent phase with no CONTEXT.md cannot run"
+    assert half.json()["ok"] is False, "a model phase with no CONTEXT.md cannot run"
     assert any("CONTEXT.md" in line for line in half.json()["errors"])
 
     whole = await api.put(
-        "/api/flows/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull revenue."}
+        "/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull revenue."}
     )
     assert whole.json()["ok"] is True, whole.json()["errors"]
 
-    detail = await api.get("/api/flows/weekly")
+    detail = await api.get("/api/agents/weekly")
     assert detail.json()["phases"] == ["01_pull"]
-    assert detail.json()["phases_detail"][0]["kind"] == "agent"
+    assert detail.json()["phases_detail"][0]["kind"] == "model"
     assert detail.json()["phases_detail"][0]["review"] == "required", "the Gate is the default"
 
 
-async def test_a_run_folder_is_not_writable_as_a_flow_file(api):
+async def test_a_run_folder_is_not_writable_as_a_agent_file(api):
     """The definition and the record of what ran share a folder and are not the same thing."""
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     refused = await api.put(
-        "/api/flows/weekly/files/runs/r1/01_pull/output/a.md", json={"text": "hi"}
+        "/api/agents/weekly/files/runs/r1/01_pull/output/a.md", json={"text": "hi"}
     )
     assert refused.status_code == 400
     assert "record of what ran" in refused.json()["detail"]
 
 
 async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
-        "/api/flows/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: agent\noutputs: [revenue.csv]\n"},
+        "/api/agents/weekly/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\noutputs: [revenue.csv]\n"},
     )
     await api.put(
-        "/api/flows/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull revenue."}
+        "/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull revenue."}
     )
 
-    started = await api.post("/api/flows/weekly/runs", json={"brief": "Focus on the EU region."})
+    started = await api.post("/api/agents/weekly/runs", json={"brief": "Focus on the EU region."})
     assert started.status_code == 200
     run_id = started.json()["run_id"]
     assert started.json()["current"] == "01_pull"
 
-    detail = await api.get(f"/api/flows/weekly/runs/{run_id}")
+    detail = await api.get(f"/api/agents/weekly/runs/{run_id}")
     assert detail.json()["brief"] == "Focus on the EU region."
     assert detail.json()["status"] == "paused", "nothing runs until it is advanced"
     assert detail.json()["editable"] == "", "nothing is editable before a phase has produced"
     assert [p["dir_name"] for p in detail.json()["phases"]] == ["01_pull"]
     assert detail.json()["phases"][0]["output"] == []
 
-    listed = await api.get("/api/flows/weekly/runs")
+    listed = await api.get("/api/agents/weekly/runs")
     assert [row["id"] for row in listed.json()] == [run_id]
 
 
-async def test_a_flow_chat_is_made_once_and_bound_to_its_flow(api):
-    """One chat per Flow for the life of the Flow, bound in the folder rather than on a column."""
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
-    first = await api.post("/api/flows/chats", json={"flow": "weekly"})
+async def test_a_agent_chat_is_made_once_and_bound_to_its_agent(api):
+    """One chat per Agent for the life of the Agent, bound in the folder rather than on a column."""
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    first = await api.post("/api/agents/chats", json={"agent": "weekly"})
     assert first.status_code == 200
-    again = await api.post("/api/flows/chats", json={"flow": "weekly"})
+    again = await api.post("/api/agents/chats", json={"agent": "weekly"})
     assert again.json()["chat_id"] == first.json()["chat_id"]
-    assert (await api.get("/api/flows/weekly")).json()["chat_id"] == first.json()["chat_id"]
+    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == first.json()["chat_id"]
 
 
-async def test_a_missing_flow_or_run_is_a_404_not_a_traceback(api):
-    assert (await api.get("/api/flows/nope")).status_code == 404
-    assert (await api.get("/api/flows/nope/runs")).status_code == 404
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
-    assert (await api.get("/api/flows/weekly/runs/nope")).status_code == 404
+async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):
+    assert (await api.get("/api/agents/nope")).status_code == 404
+    assert (await api.get("/api/agents/nope/runs")).status_code == 404
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    assert (await api.get("/api/agents/weekly/runs/nope")).status_code == 404
+
+
+async def test_a_purpose_under_a_subheading_is_found_and_a_numbered_step_is_not(api):
+    """`## Goal` with its paragraph on the next line is one block, and the paragraph is the
+    purpose. A sales digest once showed "2. Inspect the brief…" because the heading hid it."""
+    await api.post("/api/agents", json={"name": "digest", "title": "Digest"})
+    await api.put(
+        "/api/agents/digest/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\ntools: [query]\noutputs: [sales.csv]\n"},
+    )
+    await api.put(
+        "/api/agents/digest/files/phases/01_pull/CONTEXT.md",
+        json={
+            "text": "# Phase 01_pull: Pull recent sales\n\n## Steps\n1. Read the brief.\n\n"
+            "2. Inspect the brief.\n\n## Goal\nFetch a clean slice of recent sales.\n"
+        },
+    )
+    run_id = (await api.post("/api/agents/digest/runs", json={"brief": ""})).json()["run_id"]
+
+    plan = (await api.get(f"/api/agents/digest/runs/{run_id}")).json()["phases"][0]["plan"]
+    assert plan["title"] == "Pull recent sales"
+    assert plan["purpose"] == "Fetch a clean slice of recent sales."
 
 
 async def test_a_run_says_what_each_phase_is_for_and_previews_what_it_made(api):
     """The Run page tells the story from these two answers: the plan from the Phase's folder, and
     each output's head with every row counted — not only the rows that fit in the head."""
-    from praxis.flows import layout, runner
+    from praxis.agents import layout, runner
 
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
-        "/api/flows/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: agent\ntools: [query]\noutputs: [revenue.csv]\n"},
+        "/api/agents/weekly/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\ntools: [query]\noutputs: [revenue.csv]\n"},
     )
     await api.put(
-        "/api/flows/weekly/files/phases/01_pull/CONTEXT.md",
+        "/api/agents/weekly/files/phases/01_pull/CONTEXT.md",
         json={"text": "# Pull revenue\n\nPull revenue by region for the week.\n\n- one\n"},
     )
-    run_id = (await api.post("/api/flows/weekly/runs", json={"brief": ""})).json()["run_id"]
+    run_id = (await api.post("/api/agents/weekly/runs", json={"brief": ""})).json()["run_id"]
 
-    plan = (await api.get(f"/api/flows/weekly/runs/{run_id}")).json()["phases"][0]["plan"]
+    plan = (await api.get(f"/api/agents/weekly/runs/{run_id}")).json()["phases"][0]["plan"]
     assert plan["title"] == "Pull revenue"
     assert plan["purpose"] == "Pull revenue by region for the week."
     assert plan["outputs"] == ["revenue.csv"] and plan["tools"] == ["query"]
@@ -1125,14 +1168,14 @@ async def test_a_run_says_what_each_phase_is_for_and_previews_what_it_made(api):
     rows = "".join(f"R{i},{i}\n" for i in range(120))
     (output / "revenue.csv").write_text("region,revenue\n" + rows)
 
-    shown = await api.get(f"/api/flows/weekly/runs/{run_id}/preview/01_pull/output/revenue.csv")
+    shown = await api.get(f"/api/agents/weekly/runs/{run_id}/preview/01_pull/output/revenue.csv")
     assert shown.status_code == 200
     assert shown.json()["kind"] == "table"
     assert shown.json()["columns"] == ["region", "revenue"]
     assert shown.json()["rows_total"] == 120, "every row is counted, not only the head"
     assert len(shown.json()["rows"]) < 120
 
-    outside = await api.get(f"/api/flows/weekly/runs/{run_id}/preview/run.json")
+    outside = await api.get(f"/api/agents/weekly/runs/{run_id}/preview/run.json")
     assert outside.status_code == 400, "only a phase's output is previewed"
 
 
@@ -1141,31 +1184,31 @@ async def test_a_run_is_deleted_with_its_folder_but_not_while_it_is_going(api, m
     `run.json` write would bring half of it back."""
     import asyncio
 
+    from praxis.agents import layout, runner
     from praxis.api import server
-    from praxis.flows import layout, runner
 
     async def nothing(*args):
         return None
 
     monkeypatch.setattr(runner, "forget", nothing)
-    await api.post("/api/flows", json={"name": "weekly", "title": "Weekly"})
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
-        "/api/flows/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: agent\noutputs: [a.md]\n"},
+        "/api/agents/weekly/files/phases/01_pull/phase.yml",
+        json={"text": "kind: model\noutputs: [a.md]\n"},
     )
-    await api.put("/api/flows/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull."})
-    run_id = (await api.post("/api/flows/weekly/runs", json={"brief": ""})).json()["run_id"]
+    await api.put("/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull."})
+    run_id = (await api.post("/api/agents/weekly/runs", json={"brief": ""})).json()["run_id"]
     folder = layout.run_dir(runner.root() / "weekly", run_id)
 
     server.app.state.cancels[f"weekly/{run_id}"] = asyncio.Event()
     try:
-        refused = await api.delete(f"/api/flows/weekly/runs/{run_id}")
+        refused = await api.delete(f"/api/agents/weekly/runs/{run_id}")
     finally:
         server.app.state.cancels.pop(f"weekly/{run_id}")
     assert refused.status_code == 409
     assert folder.is_dir()
 
-    removed = await api.delete(f"/api/flows/weekly/runs/{run_id}")
+    removed = await api.delete(f"/api/agents/weekly/runs/{run_id}")
     assert removed.json() == {"removed": True}
     assert not folder.exists()
-    assert (await api.get("/api/flows/weekly/runs")).json() == []
+    assert (await api.get("/api/agents/weekly/runs")).json() == []

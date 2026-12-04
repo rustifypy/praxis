@@ -27,10 +27,10 @@ TIERS: dict[str, int] = {
     "modelstore": 1,
     "sandbox": 1,
     # 2 — everything the LLM touches: prompts, the toolsets, one turn.
-    "agent": 2,
-    # 3 — a Flow, and one Run of it. Above `agent` because running an agent Phase *is*
+    "llm_turn": 2,
+    # 3 — an Agent, and one Run of it. Above `llm_turn` because running a model Phase *is*
     # `run_turn`, which is why no tool can start a Run — see `docs/adr/0007`.
-    "flows": 3,
+    "agents": 3,
     # 4 — HTTP. May reach anything; nothing may reach it.
     "api": 4,
     "__main__": 5,

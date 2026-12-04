@@ -3,8 +3,8 @@
 **One flat event stream is the contract between agent and browser.** Two invariants:
 
 - **The event log is the transcript.** Session provenance is rebuilt from it
-  (`agent.session.replay`), so nothing lives only in memory.
-- **Tools author their own events** through `agent/tools/trace.py` — one `start`/`end` pair — so
+  (`llm_turn.session.replay`), so nothing lives only in memory.
+- **Tools author their own events** through `llm_turn/tools/trace.py` — one `start`/`end` pair — so
   a gate rejection reaches the browser with its reasons.
 
 ## The event
@@ -34,7 +34,7 @@ class Event(BaseModel):
 | `done` | `{turn_id}` | yes |
 
 Each toolset declares the extra keys its events may carry (`EVENT_KEYS`), and a test holds them.
-Flow `extract` events carry no `preview` and no `chart`, so no rows reach a run's log.
+Agent `extract` events carry no `preview` and no `chart`, so no rows reach a run's log.
 
 ## Transport
 
@@ -44,16 +44,16 @@ not `EventSource`. Closing the connection sets the turn's cancel flag.
 
 ## Shared seams
 
-All three agents — question chat, model editor, flow chat — share `run_turn`, `api.streamTurn`,
+All three agents — question chat, model editor, agent chat — share `run_turn`, `api.streamTurn`,
 `events.applyEvent`, `Transcript.tsx` and `Approval.tsx`. Each was two copies once, and the copy
 always dropped something.
 
-A Flow run shares `run_turn` (with its own sink and checkpointer thread), `api.streamTurn` and
+An Agent run shares `run_turn` (with its own sink and checkpointer thread), `api.streamTurn` and
 `Approval`, but **not** `Transcript`: a run answers in its files, and `RunStory.tsx` renders it
 Phase by Phase from `run.json` and `events.jsonl`, taking only the approval from the live stream.
 
 ## Where events are kept
 
 - Chats: the `events` table in `praxis.db`, with `turn_id` and `seq`.
-- Flow runs: `runs/<id>/events.jsonl`, the same shape plus `at`, filed under the Phase's folder
+- Agent runs: `runs/<id>/events.jsonl`, the same shape plus `at`, filed under the Phase's folder
   name.

@@ -10,8 +10,8 @@ The rail on the left switches between five modes:
 | **Chat** | Ask a question in plain English. Get a checked query, a table, a chart and every step the agent took |
 | **Boards** | Dashboards: questions you want to see again, refreshed with one button |
 | **Data** | The connection, the data model and the model editor |
-| **Flows** | Repeatable work in numbered steps, with a person checking each step |
-| **Agents** | Give other AI tools (Claude Desktop, Claude Code) the same safe, read-only access |
+| **Agents** | AI agents for repeated work, in numbered steps, with a person checking each step |
+| **MCP** | Give other AI tools (Claude Desktop, Claude Code) the same safe, read-only access |
 
 
 <div class="ui">
@@ -39,6 +39,6 @@ The rail on the left switches between five modes:
 |---|---|---|
 | **Everyday use** | [Ask questions](chat.md) | Everything a chat shows you, uploads and Python |
 | | [Dashboards](boards.md) | Tiles, layout, refresh, chart types |
-| | [Run a Flow](running-flows.md) | Briefs, the run story, review points, re-running |
+| | [Run an Agent](running-agents.md) | Briefs, the run story, review points, re-running |
 | **Looking after it** | [Change the model](editing-the-model.md) | Branches, the editor, Save → Validate → Publish → Merge, rebuilding |
-| | [Give tools to other agents](agents.md) | MCP setup |
+| | [Give tools to other agents](mcp.md) | MCP setup |

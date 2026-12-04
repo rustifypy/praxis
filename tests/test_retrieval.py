@@ -1,7 +1,7 @@
 """What `search_model` can find. Lexical scoring is a judgement; which entities are in the pool
 at all is a rule, and that rule is what is asserted here."""
 
-from praxis.agent.retrieval import LexicalRetriever
+from praxis.llm_turn.retrieval import LexicalRetriever
 
 
 def test_a_cube_no_view_covers_can_still_be_found(catalog):

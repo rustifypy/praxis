@@ -188,7 +188,7 @@ def test_a_missing_required_value_is_refused_rather_than_rendered():
 def test_a_pasted_key_and_a_pasted_certificate_survive_the_file():
     """Both are text someone pastes, because the deployment reading them may not be on this
     machine and a file path would name a file it cannot see. Neither is a YAML scalar: a key
-    file starts with `{`, which bare would parse as a flow mapping, and a certificate is several
+    file starts with `{`, which bare would parse as an flow mapping, and a certificate is several
     lines, which bare is not a value at all. So this asserts through a real YAML parse."""
     certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
     text = deployenv.semantic(

@@ -15,8 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from ..core import access
 from ..core.config import settings
 from ..core.transcript import checkpointer
+from ..modelstore.client import StoreError
 from ..sandbox import SandboxError
-from . import chat, chat_management, dashboard, flows, ide, mcp, onboarding
+from . import agents, chat, chat_management, dashboard, ide, mcp, onboarding
 from .support import state
 
 STATIC = Path(__file__).parent / "static"
@@ -58,10 +59,10 @@ app.include_router(chat_management.router)
 app.include_router(chat.router)
 app.include_router(chat.results)
 app.include_router(dashboard.router)
-# `chats` before `router`: `/{flow}` is broad enough to answer for `/chats`, so the narrower
-# surface is registered first. Reordering these two breaks the flow chat — see `api/flows/`.
-app.include_router(flows.chats)
-app.include_router(flows.router)
+# `chats` before `router`: `/{agent}` is broad enough to answer for `/chats`, so the narrower
+# surface is registered first. Reordering these two breaks the agent chat — see `api/agents/`.
+app.include_router(agents.chats)
+app.include_router(agents.router)
 # What they run on: the connection, the deployment serving it, the pipeline that builds the
 # model, and the model itself.
 app.include_router(onboarding.router)
@@ -90,6 +91,18 @@ async def sandbox_failed(request: Request, exc: SandboxError) -> Response:
     so deleting a chat still succeeds when the sandbox is down.
     """
     return JSONResponse({"detail": str(exc)}, status_code=exc.status or 503)
+
+
+@app.exception_handler(StoreError)
+async def store_failed(request: Request, exc: StoreError) -> Response:
+    """A model store that did not answer, or answered with an error, as a sentence on the page.
+
+    Every route reading the model reaches the store, and with the store stopped each of them was
+    a bare 500 the browser could only call "Internal Server Error". 503 when nothing answered,
+    502 when something did and refused: never the store's own status, because its 401 or 404 is
+    about a ref or a token on *its* side, and passed through it would read as this portal's.
+    """
+    return JSONResponse({"detail": str(exc)}, status_code=502 if exc.status else 503)
 
 
 @app.middleware("http")

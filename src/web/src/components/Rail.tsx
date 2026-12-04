@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { type Theme, useTheme } from "../theme";
 
 /**
- * The mode switch, the only thing on screen in every mode. Agents is the MCP page (handing these
- * tools out), not Flows.
+ * The mode switch, the only thing on screen in every mode. MCP is the page handing these tools to
+ * clients that are not this app.
  */
 
 const CHAT = (
@@ -30,9 +30,9 @@ const BOARD = (
   </svg>
 );
 
-export type Mode = "chat" | "dashboards" | "data" | "flows" | "agents";
+export type Mode = "chat" | "dashboards" | "data" | "agents" | "mcp";
 
-const FLOWS = (
+const AGENTS = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3.4" y="3.6" width="17.2" height="4.6" rx="1.5" />
     <rect x="3.4" y="12.2" width="17.2" height="4.6" rx="1.5" />
@@ -40,7 +40,7 @@ const FLOWS = (
   </svg>
 );
 
-const AGENTS = (
+const MCP_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <path d="M9 2.8v5.4M15 2.8v5.4" />
     <path d="M6.4 8.2h11.2v3a5.6 5.6 0 0 1-5.6 5.6 5.6 5.6 0 0 1-5.6-5.6Z" />
@@ -133,17 +133,6 @@ export function Rail({
       </button>
 
       <button
-        className={`rail-tab ${view === "flows" ? "active" : ""}`}
-        onClick={() => onSelect("flows")}
-        title="Flows"
-        aria-label="Flows"
-        aria-current={view === "flows"}
-      >
-        {FLOWS}
-        <span className="rail-label">Flows</span>
-      </button>
-
-      <button
         className={`rail-tab ${view === "agents" ? "active" : ""}`}
         onClick={() => onSelect("agents")}
         title="Agents"
@@ -152,6 +141,17 @@ export function Rail({
       >
         {AGENTS}
         <span className="rail-label">Agents</span>
+      </button>
+
+      <button
+        className={`rail-tab ${view === "mcp" ? "active" : ""}`}
+        onClick={() => onSelect("mcp")}
+        title="MCP"
+        aria-label="MCP"
+        aria-current={view === "mcp"}
+      >
+        {MCP_ICON}
+        <span className="rail-label">MCP</span>
       </button>
 
       <button

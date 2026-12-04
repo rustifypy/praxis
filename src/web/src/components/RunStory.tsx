@@ -32,7 +32,7 @@ const STATUS_WORD = {
 };
 
 export function RunStory({
-  flow,
+  agent,
   detail,
   events,
   busy,
@@ -44,7 +44,7 @@ export function RunStory({
   onSaved,
   onDelete,
 }: {
-  flow: string;
+  agent: string;
   detail: RunDetail;
   events: AgentEvent[];
   busy: boolean;
@@ -113,7 +113,7 @@ export function RunStory({
         return (
           <div key={phase.dir_name}>
             <PhaseSection
-              flow={flow}
+              agent={agent}
               runId={detail.id}
               number={i + 1}
               phase={phase}
@@ -172,7 +172,7 @@ function sentence(detail: RunDetail, busy: boolean): string {
 }
 
 function PhaseSection({
-  flow,
+  agent,
   runId,
   number,
   phase,
@@ -184,7 +184,7 @@ function PhaseSection({
   onRerun,
   onSaved,
 }: {
-  flow: string;
+  agent: string;
   runId: string;
   number: number;
   phase: RunPhase;
@@ -300,7 +300,7 @@ function PhaseSection({
                   <pre className="step-pre">{asking.script}</pre>
                   <Approval
                     chatId=""
-                    decide={(choice) => api.approveRunScript(flow, runId, choice)}
+                    decide={(choice) => api.approveRunScript(agent, runId, choice)}
                   />
                 </div>
               </li>
@@ -324,7 +324,7 @@ function PhaseSection({
             {declared.map((name) => (
               <OutputCard
                 key={name}
-                flow={flow}
+                agent={agent}
                 runId={runId}
                 path={`${phase.dir_name}/output/${name}`}
                 name={name}
@@ -349,7 +349,7 @@ function PhaseSection({
 }
 
 function OutputCard({
-  flow,
+  agent,
   runId,
   path,
   name,
@@ -360,7 +360,7 @@ function OutputCard({
   pending,
   onSaved,
 }: {
-  flow: string;
+  agent: string;
   runId: string;
   path: string;
   name: string;
@@ -381,18 +381,18 @@ function OutputCard({
   useEffect(() => {
     if (!present) return;
     let live = true;
-    api.runPreview(flow, runId, path).then(
+    api.runPreview(agent, runId, path).then(
       (found) => live && setPreview(found),
       (e) => live && setFailed((e as Error).message),
     );
     return () => {
       live = false;
     };
-  }, [flow, runId, path, present, version]);
+  }, [agent, runId, path, present, version]);
 
   const edit = async () => {
     try {
-      setEditing(await api.runArtifact(flow, runId, path));
+      setEditing(await api.runArtifact(agent, runId, path));
     } catch (e) {
       setFailed((e as Error).message);
     }
@@ -402,9 +402,9 @@ function OutputCard({
     if (editing === null) return;
     setSaving(true);
     try {
-      await api.writeRunArtifact(flow, runId, path, editing);
+      await api.writeRunArtifact(agent, runId, path, editing);
       setEditing(null);
-      setPreview(await api.runPreview(flow, runId, path));
+      setPreview(await api.runPreview(agent, runId, path));
       onSaved();
     } catch (e) {
       setFailed((e as Error).message);
@@ -497,6 +497,7 @@ type StepData =
   | {
       kind: "tool";
       tool: string;
+      call: string;
       label: string;
       ok: boolean | null;
       note: string;
@@ -508,7 +509,9 @@ type StepData =
 
 function stepsOf(events: AgentEvent[]): StepData[] {
   const steps: StepData[] = [];
-  // Parallel calls end in any order, so an end closes the earliest open start of that tool.
+  // Parallel calls end in any order, so an end closes the start carrying its `call`. A Run
+  // recorded before `call` existed has none, and an end then closes the earliest open start of
+  // that tool — wrong whenever two calls of one tool finished out of order.
   const open: Extract<StepData, { kind: "tool" }>[] = [];
   for (const event of events) {
     const data = event.data ?? {};
@@ -520,6 +523,7 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       const step = {
         kind: "tool" as const,
         tool: String(data.tool),
+        call: String(data.call ?? ""),
         label: String(data.label ?? ""),
         ok: null,
         note: "",
@@ -529,7 +533,9 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       steps.push(step);
       open.push(step);
     } else if (event.type === "tool_end" && data.tool !== "search_model") {
-      const at = open.findIndex((step) => step.tool === data.tool);
+      const at = data.call
+        ? open.findIndex((step) => step.call === data.call)
+        : open.findIndex((step) => step.tool === data.tool);
       if (at === -1) continue;
       const [step] = open.splice(at, 1);
       step.ok = Boolean(data.ok);
@@ -586,7 +592,7 @@ function Step({ step, prepared }: { step: StepData; prepared: boolean }) {
         <div>
           {describe(step)}
           {improvised && (
-            <span className="step-flag" title="This phase has prepared work; the agent wrote its own here">
+            <span className="step-flag" title="This phase has prepared work; the model wrote its own here">
               not the prepared one
             </span>
           )}
@@ -611,7 +617,7 @@ function describe(step: Extract<StepData, { kind: "tool" }>): string {
         ? `the prepared query ${step.label.slice(9)}`
         : step.label;
       if (running) return `Pulling data: ${what}…`;
-      if (!step.ok) return `Query refused: ${what}. The agent can correct it and try again.`;
+      if (!step.ok) return `Query refused: ${what}. The model can correct it and try again.`;
       return `Pulled ${what} into ${step.note || "a file"}`;
     }
     case "run_python": {
@@ -671,7 +677,7 @@ function how(kind: string, tools: string[]): string {
     tools.includes("query") && "query the data model",
     tools.includes("python") && "run Python",
   ].filter(Boolean);
-  return can.length ? `An agent that can ${can.join(" and ")}.` : "An agent that writes from what it reads.";
+  return can.length ? `A model turn that can ${can.join(" and ")}.` : "A model turn that writes from what it reads.";
 }
 
 function shapeOf(preview: FilePreview): string {

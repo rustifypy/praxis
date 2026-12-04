@@ -11,12 +11,12 @@ import csv
 
 import pytest
 
-from praxis.agent.session import QueryRecord, Session
-from praxis.agent.tools import code as tools
-from praxis.agent.tools import trace
 from praxis.core import db
 from praxis.core import transcript as _transcript
 from praxis.core.events import Event, emit
+from praxis.llm_turn.session import QueryRecord, Session
+from praxis.llm_turn.tools import code as tools
+from praxis.llm_turn.tools import trace
 from praxis.sandbox import Run
 
 CHAT = "beefcafe0001"
@@ -452,7 +452,7 @@ async def test_the_tools_run_with_the_real_emit_left_alone(session, sandbox):
 
 async def test_two_scripts_asked_for_at_once_are_approved_one_at_a_time(session, sandbox, events):
     """A model can call `run_python` twice in one step. Both used to wait on the one approval
-    queue, so a click answered one and the other waited for ever. Seen on a Flow's Phase."""
+    queue, so a click answered one and the other waited for ever. Seen on an Agent's Phase."""
     sandbox()
     session.approvals = asyncio.Queue()
     run = named(tools.build_code_tools(session), "run_python")

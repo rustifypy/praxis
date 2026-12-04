@@ -96,22 +96,22 @@ nav:
       - Everyday use:
           - Ask questions: user-guide/chat.md
           - Dashboards: user-guide/boards.md
-          - Run a Flow: user-guide/running-flows.md
+          - Run an Agent: user-guide/running-agents.md
       - Looking after it:
           - Change the model: user-guide/editing-the-model.md
-          - Give tools to other agents: user-guide/agents.md
-  - Flow authoring:
-      - flows/index.md
+          - Give tools to other agents: user-guide/mcp.md
+  - Agent authoring:
+      - agents/index.md
       - Concepts:
-          - Folder layout: flows/layout.md
-          - Getting data into a Phase: flows/data.md
-      - Writing a Flow:
-          - The flow chat: flows/authoring-chat.md
-          - Prepared work: flows/prepared-work.md
-          - "Example: weekly sales digest": flows/example.md
+          - Folder layout: agents/layout.md
+          - Getting data into a Phase: agents/data.md
+      - Writing an Agent:
+          - The agent chat: agents/authoring-chat.md
+          - Prepared work: agents/prepared-work.md
+          - "Example: weekly sales digest": agents/example.md
       - Reference:
-          - phase.yml reference: flows/reference.md
-          - What fails a Phase: flows/failures.md
+          - phase.yml reference: agents/reference.md
+          - What fails a Phase: agents/failures.md
   - Operating:
       - operations/index.md
       - Deploy:
@@ -130,11 +130,11 @@ nav:
       - Subsystems:
           - The query gate: architecture/query-gate.md
           - The data model: architecture/data-model.md
-          - The Flow engine: architecture/flow-engine.md
+          - The Agent engine: architecture/agent-engine.md
       - Decisions:
           - architecture/decisions.md
-          - "0006: A Flow keeps its state in its folder": adr/0006-a-flow-keeps-its-state-in-its-folder.md
-          - "0007: The analytics agent cannot run a Flow": adr/0007-the-analytics-agent-cannot-run-a-flow.md
+          - "0006: An Agent keeps its state in its folder": adr/0006-an-agent-keeps-its-state-in-its-folder.md
+          - "0007: The analytics agent cannot run an Agent": adr/0007-the-analytics-agent-cannot-run-an-agent.md
   - Reference:
       - API:
           - api/index.md

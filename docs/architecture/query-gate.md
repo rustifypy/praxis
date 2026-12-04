@@ -19,9 +19,9 @@ nearest member names (`'orders.cnt' does not exist. Closest matches: orders.coun
 | Function | Tiers | Used by |
 |---|---|---|
 | `gate.run` | 1–4 | a chat turn, MCP `run_query` — one query, executed or explained |
-| `gate.check` | 1–3 | dashboards (know a query is sound without running it), Flow `check_query` / `validate_flow` |
+| `gate.check` | 1–3 | dashboards (know a query is sound without running it), Agent `check_query` / `validate_agent` |
 | `gate.execute` | 4 | after `check`. Takes the `GateResult`, so SQL and warnings survive rather than being recompiled |
-| `gate.pages` | 4, paged | Flow `extract`. Reads `size` rows at a time by offset, up to `most` |
+| `gate.pages` | 4, paged | Agent `extract`. Reads `size` rows at a time by offset, up to `most` |
 
 `check` always sets a limit: an absent `limit` becomes `max_rows`. A ceiling is not optional.
 
@@ -44,7 +44,7 @@ the gate.
 Only through the model store, at `/refs/{ref}/{query,sql,meta}`. The store mints the JWT for each
 ref and revision, so nothing on this side handles a Cube token. `deployment.store_url` is the only
 address; `ModelStore.for_deployment` builds the session; `store.at(ref)` returns a `Bound` — a
-store and one ref — which is what everything that queries takes. Chats, dashboards and Flow runs
+store and one ref — which is what everything that queries takes. Chats, dashboards and Agent runs
 are pinned to `main`.
 
 The established exception pair is `(StoreError, httpx.RequestError)`: httpx transport errors do

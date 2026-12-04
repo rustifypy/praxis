@@ -10,8 +10,8 @@ section is the readable map, and [the glossary](../glossary.md) says what each d
 flowchart TB
     subgraph portal["Praxis — one Python process"]
         API["api/ — tier 4<br/>HTTP, SSE, MCP"]
-        FL["flows/ — tier 3<br/>Flow folders, Phases, Runs"]
-        AG["agent/ — tier 2<br/>prompts, toolsets, one turn"]
+        FL["agents/ — tier 3<br/>Agent folders, Phases, Runs"]
+        AG["llm_turn/ — tier 2<br/>prompts, toolsets, one turn"]
         MS["modelstore/ — tier 1<br/>client, catalog, gate, model gen + editing"]
         SB["sandbox/ — tier 1<br/>client"]
         CO["core/ — tier 0<br/>settings, sqlite + accessors, events, LLM builder, jobs, deployenv"]
@@ -30,8 +30,8 @@ Five ideas carry most of the design:
    → [The data model](data-model.md)
 3. **One flat event stream is the contract between agent and browser, and the event log is the
    transcript.** → [Events and the transcript](events.md)
-4. **A Flow is a folder.** Definition, runs and state are files, not rows.
-   → [The Flow engine](flow-engine.md)
+4. **An Agent is a folder.** Definition, runs and state are files, not rows.
+   → [The Agent engine](agent-engine.md)
 5. **The portal runs nothing.** It renders compose files and is told addresses.
    → [The two deployments](../operations/deployment.md)
 
