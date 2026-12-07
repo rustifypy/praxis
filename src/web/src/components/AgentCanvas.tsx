@@ -12,7 +12,7 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import type { AgentGraph, GraphPhase, RunDetail, RunPhase } from "../types";
 import { Icon } from "./Icon";
@@ -44,7 +44,7 @@ export default function AgentCanvas({
   graph: AgentGraph;
   selected: string;
   onSelect: (id: string) => void;
-  /** A connector drawn from `source` (a phase, `brief` or `ref:<path>`) onto phase `target`.
+  /** A connector drawn from phase `source` onto a later phase `target`.
    *  Which file it carries is the caller's question, since a phase may write several. */
   onConnect?: (source: string, target: string) => void;
   /** A phase dropped at 1-based position `at`. */
@@ -80,8 +80,8 @@ export default function AgentCanvas({
     const marker: Node<Data> = {
       id: "drop",
       type: "drop",
-      position: { x: x - 1, y: -SIZE.phase.h / 2 - 12 },
-      data: { select: "", selected: false },
+      position: { x: x - 1, y: -(row[0]?.data.h ?? SIZE.phase.h) / 2 - 12 },
+      data: { select: "", selected: false, h: row[0]?.data.h },
       selectable: false,
       draggable: false,
     };
@@ -97,16 +97,12 @@ export default function AgentCanvas({
 
   const frame = useRef<HTMLDivElement>(null);
 
-  // Where a connector may be dropped. Phase to phase is the server's `feeds`, never "is it to the
-  // right": that is `contract.may_read`, asked once, on the server. The brief and a reference
-  // may feed any phase, and nothing connects twice.
+  // Where a connector may be dropped: the server's `feeds`, never "is it to the right". That is
+  // `contract.may_read`, asked once, on the server.
   const allowed = (from: string | null, to: string | null) => {
     const source = (from ?? "").replace(/^gate:/, "");
     const target = graph.phases.find((block) => block.id === to);
-    if (!target || target.kind === null || source === target.id) return false;
-    if (source === "brief" || source.startsWith("ref:")) {
-      return !graph.edges.some((edge) => edge.source === source && edge.target === target.id);
-    }
+    if (!target || !target.parsed || source === target.id) return false;
     return graph.phases.find((block) => block.id === source)?.feeds.includes(target.id) ?? false;
   };
 
@@ -115,16 +111,13 @@ export default function AgentCanvas({
       <ReactFlow
         // Mounted afresh when the blocks change, so it fits what is there now: a gate or a new
         // phase widens the row, and an old viewport would leave the end of it off-screen.
-        key={nodes
-          .filter((node) => node.type !== "reference")
-          .map((node) => node.id)
-          .join()}
+        key={nodes.map((node) => node.id).join()}
         nodes={drawn}
         edges={drag ? [] : edges}
         nodeTypes={NODE_TYPES}
         onNodeClick={(_, node) => node.data.select && onSelect(node.data.select)}
         // A connector is about the block it feeds, which is where its files are listed.
-        onEdgeClick={(_, edge) => onSelect(edge.target)}
+        onEdgeClick={(_, edge) => onSelect(edge.target.replace(/^gate:/, ""))}
         // Keyboard selection: Tab to a block, Enter to select it. Only the selection is taken
         // from a change; positions and removals are not this canvas's to make.
         onNodesChange={(changes) => {
@@ -183,16 +176,18 @@ export default function AgentCanvas({
   );
 }
 
-// Sizes the layout places by. The blocks are fixed-size in CSS for the same reason: a block that
-// grew with its content would push its connectors off the row they are drawn along.
+// Sizes the layout places by. Every phase block in a row is one height — the tallest one's, worked
+// out from what each shows (`blockHeight`) — so the connectors run straight along the middle.
 const SIZE = {
-  brief: { w: 128, h: 96 },
-  phase: { w: 208, h: 180 },
+  phase: { w: 264, h: 216 },
   gate: { w: 28, h: 28 },
-  reference: { w: 176, h: 60 },
   add: { w: 40, h: 40 },
 };
 const GAP = 72;
+// The block's vertical rhythm, in px, matching styles.css: what `blockHeight` adds up.
+const BLOCK = { head: 116, section: 33, row: 18, foot: 40, border: 2 };
+// At most this many lines per section; the last becomes "+n more" when there are more.
+const CAP = { inputs: 3, outputs: 3, references: 2, prepared: 2 };
 // From a gated phase's right edge to its review badge.
 const GATE_LEAD = 22;
 // Below this the block text cannot be read, so a wide agent is panned rather than shrunk.
@@ -206,9 +201,12 @@ type Data = {
   select: string;
   selected: boolean;
   phase?: GraphPhase;
-  label?: string;
-  sub?: string;
-  missing?: boolean;
+  /** Everything the phase reads, one line each, in phase.yml's order: earlier phases' files — its
+   *  Inputs, exactly what its connectors carry — and what the block is given itself: the brief and
+   *  its References, together its Guidance. */
+  inputs?: Input[];
+  /** The row's block height: every phase block is the tallest one's. */
+  h?: number;
   /** Run mode: how this phase went, and whether the run is in it right now. */
   run?: RunPhase;
   live?: boolean;
@@ -219,7 +217,11 @@ type Data = {
   onAdd?: () => void;
 };
 
-/** Left to right in execution order on one row; references below their first reader. */
+/**
+ * Left to right in execution order on one row, and nothing but phases: the brief and the rule
+ * files a phase follows are written in the block that reads them, not drawn as blocks of their
+ * own, so the canvas is the pipeline and every block says everything it uses.
+ */
 export function layout(
   graph: AgentGraph,
   selected: string,
@@ -247,49 +249,47 @@ export function layout(
           ? `Phase ${data.phase.number}: ${data.phase.title || data.phase.id}`
           : kind === "gate"
             ? "Review gate"
-            : kind === "add"
-              ? "Add a phase"
-              : kind === "reference"
-                ? `Reference ${data.label}`
-                : "Brief",
+            : "Add a phase",
     });
     column.set(id, column.size);
   };
 
   let x = 0;
-  place("brief", "brief", x, -SIZE.brief.h / 2, {
-    select: "brief",
-    selected: selected === "brief",
-    label: "Brief",
-    sub: graph.brief.file,
-  });
-  x += SIZE.brief.w + GAP;
 
+  const inputs = new Map(graph.phases.map((phase) => [phase.id, inputsOf(graph, phase.id)]));
+  const h = Math.max(
+    SIZE.phase.h,
+    ...graph.phases.map((phase) => blockHeight(phase, inputs.get(phase.id)!)),
+  );
   const gated = new Set<string>();
   for (const phase of graph.phases) {
-    place(phase.id, "phase", x, -SIZE.phase.h / 2, {
+    place(phase.id, "phase", x, -h / 2, {
       select: phase.id,
       selected: selected === phase.id,
       phase,
+      inputs: inputs.get(phase.id),
+      h,
       run: ran.get(phase.id),
       live: live(phase.id),
     });
     x += SIZE.phase.w + GAP;
-    if (phase.review === "required") {
+    const following = graph.phases[graph.phases.indexOf(phase) + 1];
+    // After the last phase there is nothing to hold back, so the runner ends the run there and a
+    // badge would promise a pause that never comes.
+    if (phase.review === "required" && following) {
       // A badge on the connector rather than a block of its own: it is a pause between two
       // phases, and a block's worth of width per gate is what shrank the fitted canvas to an
       // unreadable zoom.
       const at = x - GAP + GATE_LEAD;
       gated.add(phase.id);
       // The run waits at this gate when it is paused on the phase after it.
-      const following = graph.phases[graph.phases.indexOf(phase) + 1];
-      const after = following ? ran.get(following.id) : undefined;
+      const after = ran.get(following.id);
       place(`gate:${phase.id}`, "gate", at, -SIZE.gate.h / 2, {
         select: phase.id,
         selected: selected === phase.id,
         gate: !run
           ? ""
-          : run.detail.waiting === "gate" && following?.id === current
+          : run.detail.waiting === "gate" && following.id === current
             ? "here"
             : after && after.status !== "pending"
               ? "passed"
@@ -303,28 +303,6 @@ export function layout(
     place("add", "add", x - GAP + 24, -SIZE.add.h / 2, { select: "", selected: false, add });
   }
 
-  // One lane under the row, each under its first reader where there is room and pushed right
-  // where there is not: stacked under the phase they were tangled beneath before.
-  const lane = SIZE.phase.h / 2 + GAP;
-  let free = -Infinity;
-  const references = graph.references
-    .map((reference) => ({
-      reference,
-      reader: nodes.find((node) => node.id === reference.read_by[0]),
-    }))
-    .filter((entry) => entry.reader)
-    .sort((a, b) => a.reader!.position.x - b.reader!.position.x);
-  for (const { reference, reader } of references) {
-    const left = Math.max(reader!.position.x + (SIZE.phase.w - SIZE.reference.w) / 2, free);
-    free = left + SIZE.reference.w + 24;
-    place(reference.id, "reference", left, lane, {
-      select: reference.id,
-      selected: selected === reference.id,
-      label: reference.path,
-      missing: !reference.exists,
-    });
-  }
-
   // One connector per pair of blocks, however many files cross it: four lines between the same
   // two blocks say less than one labelled "4 files". A gated phase's files leave from its gate,
   // because nothing reads them until someone has.
@@ -333,7 +311,8 @@ export function layout(
     { source: string; target: string; files: string[]; kind: string; refused: boolean }
   >();
   for (const edge of graph.edges) {
-    if (!edge.source) continue; // names no block: the reading block carries the error instead
+    // The brief and a Reference are written in the block; one naming no block carries an error.
+    if (!edge.source || edge.source === "brief" || edge.kind === "reference") continue;
     const source = gated.has(edge.source) ? `gate:${edge.source}` : edge.source;
     const key = `${source}→${edge.target}`;
     const bundle = bundles.get(key) ?? {
@@ -360,17 +339,14 @@ export function layout(
   for (const [key, bundle] of bundles) {
     const from = column.get(bundle.source) ?? 0;
     const to = column.get(bundle.target) ?? 0;
-    const reference = bundle.kind === "reference";
     // Next door runs along the row; anything further goes over the blocks between, and a
     // refused one (reading a later phase) goes under, so it never hides a valid connector.
-    const [sourceHandle, targetHandle] = reference
-      ? ["out-top", "in-bottom"]
-      : to === from + 1
+    const [sourceHandle, targetHandle] =
+      to === from + 1
         ? ["out", "in"]
         : to < from
           ? ["out-bottom", "in-bottom"]
           : ["out-top", "in-top"];
-    const brief = bundle.source === "brief" && bundle.files.length === 1;
     edges.push({
       id: key,
       source: bundle.source,
@@ -380,16 +356,13 @@ export function layout(
       type: "smoothstep",
       // Each further hop rides a little higher, so two long connectors don't draw as one.
       pathOptions: { offset: 28 + 10 * Math.max(0, Math.abs(to - from) - 2), borderRadius: 10 },
-      label: reference ? undefined : brief ? "brief" : plural(bundle.files.length, "file"),
+      label: plural(bundle.files.length, "file"),
       animated: live(bundle.target),
       className: [
         "canvas-edge",
-        reference && "canvas-edge-reference",
         bundle.refused && "canvas-edge-refused",
         // In a run, what has been handed on is drawn solid and what has not is quieter.
         run &&
-          !reference &&
-          bundle.source !== "brief" &&
           !["done", "stale"].includes(ran.get(bundle.source.replace("gate:", ""))?.status ?? "") &&
           "canvas-edge-waiting",
         (bundle.target === selected || bundle.source.replace("gate:", "") === selected) &&
@@ -409,14 +382,15 @@ export function layout(
 
 /**
  * The first view. Not `fitView`: a fit held at `MIN_FIT_ZOOM` centres the row and cuts off both
- * ends, and an agent is read from its brief. So a row that fits is centred, and one that does
+ * ends, and an agent is read from its first phase. So a row that fits is centred, and one that does
  * not starts at the left edge with the rest a drag away. Bounds come from the layout's own
  * sizes, which are the blocks' sizes, so nothing waits on the canvas measuring them.
  */
 function opening(nodes: Node<Data>[], width: number, height: number) {
   const sized = nodes.filter((node) => node.type && node.type in SIZE);
   const right = (node: Node<Data>) => node.position.x + SIZE[node.type as keyof typeof SIZE].w;
-  const bottom = (node: Node<Data>) => node.position.y + SIZE[node.type as keyof typeof SIZE].h;
+  const bottom = (node: Node<Data>) =>
+    node.position.y + (node.data.h ?? SIZE[node.type as keyof typeof SIZE].h);
   const box = {
     x: Math.min(...sized.map((node) => node.position.x)),
     y: Math.min(...sized.map((node) => node.position.y)),
@@ -434,6 +408,64 @@ function opening(nodes: Node<Data>[], width: number, height: number) {
 
 function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * One file a block reads. An input is what an earlier phase wrote, handed on along a connector,
+ * and says which phase (its number). Everything else the block is given itself: the brief (tagged
+ * Brief), and its References — together its Guidance — the Agent's own files, named by where they sit (`_config/voice.md`,
+ * or `references/…` inside the phase's folder). `problem` is the contract's reason when refused.
+ */
+type Input = { id: string; reference: boolean; from: string; file: string; problem: string };
+
+/** What a block reads, in the order its phase.yml lists it. */
+function inputsOf(graph: AgentGraph, id: string): Input[] {
+  return graph.edges
+    .filter((edge) => edge.target === id)
+    .map((edge) => ({
+      id: edge.id,
+      reference: edge.kind === "reference" || edge.source === "brief",
+      from:
+        edge.source === "brief"
+          ? "Brief"
+          : edge.kind === "reference"
+            ? ""
+            : edge.source
+              ? String(graph.phases.find((p) => p.id === edge.source)?.number ?? "?").padStart(
+                  2,
+                  "0",
+                )
+              : "?",
+      file:
+        edge.source === "brief"
+          ? "brief.md"
+          : edge.kind === "reference"
+            ? edge.path.replace(`phases/${id}/`, "")
+            : edge.file,
+      problem: edge.problem,
+    }));
+}
+
+/** How tall a block must be to show everything it says, at the most lines per section. A
+ *  section with nothing in it is not drawn, so it adds nothing. */
+function blockHeight(phase: GraphPhase, inputs: Input[]): number {
+  const section = (count: number, cap: number) =>
+    count ? BLOCK.section + BLOCK.row * Math.min(count, cap) : 0;
+  const prepared = (phase.queries?.length ?? 0) + (phase.scripts?.length ?? 0);
+  const h = BLOCK.head + BLOCK.foot + BLOCK.border;
+  if (!phase.parsed) return h;
+  return (
+    h +
+    section(inputs.filter((input) => !input.reference).length, CAP.inputs) +
+    section(phase.outputs?.length ?? 0, CAP.outputs) +
+    section(inputs.filter((input) => input.reference).length, CAP.references) +
+    section(prepared, CAP.prepared)
+  );
+}
+
+/** The lines a section shows, and how many more it has than that. */
+function capped<T>(items: T[], cap: number): [T[], number] {
+  return items.length <= cap ? [items, 0] : [items.slice(0, cap - 1), items.length - cap + 1];
 }
 
 /** Every block has the same six handles, so a connector's route is chosen by name above. */
@@ -488,20 +520,32 @@ function Ports() {
   );
 }
 
+/**
+ * A phase, in the order someone reads it: its number and name, what its model is told to do, then
+ * what passes through it in a run — Inputs, Outputs — and what it brings with it from its folder —
+ * Guidance, Prepared — and at the foot its own folder and the tools it may use. Each section
+ * shows a few lines; the panel has the rest.
+ */
 function PhaseBlock({ data }: NodeProps<Node<Data>>) {
   const phase = data.phase!;
-  const outputs = phase.outputs ?? [];
   const broken = phase.errors.length > 0;
-  const kind = phase.kind === "model" ? "Model" : phase.kind === "script" ? "Script" : "Broken";
   const run = data.run;
   const status = run && (data.live ? "running" : run.status);
-  const tools = [
-    ...(phase.tools ?? []),
-    ...(phase.script ? [phase.script] : []),
-    ...(phase.queries?.length || phase.scripts?.length
-      ? [`${(phase.queries?.length ?? 0) + (phase.scripts?.length ?? 0)} prepared`]
-      : []),
-  ];
+  const working = (data.inputs ?? []).filter((input) => !input.reference);
+  // The brief first: it is what this run is about, and the References are how to go about it.
+  const fixed = (data.inputs ?? [])
+    .filter((input) => input.reference)
+    .sort((a, b) => Number(b.from === "Brief") - Number(a.from === "Brief"));
+  const [inputs, moreIn] = capped(working, CAP.inputs);
+  const [references, moreRef] = capped(fixed, CAP.references);
+  const [outputs, moreOut] = capped(phase.outputs ?? [], CAP.outputs);
+  const [prepared, morePrepared] = capped(
+    [
+      ...(phase.queries ?? []).map((file) => ({ kind: "query", file })),
+      ...(phase.scripts ?? []).map((file) => ({ kind: "script", file })),
+    ],
+    CAP.prepared,
+  );
   return (
     <div
       className={[
@@ -512,74 +556,131 @@ function PhaseBlock({ data }: NodeProps<Node<Data>>) {
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ width: SIZE.phase.w, height: SIZE.phase.h }}
-      title={phase.purpose || undefined}
+      style={{ width: SIZE.phase.w, height: data.h ?? SIZE.phase.h }}
     >
       <Ports />
-      <span className={`canvas-kind canvas-kind-${phase.kind ?? "broken"}`}>
-        {phase.kind === "script" ? (
-          <CodeIcon />
-        ) : phase.kind === "model" ? (
-          <SparkIcon />
-        ) : (
-          <AlertIcon />
-        )}
-        {String(phase.number).padStart(2, "0")} · {kind}
+      <span className="canvas-eyebrow">
+        <span className="canvas-number">{String(phase.number).padStart(2, "0")}</span>
+        Phase
         {broken && !run && (
-          <span className="canvas-flag">{plural(phase.errors.length, "problem")}</span>
+          <span className="canvas-flag">
+            <AlertIcon />
+            {phase.parsed ? plural(phase.errors.length, "problem") : "phase.yml does not parse"}
+          </span>
         )}
         {status && <span className={`canvas-status canvas-status-${status}`} aria-hidden />}
       </span>
-      <span className="canvas-title">{phase.title || phase.id}</span>
-      {tools.length > 0 && (
-        <span className="canvas-chips">
-          {tools.map((tool) => (
-            <span key={tool} className="canvas-chip">
-              {tool}
+      <span className="canvas-title" title={phase.title || phase.id}>
+        {phase.title || phase.id}
+      </span>
+      <span
+        className={`canvas-purpose${phase.purpose ? "" : " empty"}`}
+        title={phase.purpose || undefined}
+      >
+        {phase.purpose || "Nothing says what this phase is for: write it at the top of CONTEXT.md."}
+      </span>
+
+      {phase.parsed && inputs.length > 0 && (
+        <Section label="Inputs" count={working.length} more={moreIn}>
+          {inputs.map((input) => (
+            <span
+              key={input.id}
+              className={`canvas-line${input.problem ? " bad" : ""}`}
+              title={input.problem || input.file}
+            >
+              <span className="canvas-tag">{input.from}</span>
+              <span className="canvas-name">{input.file}</span>
             </span>
           ))}
-        </span>
+        </Section>
       )}
-      {/* Two lines at most, so the foot is never pushed off: the rest are in the panel. */}
-      {outputs.slice(0, outputs.length > 2 ? 1 : 2).map((output) => (
-        <span
-          key={output.file}
-          className={`canvas-file${run?.output.includes(output.file) ? " landed" : ""}`}
-        >
-          <Icon name={run?.output.includes(output.file) ? "check" : "arrow-right"} size={11} />{" "}
-          {output.file}
-        </span>
-      ))}
-      {outputs.length > 2 && <span className="canvas-file">+{outputs.length - 1} more</span>}
+      {phase.parsed && outputs.length > 0 && (
+        <Section label="Outputs" count={phase.outputs!.length} more={moreOut}>
+          {outputs.map((output) => {
+            const landed = run?.output.includes(output.file);
+            return (
+              <span
+                key={output.file}
+                className={`canvas-line${landed ? " landed" : ""}`}
+                title={output.file}
+              >
+                <Icon name={landed ? "check" : "arrow-right"} size={11} />
+                <span className="canvas-name">{output.file}</span>
+              </span>
+            );
+          })}
+        </Section>
+      )}
+      {phase.parsed && references.length > 0 && (
+        <Section label="Guidance" count={fixed.length} more={moreRef}>
+          {references.map((input) => (
+            <span
+              key={input.id}
+              className={`canvas-line${input.problem ? " bad" : ""}`}
+              title={input.problem || input.file}
+            >
+              {input.from && <span className="canvas-tag">{input.from}</span>}
+              <span className="canvas-name">{input.file}</span>
+            </span>
+          ))}
+        </Section>
+      )}
+      {phase.parsed && prepared.length > 0 && (
+        <Section label="Prepared" count={prepared.length + morePrepared} more={morePrepared}>
+          {prepared.map((item) => (
+            <span key={item.file} className="canvas-line" title={item.file}>
+              <span className="canvas-tag">{item.kind}</span>
+              <span className="canvas-name">{item.file}</span>
+            </span>
+          ))}
+        </Section>
+      )}
+
       <span className="canvas-foot">
-        {status && run
-          ? `${status === "running" ? "Running…" : PHASE_STATE[run.status].word}${
-              run.started_at > 0 && status !== "running" ? ` · ${took(run)}` : ""
-            }`
-          : phase.kind === null
-            ? "phase.yml does not parse"
-            : phase.review === "required"
-              ? "Pauses for review"
-              : "Runs straight on"}
+        <span className="canvas-folder" title={`phases/${phase.id}/ — CONTEXT.md, phase.yml`}>
+          {phase.id}/
+        </span>
+        <span className="canvas-uses">
+          {status && run
+            ? `${status === "running" ? "Running…" : PHASE_STATE[run.status].word}${
+                run.started_at > 0 && status !== "running" ? ` · ${took(run)}` : ""
+              }`
+            : phase.parsed &&
+              (phase.tools?.length
+                ? phase.tools.map((tool) => (
+                    <span key={tool} className="canvas-chip">
+                      {tool}
+                    </span>
+                  ))
+                : "no tools")}
+        </span>
       </span>
     </div>
   );
 }
 
-function BriefBlock({ data }: NodeProps<Node<Data>>) {
+/** One titled part of a block: a label with its count, then its lines. Drawn only when it has
+ *  something in it. */
+function Section({
+  label,
+  count,
+  more,
+  children,
+}: {
+  label: string;
+  count: number;
+  more: number;
+  children: ReactNode;
+}) {
   return (
-    <div
-      className={`canvas-block canvas-brief${data.selected ? " on" : ""}`}
-      style={{ width: SIZE.brief.w, height: SIZE.brief.h }}
-    >
-      <Ports />
-      <span className="canvas-kind">
-        <DocIcon />
-        Start
+    <span className="canvas-section">
+      <span className="canvas-section-label">
+        {label}
+        <span className="canvas-section-count">{count}</span>
       </span>
-      <span className="canvas-title">{data.label}</span>
-      <span className="canvas-file">{data.sub}</span>
-    </div>
+      {children}
+      {more > 0 && <span className="canvas-line canvas-none">+{more} more</span>}
+    </span>
   );
 }
 
@@ -603,29 +704,12 @@ function GateBlock({ data }: NodeProps<Node<Data>>) {
   );
 }
 
-function ReferenceBlock({ data }: NodeProps<Node<Data>>) {
-  return (
-    <div
-      className={`canvas-block canvas-reference${data.selected ? " on" : ""}${data.missing ? " broken" : ""}`}
-      style={{ width: SIZE.reference.w, height: SIZE.reference.h }}
-    >
-      <Ports />
-      <span className="canvas-kind">
-        <BookIcon />
-        Reference
-        {data.missing && <span className="canvas-flag">missing</span>}
-      </span>
-      <span className="canvas-file canvas-file-strong">{data.label}</span>
-    </div>
-  );
-}
-
 /** Where a dragged phase would land. */
-function DropMarker() {
-  return <div className="canvas-drop" style={{ height: SIZE.phase.h + 24 }} />;
+function DropMarker({ data }: NodeProps<Node<Data>>) {
+  return <div className="canvas-drop" style={{ height: (data.h ?? SIZE.phase.h) + 24 }} />;
 }
 
-/** The end of the row, where n8n puts its "+". Inserting anywhere else is in the block panel. */
+/** The end of the row: a new phase starts here, and is dragged to wherever it belongs. */
 function AddBlock({ data }: NodeProps<Node<Data>>) {
   return (
     <button
@@ -650,10 +734,8 @@ function PlusIcon() {
 }
 
 const NODE_TYPES = {
-  brief: BriefBlock,
   phase: PhaseBlock,
   gate: GateBlock,
-  reference: ReferenceBlock,
   add: AddBlock,
   drop: DropMarker,
 };
@@ -669,38 +751,6 @@ const icon = {
   strokeLinejoin: "round" as const,
   "aria-hidden": true,
 };
-
-function SparkIcon() {
-  return (
-    <svg {...icon}>
-      <path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2 2M10.6 10.6l2 2M3.4 12.6l2-2M10.6 5.4l2-2" />
-    </svg>
-  );
-}
-
-function CodeIcon() {
-  return (
-    <svg {...icon}>
-      <path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" />
-    </svg>
-  );
-}
-
-function DocIcon() {
-  return (
-    <svg {...icon}>
-      <path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3" />
-    </svg>
-  );
-}
-
-function BookIcon() {
-  return (
-    <svg {...icon}>
-      <path d="M2.5 3h4A1.5 1.5 0 0 1 8 4.5V14a1 1 0 0 0-1-1H2.5zM13.5 3h-4A1.5 1.5 0 0 0 8 4.5V14a1 1 0 0 1 1-1h4.5z" />
-    </svg>
-  );
-}
 
 function PauseIcon() {
   return (

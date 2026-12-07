@@ -5837,12 +5837,14 @@ textarea {
   cursor: pointer;
 }
 
+/* Every height below is fixed, because the layout adds them up (`BLOCK` in AgentCanvas.tsx) to
+   size the row: 12 padding + 18 eyebrow + 6 + 40 title + 4 + 36 purpose = 116 above the sections,
+   each section 17 + 16 label + 18 a line, and 8 + 20 + 12 for the foot. */
 .canvas-block {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
+  padding: 12px 14px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -5871,14 +5873,12 @@ textarea {
   border-color: var(--bad);
 }
 
-.canvas-reference {
-  border-style: dashed;
-  background: var(--panel);
-}
-
-.canvas-kind {
+/* A phase is named by its place in the order first: the number is what a run, a rename and
+   every input path ("02_compute/output/…") say it by. */
+.canvas-eyebrow {
   display: flex;
   align-items: center;
+  height: 18px;
   gap: var(--space-2);
   color: var(--muted);
   font-size: var(--text-xs);
@@ -5886,35 +5886,143 @@ textarea {
   text-transform: uppercase;
 }
 
-.canvas-kind-model {
+.canvas-number {
+  min-width: 22px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
   color: var(--accent);
-}
-
-.canvas-kind-broken {
-  color: var(--bad);
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 18px;
+  text-align: center;
 }
 
 .canvas-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
   margin-left: auto;
+  overflow: hidden;
   color: var(--bad);
   letter-spacing: 0;
   text-transform: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The brief the model is given, in its author's words: the line that says what the block does. */
+.canvas-purpose {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-height: 36px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.canvas-purpose.empty {
+  color: var(--faint);
+  font-style: italic;
 }
 
 .canvas-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  max-height: 40px;
+  margin-top: 6px;
   overflow: hidden;
+  /* A title that is a folder name has no spaces to wrap at. */
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 20px;
 }
 
-.canvas-chips {
+/* Inputs, Outputs, Guidance, Prepared: each under a rule and a label, one file to a line. */
+.canvas-section {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.canvas-section-label {
+  display: flex;
+  align-items: center;
   gap: var(--space-1);
+  height: 16px;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.canvas-section-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.canvas-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 18px;
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.canvas-line > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.canvas-line.landed,
+.canvas-line.landed > svg {
+  color: var(--ok);
+}
+
+.canvas-line.bad {
+  color: var(--bad);
+}
+
+.canvas-none {
+  color: var(--faint);
+}
+
+/* Where an input comes from, or what kind of prepared work: Brief, 01, query, script. */
+.canvas-tag {
+  flex: none;
+  min-width: 34px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  line-height: 15px;
+  text-align: center;
+}
+
+.canvas-line.bad .canvas-tag {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+}
+
+.canvas-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .canvas-chip {
@@ -5926,23 +6034,34 @@ textarea {
   line-height: 18px;
 }
 
-.canvas-file {
-  overflow: hidden;
+/* The phase's own folder — its CONTEXT.md and phase.yml — and the tools it may use, or in a run
+   how it went. */
+.canvas-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 20px;
+  margin-top: auto;
+  padding-top: 8px;
+  box-sizing: content-box;
   color: var(--muted);
-  font-family: var(--mono);
   font-size: var(--text-xs);
+}
+
+.canvas-folder {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-family: var(--mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.canvas-file-strong {
-  color: var(--ink);
-}
-
-.canvas-foot {
-  margin-top: auto;
-  color: var(--muted);
-  font-size: var(--text-xs);
+.canvas-uses {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-left: auto;
 }
 
 /* A badge on the connector: round, and only as big as its icon. */
@@ -6018,12 +6137,6 @@ textarea {
   text-overflow: ellipsis;
 }
 
-/* Nothing enters the Brief or a reference; both are dragged from, never onto. */
-.canvas-brief .canvas-port-in,
-.canvas-reference .canvas-port-in {
-  visibility: hidden;
-}
-
 .canvas .canvas-port-out {
   cursor: crosshair;
 }
@@ -6075,16 +6188,6 @@ textarea {
 
 .canvas-edge-lit .react-flow__edge-path {
   stroke: var(--accent);
-}
-
-.canvas-edge-reference .react-flow__edge-path {
-  stroke-dasharray: 4 4;
-}
-
-/* Drawn only for the selected block: a reference read by four phases is four lines under the
-   row, and every reference at once was a tangle. The lane and each block's Reads still say it. */
-.canvas-edge-reference:not(.canvas-edge-lit) {
-  visibility: hidden;
 }
 
 .canvas-edge-refused .react-flow__edge-path {
@@ -6220,17 +6323,6 @@ textarea {
   color: var(--bad);
 }
 
-/* Set apart from the panel's everyday controls by space and a rule, not only by colour. */
-.inspector section.inspector-danger {
-  margin-top: var(--space-5);
-  border-top: 1px solid var(--line);
-  border-bottom: 0;
-}
-
-.inspector-danger .btn {
-  align-self: flex-start;
-}
-
 .inspector-order {
   display: flex;
   flex-wrap: wrap;
@@ -6251,10 +6343,6 @@ textarea {
 .structure-new label {
   flex: 1;
   margin-top: 0;
-}
-
-.structure-new .segmented {
-  height: var(--control-md);
 }
 
 .structure-new input:focus {
@@ -6315,22 +6403,11 @@ textarea {
   color: var(--accent);
 }
 
-.structure-order li.gone code {
-  color: var(--bad);
-  text-decoration: line-through;
-}
-
 .structure-refused li {
   color: var(--bad);
 }
 
-.inspector section.inspector-actions {
-  flex-direction: row;
-  flex-wrap: wrap;
-  border-bottom: none;
-}
-
-/* A refused canvas edit, in the server's words. */
+/* A refused connector or reorder, in the server's words. */
 .inspector-notice {
   padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line));
@@ -6357,114 +6434,8 @@ textarea {
   margin-top: var(--space-1);
 }
 
-.inspector-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.inspector-form label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.inspector-form label span {
-  width: 64px;
-  flex: none;
-  color: var(--muted);
-}
-
-.inspector-form input,
-.inspector-add input {
-  flex: 1;
-  min-width: 0;
-  height: var(--control-sm);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-}
-
-.inspector-add {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-.inspector-switch {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  flex: none;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-full);
-  background: var(--raised);
-  cursor: pointer;
-  transition: background var(--motion-fast) var(--ease);
-}
-
-.inspector-switch span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: var(--radius-full);
-  background: var(--muted);
-  transition: transform var(--motion-fast) var(--ease);
-}
-
-.inspector-switch[aria-checked="true"] {
-  border-color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 25%, transparent);
-}
-
-.inspector-switch[aria-checked="true"] span {
-  background: var(--warn);
-  transform: translateX(12px);
-}
-
 .inspector-warn {
   color: var(--warn);
-}
-
-.inspector-toggle {
-  padding: 1px var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-full);
-  background: none;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-
-.inspector-toggle.on {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.inspector-remove {
-  margin-left: auto;
-  padding: 0 var(--space-1);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--faint);
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.inspector-remove:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 12%, transparent);
-  color: var(--bad);
 }
 
 .agent-editor {
@@ -6522,10 +6493,11 @@ textarea {
   max-width: 1200px;
 }
 
+/* Tall enough for a block with full Inputs, Outputs and Prepared sections at a readable zoom. */
 .run-canvas {
   display: flex;
   flex-direction: column;
-  height: 300px;
+  height: 440px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -6585,10 +6557,6 @@ textarea {
 .canvas-status-running {
   background: var(--accent);
   animation: breathe 1.2s var(--ease) infinite;
-}
-
-.canvas-file.landed {
-  color: var(--ok);
 }
 
 .canvas-gate.gate-here {

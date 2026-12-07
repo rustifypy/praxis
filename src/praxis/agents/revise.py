@@ -1,24 +1,17 @@
-"""Changing one Phase's `phase.yml` a field at a time, the way the canvas asks — comments kept.
+"""Connecting a file to a Phase — the canvas's drawn connector — with `phase.yml`'s comments kept.
 
 A person who wrote a comment in `phase.yml` meant it to stay, so the file is edited round-trip
-with `ruamel.yaml` rather than parsed and dumped: the fields this change names are rewritten and
-every other line, comment and quote stays as it was written.
+with `ruamel.yaml` rather than parsed and dumped: the new input is appended and every other line,
+comment and quote stays as it was written.
 
-**A refused change writes nothing.** The new text is checked against `PhaseSpec` — the same
-model `contract.load` reads it with — before it is returned, and a connection is checked against
-`contract.may_read`, the ordering rule `load` enforces. So the canvas cannot produce a
-`phase.yml` the contract would reject for a reason the canvas could have seen. What it *can*
-produce is an Agent that does not run yet — a model Phase with no `CONTEXT.md`, a script that is
-not written — because that is the normal state of one being built, and `load` says so after.
-
-Two refusals are this module's own, because only a change can break them: an output may not be
-removed while a later Phase reads it, and a connection must name a file the earlier Phase
-declares, since only `output/` is handed to the next Phase.
+**A refused connection writes nothing.** It is checked against `contract.may_read`, the ordering
+rule `load` enforces, and must name a file the earlier Phase declares, since only `output/` is
+handed to the next Phase; the new text is then checked against `PhaseSpec`, the model
+`contract.load` reads it with. Everything else about a Phase changes in the agent chat.
 """
 
 from io import StringIO
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from ruamel.yaml import YAML
@@ -29,21 +22,11 @@ from . import contract, layout
 
 
 class Change(BaseModel):
-    """What to change. An absent field is left as it is; a list given replaces the list."""
+    """Inputs to add, at the end. One already there changes nothing, so a retry is harmless."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["model", "script"] | None = None
-    review: Literal["required", "none"] | None = None
-    tools: list[Literal["query", "python"]] | None = None
-    # The `.py` a script Phase runs. Required when switching a Phase to `kind: script`.
-    script: str | None = None
-    outputs: list[str] | None = None
-    may_be_empty: list[str] | None = None
-    # Inputs to add and to remove, by value. Added at the end; adding one already there, or
-    # removing one that is not, changes nothing — so a retried request is harmless.
     connect: list[contract.Input] = []
-    disconnect: list[contract.Input] = []
 
 
 class Refused(Exception):
@@ -58,8 +41,10 @@ def revise(directory: Path, dir_name: str, change: Change) -> str:
     path = layout.phases_dir(directory) / dir_name / layout.PHASE_YML
     if number is None or not path.is_file():
         raise Refused([f"{dir_name} is not a phase of this agent"])
+    if not change.connect:
+        raise Refused(["nothing to connect"])
 
-    # The other Phases as they parse now: who reads an output, and what an earlier Phase declares.
+    # The other Phases as they parse now: what an earlier Phase declares.
     agent, _ = contract.load(directory)
     parsed = {phase.dir_name: phase for phase in (agent.phases if agent else [])}
 
@@ -74,76 +59,11 @@ def revise(directory: Path, dir_name: str, change: Change) -> str:
         if not isinstance(data, CommentedMap):
             raise Refused([f"{dir_name}/{layout.PHASE_YML} must be a mapping of fields"])
 
-        def put(key: str, values: list[str], *, flow: bool) -> None:
-            # An empty list is no key at all: `tools: []` says nothing `tools` absent does not.
-            if not values:
-                data.pop(key, None)
-                return
-            sequence = CommentedSeq(values)
-            old = data.get(key)
-            # Keep how the author wrote it: `[query]` stays on one line, a block stays a block.
-            if old.fa.flow_style() if isinstance(old, CommentedSeq) else flow:
-                sequence.fa.set_flow_style()
-            else:
-                sequence.fa.set_block_style()
-            data[key] = sequence
-
-        if change.kind is not None:
-            data["kind"] = change.kind
-            if change.kind == "script":
-                # A script Phase runs no model, so nothing a model would use survives the switch.
-                for key in ("tools", "queries", "scripts"):
-                    data.pop(key, None)
-                if not (change.script or data.get("script")):
-                    raise Refused(["a script phase needs the .py file it runs — give its name"])
-            else:
-                data.pop("script", None)
-        if change.script is not None:
-            data["script"] = change.script
-        if change.review is not None:
-            data["review"] = change.review
-        if change.tools is not None:
-            put("tools", list(dict.fromkeys(change.tools)), flow=True)
-
-        if change.outputs is not None:
-            outputs = list(dict.fromkeys(name.strip() for name in change.outputs if name.strip()))
-            bad = [name for name in outputs if "/" in name or name.startswith(".")]
-            if bad:
-                raise Refused(
-                    [f"{', '.join(bad)}: an output is a file name in output/, not a path"]
-                )
-            removed = [name for name in data.get("outputs") or [] if name not in outputs]
-            reading = {
-                name: [
-                    phase.dir_name
-                    for phase in parsed.values()
-                    if any(
-                        declared.kind == "working"
-                        and declared.path == f"{dir_name}/{layout.OUTPUT}/{name}"
-                        for declared in phase.spec.inputs
-                    )
-                ]
-                for name in removed
-            }
-            still = [f"{name} is read by {', '.join(by)}" for name, by in reading.items() if by]
-            if still:
-                raise Refused([f"{line} — disconnect it there first" for line in still])
-            put("outputs", outputs, flow=False)
-            # An output that is gone cannot be allowed to be empty.
-            if change.may_be_empty is None and data.get("may_be_empty"):
-                put("may_be_empty", [n for n in data["may_be_empty"] if n in outputs], flow=False)
-        if change.may_be_empty is not None:
-            put("may_be_empty", list(dict.fromkeys(change.may_be_empty)), flow=False)
-
         inputs = data.get("inputs")
         if not isinstance(inputs, CommentedSeq):
             inputs = CommentedSeq(inputs or [])
         held = [contract.Input.model_validate(dict(item)) for item in inputs]
-        for gone in change.disconnect:
-            for at in reversed(range(len(held))):
-                if held[at] == gone:
-                    del inputs[at]
-                    del held[at]
+        before = len(held)
         for wanted in change.connect:
             if wanted in held:
                 continue
@@ -170,10 +90,10 @@ def revise(directory: Path, dir_name: str, change: Change) -> str:
                     raise Refused([f"reference {wanted.path} is not a file in this agent"])
             inputs.append(CommentedMap({wanted.kind: wanted.path}))
             held.append(wanted)
-        if inputs:
-            data["inputs"] = inputs
-        else:
-            data.pop("inputs", None)
+        if len(held) == before:
+            # Every input asked for is already there: the file as it is, not a re-dump of it.
+            return path.read_text()
+        data["inputs"] = inputs
 
         buffer = StringIO()
         yaml.dump(data, buffer)

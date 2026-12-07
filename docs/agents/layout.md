@@ -19,14 +19,14 @@ agents/sales-digest/
     voice.md
   phases/
     01_pull/
-      phase.yml            the contract: kind, review, tools, inputs, outputs
+      phase.yml            the contract: review, tools, inputs, outputs, prepared work
       CONTEXT.md           the instructions this Phase's model follows
       queries/             prepared Cube queries, one <name>.json each
         sales_by_store_daily.json
       references/          reference material only this Phase needs
     02_compute/
       phase.yml
-      compute_wow.py       a prepared script, or the script of a kind: script Phase
+      compute_wow.py       a prepared script
     03_digest/
       phase.yml
       CONTEXT.md
@@ -35,11 +35,11 @@ agents/sales-digest/
 | Path | Required | Read by |
 |---|---|---|
 | `agent.yml` | yes | the portal — see [agent.yml](reference.md#agentyml) |
-| `CONTEXT.md` | recommended (a warning if empty) | every model Phase's model, as "what this pipeline is for" |
+| `CONTEXT.md` | recommended (a warning if empty) | every Phase's model, as "what this pipeline is for" |
 | `_config/**` | no | a Phase that names a file there as a `reference:` input |
 | `phases/NN_name/phase.yml` | yes | the portal — see [phase.yml](reference.md#phaseyml) |
-| `phases/NN_name/CONTEXT.md` | yes for `kind: model` | that Phase's model, as its instructions |
-| `phases/NN_name/*.py` | for prepared scripts and script Phases | the sandbox |
+| `phases/NN_name/CONTEXT.md` | yes | that Phase's model, as its instructions |
+| `phases/NN_name/*.py` | for prepared scripts | the sandbox |
 | `phases/NN_name/queries/<name>.json` | for prepared queries | `extract_prepared` |
 | `phases/NN_name/references/**` | no | a Phase that names it as a `reference:` input |
 
@@ -51,12 +51,13 @@ not match is not a Phase and is skipped, so you can keep notes beside your Phase
 
 **The number is the execution order**, and it is read as a number, not as text:
 
-- Number Phases `01`, `02`, `03` with no gaps, so a folder's name is its position.
+- Number Phases `01`, `02`, `03`, so a folder's name is its position. A gap is accepted, but then
+  the name no longer says where the Phase stands.
 - `10` correctly runs after `09`.
 - `015` is *fifteen*. It runs after `02`, not between `01` and `02`.
 - Two Phases with the same number is an error.
 
-To **insert a step**, use **Add before** / **Add after** on the [canvas](canvas.md#adding-moving-and-deleting-a-phase):
+To **insert a step**, use **+** on the [canvas](canvas.md#adding-and-moving-a-phase) and drag the new Phase into place:
 it renames the folders after it (`02_compute` → `03_compute`) and rewrites every file that names a
 renamed folder. By hand, you do both yourself — and a `working:` path you miss fails that Phase at
 run time with "input missing", because the check before a run can only see that the number is

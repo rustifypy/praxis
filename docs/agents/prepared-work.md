@@ -23,7 +23,7 @@ this"**, with the order to run them:
 - `run_prepared("shape_stock.py")` runs that exact script.
 
 An **unchanged** prepared script runs without asking for approval: it was read when it was saved,
-the same review a `kind: script` Phase gets. The match is on the whole text, so a model that edits
+the same review any saved file gets. The match is on the whole text, so a model that edits
 the script and sends it to `run_python` is asking to run a new script, and is asked to approve it.
 
 The model writes its own query or script only when the brief asks for something the prepared work

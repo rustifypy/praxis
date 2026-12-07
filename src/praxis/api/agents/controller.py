@@ -92,10 +92,7 @@ def _plan(phase: contract.Phase) -> dict:
     Named the way the canvas names it — `canvas.heading` is the one reading of a Phase's prose.
     """
     title, purpose = canvas.heading(phase.dir_name, canvas.prose_of(phase.directory))
-    if phase.spec.kind == "script":
-        purpose = purpose or f"Runs {phase.spec.script} in the sandbox, with no model."
     return {
-        "kind": phase.spec.kind,
         "review": phase.spec.review,
         "tools": list(phase.spec.tools),
         "inputs": [
@@ -183,27 +180,21 @@ def write_file(directory: Path, path: str, text: str) -> dict:
 
 
 def revise_phase(directory: Path, dir_name: str, change: revise.Change) -> dict:
-    """One canvas edit to a Phase: its new `phase.yml`, written the way any file is.
+    """A connector drawn on the canvas: the reading Phase's new `phase.yml`, written the way any
+    file is.
 
-    Through `write_file` so a canvas edit and a hand edit land identically and the Agent is
+    Through `write_file` so a canvas edit and a chat or hand edit land identically and the Agent is
     re-checked after either. A refused change is a 422 and writes nothing.
-
-    Naming a script that is not there yet starts it, as adding a script Phase does: a Phase
-    pointing at a missing file will not run, and the switch is where someone means to write it.
     """
     try:
         text = revise.revise(directory, dir_name, change)
     except revise.Refused as refused:
         raise HTTPException(422, "; ".join(refused.reasons)) from None
-    folder = f"{layout.PHASES}/{dir_name}"
-    if change.script and not (directory / folder / change.script).exists():
-        title = Path(change.script).stem.replace("_", " ").capitalize()
-        write_file(directory, f"{folder}/{change.script}", f'"""{title}."""\n')
-    return write_file(directory, f"{folder}/{layout.PHASE_YML}", text)
+    return write_file(directory, f"{layout.PHASES}/{dir_name}/{layout.PHASE_YML}", text)
 
 
 def restructure(directory: Path, change: structure.Restructure) -> structure.Proposal:
-    """Insert, move or delete a Phase. A Run in the way is a 409, as starting one would be; any
+    """Insert or move a Phase. A Run in the way is a 409, as starting one would be; any
     other refusal is a 422 in the proposal's words, and nothing has moved."""
     try:
         return structure.apply(directory, change)

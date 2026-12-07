@@ -14,14 +14,12 @@ shows the dates it covers.
 
 <div class="ui">
 --8<-- "docs/.snippets/ui-dashboards.html"
-<aside class="ui-side">
-<div class="ui-side-head"><span>Dashboards</span><span class="ui-btn ghost">+</span></div>
-<div class="ui-item on">Weekly trading</div>
-<div class="ui-item">Stock health</div>
-<div class="ui-item">North region</div>
-</aside>
+<div style="flex:1;min-width:0">
+<div style="padding:14px 22px 10px;border-bottom:1px solid var(--line)">
+<div class="ui-spread" style="margin-bottom:2px"><span class="ui-row"><span class="ui-btn ghost" aria-label="All dashboards">←</span><span class="ui-h1" style="margin:0">Weekly trading</span></span><span class="ui-row"><span class="ui-input">2 columns ▾</span><span class="ui-btn primary">Refresh</span><span class="ui-btn ghost">⋯</span></span></div>
+<span class="ui-faint">5 tiles · refreshed 2 hours ago</span>
+</div>
 <div class="ui-main">
-<div class="ui-spread"><div class="ui-h1" style="margin:0">Weekly trading</div><span class="ui-row"><span class="ui-btn primary">Refresh</span><span class="ui-btn ghost">⋯</span></span></div>
 <div class="ui-tiles">
 <div class="ui-tile"><div class="ui-tile-title">Revenue, last 7 days</div><div class="ui-kpi">£3.61M</div><div class="ui-faint">2026-10-07 → 2026-10-13</div></div>
 <div class="ui-tile"><div class="ui-tile-title">Units sold, last 7 days</div><div class="ui-kpi">412,880</div><div class="ui-faint">2026-10-07 → 2026-10-13</div></div>
@@ -32,11 +30,13 @@ shows the dates it covers.
 </div>
 </div>
 </div>
+</div>
 <p class="ui-caption">A board of five tiles. The newest has no data until someone presses <b>Refresh</b>.</p>
 
 ## Making one
 
-1. Click **+** under **Dashboards**. A board called *New dashboard* opens. **Rename** it.
+1. Click **New dashboard** at the top right of the cards. A board called *New dashboard* opens;
+   **Rename** it from the **⋯** menu.
 2. Go to **Chat**, ask the question you want to keep, then say *"save that to the Sales
    dashboard"*.
 3. Back on the board, press **Refresh**. A just-added tile has no data until someone refreshes:

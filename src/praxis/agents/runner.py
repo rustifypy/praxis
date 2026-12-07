@@ -237,23 +237,19 @@ async def _one_phase(
         # Phase's `scratch/`.
         already = await _listing(workspace)
 
-        if phase.spec.kind == "script":
-            async for event in _script_phase(phase, workspace, append):
-                yield event
-        else:
-            async for event in _model_phase(
-                agent,
-                phase,
-                output,
-                scratch,
-                pushed,
-                workspace,
-                material,
-                append,
-                cancel,
-                approvals,
-            ):
-                yield event
+        async for event in _model_phase(
+            agent,
+            phase,
+            output,
+            scratch,
+            pushed,
+            workspace,
+            material,
+            append,
+            cancel,
+            approvals,
+        ):
+            yield event
         # Stopped on purpose, so say that — and not "declared output not produced", which is
         # what the missing files would otherwise report.
         if cancel is not None and cancel.is_set():
@@ -392,44 +388,6 @@ async def _gather(
     return material, missing
 
 
-async def _script_phase(
-    phase: contract.Phase, workspace: str, append: Sink
-) -> AsyncIterator[Event]:
-    """One named `.py`, posted to the sandbox. No model call at all.
-
-    The events are authored here rather than by a tool, because there is no agent in this Phase to
-    author them — but they are the same `tool_start`/`tool_end` pair, so the browser renders a
-    script Phase with nothing new.
-    """
-    script = (phase.directory / phase.spec.script).read_text()
-    began = Event(
-        type="tool_start",
-        data={"tool": "run_script", "label": phase.spec.script, "call": phase.dir_name},
-    )
-    await append(phase.dir_name, began)
-    yield began
-
-    async with await open_sandbox(timeout=None) as sandbox:
-        result = await sandbox.run(workspace, script)
-
-    shown = "\n".join(part for part in (result.out.rstrip(), result.err.rstrip()) if part)
-    ended = Event(
-        type="tool_end",
-        data={
-            "tool": "run_script",
-            "call": phase.dir_name,
-            "ok": result.ok,
-            "exit_code": result.code,
-            "output": shown,
-            "wrote": result.wrote[:10],
-        },
-    )
-    await append(phase.dir_name, ended)
-    yield ended
-    if not result.ok:
-        raise RunFailed(f"{phase.spec.script} exited {result.code}")
-
-
 async def _model_phase(
     agent: contract.Agent,
     phase: contract.Phase,
@@ -485,8 +443,8 @@ async def _model_phase(
         thread = f"{workspace}:{phase.dir_name}"
 
         # Filed under the Phase's name rather than the turn's random id, so the Run's log reads
-        # as one section per Phase — which is how the Run page tells the story. A script Phase
-        # and a Phase's failure are filed the same way.
+        # as one section per Phase — which is how the Run page tells the story. A Phase's
+        # failure is filed the same way.
         async def in_this_phase(_turn_id: str, event: Event) -> None:
             await append(phase.dir_name, event)
 

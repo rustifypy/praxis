@@ -282,7 +282,7 @@ export function PhaseSection({
           {plan && (
             <>
               <dt>How</dt>
-              <dd className="muted">{how(plan.kind, plan.tools)}</dd>
+              <dd className="muted">{how(plan.tools)}</dd>
             </>
           )}
           {plan && (plan.queries.length > 0 || plan.scripts.length > 0) && (
@@ -697,8 +697,7 @@ function readable(path: string): string {
   return file ? `${file} (from ${phase})` : path;
 }
 
-function how(kind: string, tools: string[]): string {
-  if (kind === "script") return "A fixed script, no model.";
+function how(tools: string[]): string {
   const can = [
     tools.includes("query") && "query the data model",
     tools.includes("python") && "run Python",

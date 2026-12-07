@@ -36,7 +36,7 @@ CONTEXT.md          what this agent is for, and how its phases fit
 _config/            reference material every run shares — voice, conventions, rules
 phases/
   01_pull/
-    phase.yml       the contract: kind, review, tools, inputs, outputs
+    phase.yml       the contract: review, tools, inputs, outputs
     CONTEXT.md      the instructions this phase's model follows
     references/     reference material only this phase needs
   02_write/
@@ -46,15 +46,19 @@ phases/
 
 **The number is the execution order.** Number phases consecutively — `01`, `02`, `03` — with no
 gaps, so the folder name says the step's position. To insert a step, rename the folders after it
-and update every `working:` path that names a renamed folder, then validate. `015` is
+and update every `working:` path that names a renamed folder, then validate. To remove a step,
+delete its files, rename the folders after it down by one, and fix every `working:` path that named
+the removed folder or a renamed one — a phase still reading the removed one is refused. `015` is
 *fifteen*, so it lands after `02`, not between `01` and `02`.
 
 ## phase.yml
 
+Every phase is one model turn on its `CONTEXT.md`. There is no `kind:` and no `script:` — writing
+either is refused.
+
 ```yaml
-kind: model            # or: script
 review: required       # or: none — required is the default and usually right
-tools: [query, python] # only for kind: model; omit if the phase only writes prose
+tools: [query, python] # omit if the phase only writes prose
 inputs:
   - reference: _config/voice.md              # from the agent, same every run
   - working: 01_pull/output/revenue.csv      # from this run, made by an earlier phase
@@ -69,14 +73,6 @@ correct answer — a transfer plan when no store is short — say so for that fi
 ```yaml
 outputs: [transfer_plan.csv, plan_summary.md]
 may_be_empty: [transfer_plan.csv]
-```
-
-`kind: script` instead names one file and runs it with no model at all:
-
-```yaml
-kind: script
-script: fetch.py
-outputs: [raw.csv]
 ```
 
 ## The two kinds of input, and why it matters
@@ -123,7 +119,6 @@ phases/02_forecast/
 ```
 
 ```yaml
-kind: model
 tools: [query, python]
 queries: [stock_position.json]   # needs the query bundle
 scripts: [shape_stock.py]         # needs the python bundle
@@ -152,13 +147,17 @@ How to write them so they work on the first run:
    in a brief would need a different query or a changed script. A phase can only react to a
    brief it reads, so give it `- working: brief.md` — and remember its outputs are fixed: if a
    brief can ask for an extra cut of the data, declare an output for it (with `may_be_empty`)
-   so it reaches the next phase. A `kind: script` phase never adapts; put the judgement before it.
+   so it reaches the next phase.
 4. `validate_agent` checks every prepared query against the data model. A script cannot be
    checked until a run executes it — say so when you hand the agent over.
 
 A run's model calls `extract_prepared` and `run_prepared`, which run these exact files; an
 unchanged prepared script needs no approval. It writes its own only when the brief or the data
 calls for it, and says so.
+
+Work that must run exactly as written, every time — a fixed calculation with no judgement in it —
+is a prepared script in a phase whose `CONTEXT.md` says to run it and write its outputs, and
+nothing more. The run page flags a run whose model ran something else.
 
 ## How to write a good agent
 

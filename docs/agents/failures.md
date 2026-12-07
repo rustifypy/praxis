@@ -15,14 +15,16 @@ write.
 | `agent.yml` missing, not a mapping, or with an unknown field | Only `title` and `description` are allowed |
 | `phases/` holds no `NN_name` folders | Add a Phase |
 | A `phase.yml` field is unknown or has a wrong value | See [phase.yml reference](reference.md) |
-| A model Phase with no or empty `CONTEXT.md` | Write its instructions |
-| A script Phase whose `script:` file is not there | Add the `.py` beside `phase.yml` |
+| A Phase with no or empty `CONTEXT.md` | Write its instructions |
+| A `phase.yml` with `kind:` or `script:` | Delete `kind:`; move a script under `scripts:` with `python` in `tools:`, and tell `CONTEXT.md` to run it |
 | A prepared script or query that is not there | Add it, or remove it from the list |
 | A prepared query that is not a Cube query | Fix the JSON so it parses as a Cube query |
 | Two Phases with the same number | Renumber |
 | A `reference:` that is missing or leaves the Agent folder | Fix the path |
 | A `working:` that names neither `brief.md` nor a Phase folder | Use `brief.md` or `NN_name/output/<file>` |
 | A `working:` from the same or a later Phase | A Phase can only read an earlier Phase |
+| A `working:` naming a Phase folder that is not there | The Phase was removed or renamed — fix the path, or drop the input |
+| A `working:` naming a file its Phase does not declare in `outputs:` | Only a declared output in `output/` reaches a later Phase — add it there, or read one that is |
 
 **Warnings** do not stop a run: an Agent `CONTEXT.md` that is empty, a Phase with no outputs, a
 Phase with prepared work that does not read `brief.md`, and (from `validate_agent`) a prepared query
@@ -38,7 +40,6 @@ That half needs the semantic deployment, so it is not run on every save.
 | `input missing: …` | A declared input, prepared query or prepared script is not there | Usually a `working:` path that still names a renamed Phase folder |
 | `declared output not produced: …` | The Phase ended without writing a declared file | Check the Phase's instructions; check the script wrote the plain filename |
 | `declared output has no rows: …` | A declared `.csv`/`.tsv` holds only a header | Find out why no data matched; if no rows is a correct answer, add it to `may_be_empty` |
-| `<script>.py exited <code>` | A script Phase's file failed | Read the error in the Phase's section; fix the script |
 | `the phase's model ended in an error` | The model hit its call limit (20), the `run_python` limit (8), or the LLM failed | Split the Phase, or prepare its work so it needs fewer steps |
 | `stopped by the user` | Someone pressed Stop | — |
 | `the phase stopped before it finished` | The stream was cut mid-Phase: the portal restarted, or the connection dropped | Re-run the Phase |

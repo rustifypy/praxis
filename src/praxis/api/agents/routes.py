@@ -82,20 +82,20 @@ async def write_file(agent: str, path: str, body: dto.FileBody) -> dict:
 
 @router.patch("/{agent}/phases/{dir_name}", response_model=dto.Written)
 async def revise_phase(agent: str, dir_name: str, body: revise.Change) -> dict:
-    """Change a phase's settings or connections from the canvas, keeping the rest of its file."""
+    """Connect files to a phase — a connector drawn on the canvas — keeping the rest of its file."""
     return controller.revise_phase(controller.agent_or_404(agent), dir_name, body)
 
 
 @router.post("/{agent}/structure/proposal", response_model=structure.Proposal)
 async def propose_structure(agent: str, body: structure.Restructure) -> structure.Proposal:
-    """What inserting, moving or deleting a phase would do — renames, rewrites, disconnects — and
-    why it would be refused. Changes nothing; it is what the canvas's confirm sheet shows."""
+    """What inserting or moving a phase would do — renames and rewrites — and why it would be
+    refused. Changes nothing; it is what the canvas's confirm sheet shows."""
     return structure.propose(controller.agent_or_404(agent), body)
 
 
 @router.post("/{agent}/structure", response_model=structure.Proposal)
 async def restructure(agent: str, body: structure.Restructure) -> structure.Proposal:
-    """Insert, move or delete a phase, renumbering the folders and rewriting what names them."""
+    """Insert or move a phase, renumbering the folders and rewriting what names them."""
     return controller.restructure(controller.agent_or_404(agent), body)
 
 

@@ -255,12 +255,10 @@ export interface AgentSummary {
 export interface PhaseSpec {
   dir_name: string;
   number: number;
-  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];
   outputs: string[];
-  script: string;
 }
 
 export interface AgentDetail extends AgentSummary {
@@ -269,13 +267,12 @@ export interface AgentDetail extends AgentSummary {
   graph: AgentGraph;
 }
 
-/** The canvas: every block is a phase folder, the Brief or a reference file, and every
- *  connector one declared input. Drawn as sent — which block may feed which (`feeds`) and
- *  whether a connector is allowed (`problem`) are the server's answers, never recomputed here. */
+/** The canvas: every block is a phase folder and every edge one declared input — drawn as a
+ *  connector when an earlier phase writes it, written in the reading block otherwise. Drawn as
+ *  sent — which block may feed which (`feeds`) and whether an input is allowed (`problem`) are
+ *  the server's answers, never recomputed here. */
 export interface AgentGraph {
-  brief: { id: "brief"; file: string; read_by: string[] };
   phases: GraphPhase[];
-  references: { id: string; path: string; exists: boolean; read_by: string[] }[];
   edges: GraphEdge[];
   /** About the agent as a whole; a block's own errors are on the block. */
   errors: string[];
@@ -284,13 +281,12 @@ export interface AgentGraph {
   held: string[];
 }
 
-/** Inserting, moving or deleting a phase. `at` is the 1-based position it ends up at. */
+/** Inserting or moving a phase. `at` is the 1-based position it ends up at. */
 export interface Restructure {
-  op: "insert" | "move" | "delete";
+  op: "insert" | "move";
   phase?: string;
   at?: number;
   name?: string;
-  kind?: "model" | "script";
 }
 
 /** What a `Restructure` will do, in full; `refused` non-empty means it will do nothing. */
@@ -298,10 +294,7 @@ export interface Proposal {
   order: string[];
   renames: { old: string; new: string }[];
   created: string;
-  deleted: string;
-  disconnects: { phase: string; kind: "working" | "reference"; path: string }[];
   rewritten: string[];
-  mentions: string[];
   refused: string[];
 }
 
@@ -313,11 +306,10 @@ export interface GraphPhase {
   purpose: string;
   errors: string[];
   warnings: string[];
-  /** Null when phase.yml did not parse: the block is drawn, with its errors and no connectors. */
-  kind: "model" | "script" | null;
+  /** False when phase.yml did not parse: the block is drawn, with its errors and no connectors. */
+  parsed: boolean;
   review?: "required" | "none";
   tools?: string[];
-  script?: string;
   queries?: string[];
   scripts?: string[];
   outputs?: { file: string; may_be_empty: boolean }[];
@@ -328,16 +320,9 @@ export interface GraphPhase {
 /** One declared input: exactly one of the two. */
 export type PhaseInput = { working: string } | { reference: string };
 
-/** What a canvas edit changes. Absent is unchanged; a list given replaces the list. */
+/** A connector drawn on the canvas: the inputs it adds to the reading phase. */
 export interface PhaseChange {
-  kind?: "model" | "script";
-  review?: "required" | "none";
-  tools?: ("query" | "python")[];
-  script?: string;
-  outputs?: string[];
-  may_be_empty?: string[];
-  connect?: PhaseInput[];
-  disconnect?: PhaseInput[];
+  connect: PhaseInput[];
 }
 
 export interface GraphEdge {
@@ -348,7 +333,7 @@ export interface GraphEdge {
   /** The output port's file, `brief.md`, or the reference's path. */
   file: string;
   kind: "working" | "reference";
-  /** The input as written in phase.yml — what disconnecting it removes. */
+  /** The input as written in phase.yml. */
   path: string;
   /** Why the contract refuses this input; empty when it is allowed. */
   problem: string;
@@ -357,7 +342,6 @@ export interface GraphEdge {
 /** From the Phase's folder as it is now; `title`/`purpose` are the first heading and
  *  paragraph of its CONTEXT.md. */
 export interface PhasePlan {
-  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];

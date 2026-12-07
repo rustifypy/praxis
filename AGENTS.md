@@ -71,7 +71,7 @@ runner, the deployment row and the hand-over it renders — is tier 0.
 | 1 | `modelstore/` | the model store, Cube behind it, the model it serves, and everything that generates or edits that model |
 | 1 | `sandbox/` | where the agent runs Python |
 | 2 | `llm_turn/` | everything the LLM touches: prompts, the toolsets, one turn |
-| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a model Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
+| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
 | 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `agents`. May reach anything; nothing may reach it |
 
 `core.llm.build_model` and `core.events.emit` are what make the rule matter: nearly every package
@@ -247,9 +247,9 @@ is deliberately not `DATA_DIR`: an Agent beside the code is an Agent in git, whi
 the prose that decides a model's behaviour becomes diffable.
 
 Two files at every level and the same split at both: `.yml` is what the machine reads, `.md` is
-what the model reads. A Phase is `kind: model` (one `run_turn` with a scoped prompt and the tool
-**Bundles** it asked for, plus `write_output`, which no Bundle contains) or `kind: script` (one
-named `.py` posted to `sandbox.run`, no model call at all). A **Reference** input is inlined into
+what the model reads. Every Phase is one `run_turn` with a scoped prompt and the tool **Bundles**
+it asked for, plus `write_output`, which no Bundle contains — there is no `kind:`, and a fixed
+computation is a prepared script the turn runs (`docs/adr/0009`). A **Reference** input is inlined into
 the prompt verbatim; a **Working** input arrives as prose or as a `Profile` shape with the bytes
 in the sandbox. That is the whole of the layer distinction, and it is expressed as two path roots
 — Reference resolves against the Agent, Working against the Run.
@@ -281,12 +281,12 @@ One Run per Agent, held by a lock file in the Agent's folder — **never `core.j
 machine-wide and would let a twelve-minute Run block a model rebuild. There is no scheduler, and
 adding one would undercut the Gate the rest of this rests on.
 
-**Prepared work is written with the Agent, so a Run does not re-derive it.** A model Phase may
+**Prepared work is written with the Agent, so a Run does not re-derive it.** A Phase may
 list `queries:` (`phases/NN/queries/<name>.json`, each writing `<name>.csv`) and `scripts:` (`.py`
 beside `phase.yml`). The Phase's prompt inlines them and the agent runs them with
 `extract_prepared` / `run_prepared`; it writes its own only when the Brief or the data needs it,
 and the Run page flags a step that was not the prepared one. An unchanged prepared script runs
-without approval — it was reviewed when it was saved, as a `kind: script` Phase is — and that is
+without approval — it was reviewed when it was saved — and that is
 matched on the whole text (`Session.prepared`), so any edit asks again. The agent chat writes them
 at creation with `search_model` and `check_query`, which compile a query without running it and
 return the CSV header `extract` will write; that header is what lets a script be written against
@@ -304,22 +304,24 @@ store** (`docs/adr/0008`): `api/agents/canvas.graph` turns `contract.load`'s ans
 connectors, positions are computed from folder order on every render, and anything the browser
 might decide for itself — which block may feed which (`feeds`), whether a connector is refused
 (`problem`), whether the order may change (`held`) — is shipped from the server, asked of the same
-rule `load` refuses with. Every edit is a request about files:
+rule `load` refuses with. The canvas edits only by gesture — a drawn connector, a dragged block,
+**+** — and everything else is asked of the agent chat, which writes whole files; the block panel
+shows and does not edit, so a setting has one place it changes rather than two that can disagree.
+Every canvas edit is a request about files:
 
-- `agents/revise.py` changes one `phase.yml` a field at a time (the block panel, a drawn
-  connector), round-trip with `ruamel.yaml` so a person's comments survive, re-validated against
-  `PhaseSpec` before anything is written. Its two refusals of its own are the ones only a change
-  can break: removing an output a later Phase reads, and connecting a file the source does not
-  declare.
-- `agents/structure.py` inserts, moves and deletes a Phase. `propose` is the confirm sheet and
+- `agents/revise.py` appends a drawn connector's inputs to one `phase.yml`, round-trip with
+  `ruamel.yaml` so a person's comments survive, re-validated against `PhaseSpec` before anything
+  is written. Its refusal of its own is connecting a file the source does not declare.
+- `agents/structure.py` inserts and moves a Phase. `propose` is the confirm sheet and
   `apply` proposes again under the runner's lock, so the sheet cannot show one plan while another
   lands. A rename rewrites the folder name as a whole word in every text file of the definition,
   prose included, because a `CONTEXT.md` naming `02_x/output/…` is an instruction the model
   follows. Refused while a Run is running or paused: `state.begin` fixed its Phase list by folder
   name, and `runner.advance` would find the renamed folder gone and call the Run done.
 
-The block panel is `AgentInspector`; **Files** beside the canvas reuses `CodeEditor` — but **not
-`FileTree`**, which is hardcoded to `cubes/`/`views/` and means the model. `AgentFiles` groups by
+The block panel is `AgentInspector`, which edits nothing but which files a drawn connector
+carries. **Files** beside the canvas reuses `CodeEditor` — but **not `FileTree`**, which is
+hardcoded to `cubes/`/`views/` and means the model. `AgentFiles` groups by
 phase instead, because a Phase is the unit someone thinks in and the folder *is* the meaning, the
 same argument `FileTree` makes for its two groups.
 

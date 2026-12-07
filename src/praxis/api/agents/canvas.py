@@ -1,14 +1,16 @@
 """An Agent as the canvas draws it: blocks, the files they write, and which block reads which.
 
-Nothing here is stored. Every block is a `phases/NN_name/` folder, or the Brief, or a
-**Reference** file, and every connector is one declared input — so the canvas is a view of the
-folder and cannot disagree with it. Positions are the browser's: they follow from the order and
-carry no meaning, while what is drawn is decided here and nowhere else.
+Nothing here is stored. Every block is a `phases/NN_name/` folder and every input it declares is
+one edge here — so the canvas is a view of the folder and cannot disagree with it. An edge from
+another Phase is drawn as a connector; one from the Brief or a **Reference** file is written in
+the block that reads it, because those are not steps and drawing them as blocks put things on
+the canvas that never run. Positions are the browser's: they follow from the order and carry no
+meaning, while what an edge means is decided here and nowhere else.
 
 **A Phase that does not parse is still a block.** `contract.load` leaves it out of
 `Agent.phases`, which is right for running and wrong for drawing: the block someone just broke
-is the one they need to see, carrying the errors that name it. Such a block has no kind and no
-connectors, because the file that would declare them is what failed.
+is the one they need to see, carrying the errors that name it. Such a block has no settings and
+no connectors, because the file that would declare them is what failed.
 """
 
 import re
@@ -66,9 +68,7 @@ def heading(dir_name: str, prose: str) -> tuple[str, str]:
 def prose_of(folder: Path) -> str:
     """A Phase's `CONTEXT.md`, read from disk rather than from `Phase.prose`.
 
-    `load` keeps prose only for a model Phase, which is all a Run needs; a script Phase has a
-    `CONTEXT.md` too, and a Phase that did not parse has no `Phase` at all. Both still have a
-    name worth showing.
+    A Phase that did not parse has no `Phase` at all, and still has a name worth showing.
     """
     context = folder / layout.CONTEXT_MD
     return context.read_text() if context.is_file() else ""
@@ -82,8 +82,9 @@ def graph(directory: Path, agent: contract.Agent | None, report: contract.Report
     """
     parsed = {phase.dir_name: phase for phase in (agent.phases if agent else [])}
     folders = layout.phase_dirs(directory)
+    declared_by = {dir_name: phase.spec.outputs for dir_name, phase in parsed.items()}
 
-    phases, edges, references = [], [], {}
+    phases, edges = [], []
     for dir_name in folders:
         number = layout.phase_number(dir_name)
         assert number is not None  # `phase_dirs` returned it, so it parsed
@@ -99,17 +100,17 @@ def graph(directory: Path, agent: contract.Agent | None, report: contract.Report
             "purpose": purpose,
             "errors": [line for line in report.errors if line.startswith(mine)],
             "warnings": [line for line in report.warnings if line.startswith(mine)],
-            "kind": None,
+            # False when its phase.yml does not parse: the block is drawn from the folder name
+            # alone, with its errors, and nothing else is known about it.
+            "parsed": phase is not None,
         }
         phases.append(block)
         if phase is None:
             continue
         spec = phase.spec
         block |= {
-            "kind": spec.kind,
             "review": spec.review,
             "tools": list(spec.tools),
-            "script": spec.script,
             "queries": list(spec.queries),
             "scripts": list(spec.scripts),
             "outputs": [
@@ -119,10 +120,9 @@ def graph(directory: Path, agent: contract.Agent | None, report: contract.Report
         for declared in spec.inputs:
             if declared.kind == "reference":
                 source = f"ref:{declared.path}"
-                references.setdefault(declared.path, []).append(dir_name)
                 edges.append(_edge(source, dir_name, declared.path, declared, ""))
                 continue
-            problem = contract.may_read(number, declared.path)
+            problem = contract.working_problem(number, declared.path, set(folders), declared_by)
             head, _, rest = declared.path.partition("/")
             if head == layout.BRIEF_MD:
                 source, file = "brief", head
@@ -143,25 +143,11 @@ def graph(directory: Path, agent: contract.Agent | None, report: contract.Report
         ]
 
     return {
-        "brief": {
-            "id": "brief",
-            "file": layout.BRIEF_MD,
-            "read_by": [edge["target"] for edge in edges if edge["source"] == "brief"],
-        },
         "phases": phases,
-        "references": [
-            {
-                "id": f"ref:{path}",
-                "path": path,
-                "exists": (directory / path).is_file(),
-                "read_by": readers,
-            }
-            for path, readers in sorted(references.items())
-        ],
         "edges": edges,
         "errors": [line for line in report.errors if not line.startswith(_prefixes(phases))],
         "warnings": [line for line in report.warnings if not line.startswith(_prefixes(phases))],
-        # Why blocks cannot be inserted, moved or deleted right now — a Run that is going or
+        # Why blocks cannot be inserted or moved right now — a Run that is going or
         # paused runs the folders by name. Empty when they can.
         "held": structure.active_runs(directory),
     }

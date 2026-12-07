@@ -7,12 +7,11 @@ import { Button } from "./Button";
 import { SectionLabel } from "./SectionLabel";
 
 /**
- * Inserting, moving or deleting a phase, shown in full before it happens.
+ * Inserting or moving a phase, shown in full before it happens.
  *
  * A phase's number is its folder name, so each of these renames folders and rewrites every file
  * that names one. The sheet is the server's proposal as it is — the same function that applies
- * the change wrote it — so what is confirmed here is what lands. Deleting asks for the folder name
- * typed out, the way every other irreversible delete in the app does.
+ * the change wrote it — so what is confirmed here is what lands.
  */
 export function StructureSheet({
   agent,
@@ -31,15 +30,13 @@ export function StructureSheet({
   onApplied: (proposal: Proposal) => void;
 }) {
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<"model" | "script">("model");
-  const [typed, setTyped] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const ref = useDismiss<HTMLDivElement>(true, onCancel);
 
   const inserting = change.op === "insert";
-  const asked: Restructure = inserting ? { ...change, name, kind } : change;
+  const asked: Restructure = inserting ? { ...change, name } : change;
   const key = JSON.stringify(asked);
 
   // Asked again as the name is typed, so a taken or malformed name is refused before Apply.
@@ -67,16 +64,12 @@ export function StructureSheet({
   };
   const was = new Map(proposal?.renames.map((rename) => [rename.new, rename.old]));
   const moving = proposal?.renames.map((rename) => rename.old) ?? [];
-  const deleting = change.op === "delete";
-  const armed =
-    proposal !== null && proposal.refused.length === 0 && (!deleting || typed === change.phase);
-  // An unsaved edit to a file this rewrites, or inside a folder this renames or removes.
+  const armed = proposal !== null && proposal.refused.length === 0;
+  // An unsaved edit to a file this rewrites, or inside a folder this renames.
   const touched =
     unsaved &&
     (proposal?.rewritten.includes(unsaved) ||
-      [...moving, proposal?.deleted ?? ""].some(
-        (dir) => dir && unsaved.startsWith(`phases/${dir}/`),
-      ));
+      moving.some((dir) => unsaved.startsWith(`phases/${dir}/`)));
 
   const apply = async () => {
     setBusy(true);
@@ -100,9 +93,7 @@ export function StructureSheet({
         <h2>
           {inserting
             ? `Add a phase at position ${change.at}`
-            : deleting
-              ? `Delete ${title(change.phase ?? "")}`
-              : `Move ${title(change.phase ?? "")} to position ${change.at}`}
+            : `Move ${title(change.phase ?? "")} to position ${change.at}`}
         </h2>
 
         {inserting && (
@@ -118,19 +109,6 @@ export function StructureSheet({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <span className="segmented" role="group" aria-label="Kind">
-              {(["model", "script"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={kind === option ? "on" : ""}
-                  aria-pressed={kind === option}
-                  onClick={() => setKind(option)}
-                >
-                  {option === "model" ? "Model" : "Script"}
-                </button>
-              ))}
-            </span>
           </div>
         )}
 
@@ -161,26 +139,8 @@ export function StructureSheet({
                     )}
                   </li>
                 ))}
-                {proposal.deleted && (
-                  <li className="gone">
-                    <code>{proposal.deleted}</code>
-                    <span>deleted, with every file in it</span>
-                  </li>
-                )}
               </ol>
 
-              {proposal.disconnects.length > 0 && (
-                <>
-                  <SectionLabel>Disconnected</SectionLabel>
-                  <ul className="structure-files">
-                    {proposal.disconnects.map((line) => (
-                      <li key={`${line.phase}:${line.path}`}>
-                        <code>{line.phase}</code> stops reading <code>{line.path}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
               {proposal.rewritten.length > 0 && (
                 <>
                   <SectionLabel>Rewritten to the new folder names</SectionLabel>
@@ -193,19 +153,7 @@ export function StructureSheet({
                   </ul>
                 </>
               )}
-              {proposal.mentions.length > 0 && (
-                <>
-                  <SectionLabel>Still name {proposal.deleted} — edit these by hand</SectionLabel>
-                  <ul className="structure-files">
-                    {proposal.mentions.map((path) => (
-                      <li key={path}>
-                        <code>{path}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {proposal.renames.length === 0 && !proposal.created && !proposal.deleted && (
+              {proposal.renames.length === 0 && !proposal.created && (
                 <p>That is where it already is, so nothing changes.</p>
               )}
               {touched && (
@@ -217,35 +165,21 @@ export function StructureSheet({
           )}
         </div>
 
-        {deleting && proposal && proposal.refused.length === 0 && (
-          <label>
-            Type <code>{change.phase}</code> to confirm
-            <input
-              value={typed}
-              autoFocus
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => armed && !touched && e.key === "Enter" && void apply()}
-            />
-          </label>
-        )}
-
         <footer>
           <Button onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
           <Button
-            variant={deleting ? "danger" : "primary"}
+            variant="primary"
             disabled={
               busy ||
               !armed ||
               Boolean(touched) ||
-              (proposal?.renames.length === 0 && !proposal.created && !proposal.deleted)
+              (proposal?.renames.length === 0 && !proposal.created)
             }
             onClick={() => void apply()}
           >
-            {busy ? "Working…" : inserting ? "Add phase" : deleting ? "Delete phase" : "Move phase"}
+            {busy ? "Working…" : inserting ? "Add phase" : "Move phase"}
           </Button>
         </footer>
       </div>

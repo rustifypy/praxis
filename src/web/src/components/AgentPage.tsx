@@ -23,8 +23,8 @@ const CodeEditor = lazyPart(() => import("./CodeEditor").then((m) => m.default))
  * One agent, as Build and Run tabs. Whether it runs comes from the server (`contract.load`) and
  * is never recomputed here.
  *
- * Build is the canvas, with the selected block beside it; the files it is drawn from are one
- * toggle away, because until the canvas edits blocks itself they are how a block is changed.
+ * Build is the canvas, with the selected block beside it and the agent chat a tab away; the files
+ * it is drawn from are one toggle away, for whoever would rather edit them by hand.
  */
 export function AgentPage({
   agent,
@@ -86,13 +86,9 @@ export function AgentPage({
   const graph = detail?.graph;
   const shown =
     graph &&
-    ([
-      graph.brief.id,
-      ...graph.phases.map((b) => b.id),
-      ...graph.references.map((b) => b.id),
-    ].includes(selected)
+    (graph.phases.some((b) => b.id === selected)
       ? selected
-      : (graph.phases.find((b) => b.errors.length)?.id ?? graph.phases[0]?.id ?? "brief"));
+      : (graph.phases.find((b) => b.errors.length)?.id ?? graph.phases[0]?.id ?? ""));
 
   const open = async (path: string) => {
     setView("files");
@@ -134,16 +130,13 @@ export function AgentPage({
     }
   };
 
-  /** A connector drawn on the canvas. The brief and a reference are one input each; a phase that
-   *  writes one file needs no question, and one that writes several asks which in the panel. */
+  /** A connector drawn on the canvas, from one phase to a later one. A phase that writes one file
+   *  needs no question, and one that writes several asks which in the panel. */
   const connect = (source: string, target: string) => {
     setSelected(target);
     setSide("block");
     setPending(null);
-    if (source === "brief") return void revise(target, { connect: [{ working: "brief.md" }] });
-    if (source.startsWith("ref:")) {
-      return void revise(target, { connect: [{ reference: source.slice(4) }] });
-    }
+    setNotice("");
     const from = detail?.graph.phases.find((block) => block.id === source);
     const unread = (from?.outputs ?? []).filter(
       (output) =>
@@ -158,14 +151,14 @@ export function AgentPage({
       setNotice(
         from?.outputs?.length
           ? `${target} already reads every file ${source} writes.`
-          : `${source} declares no outputs yet — add one on it first.`,
+          : `${source} declares no outputs yet — ask in Chat to add one.`,
       );
       return;
     }
     setPending({ source, target });
   };
 
-  /** After an insert, move or delete: follow the block and the open file to their new folders. */
+  /** After an insert or move: follow the block and the open file to their new folders. */
   const reshaped = async (proposal: Proposal) => {
     setReshaping(null);
     setPending(null);
@@ -177,12 +170,6 @@ export function AgentPage({
     await reload();
     if (!openPath) return;
     const [, dir, ...rest] = openPath.split("/");
-    if (openPath.startsWith("phases/") && dir === proposal.deleted) {
-      setOpenPath("");
-      setText("");
-      setSavedText("");
-      return;
-    }
     // The sheet refuses while this file has unsaved changes, so re-reading loses nothing.
     const path =
       openPath.startsWith("phases/") && renamed.has(dir)
@@ -419,7 +406,7 @@ export function AgentPage({
             {/* Mounted in both tabs so a chat mid-answer is not cut off by looking at a block. */}
             <div className="agent-side-body" hidden={side !== "block"}>
               <AgentInspector
-                key={shown}
+                key={`${shown}:${pending?.source ?? ""}`}
                 graph={detail.graph}
                 selected={shown ?? ""}
                 pending={pending}
@@ -428,7 +415,6 @@ export function AgentPage({
                 onOpen={(path) => void open(path)}
                 onChange={revise}
                 onCancelPending={() => setPending(null)}
-                onRestructure={setReshaping}
               />
             </div>
             <div className="agent-side-body" hidden={side !== "chat"}>

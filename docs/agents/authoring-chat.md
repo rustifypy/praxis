@@ -41,8 +41,9 @@ run of a new Agent is its test.
 
 ## Editing by hand
 
-Every file is also editable under **Files** on the Build tab, grouped by Phase, and most of
-`phase.yml` from the [canvas](canvas.md) itself. Saves are checked the same way. Because the folder is the Agent, you can equally edit it in your own editor and commit
+Every file is also editable under **Files** on the Build tab, grouped by Phase. On the
+[canvas](canvas.md) itself, drawing a connector adds an input to `phase.yml`; anything else is
+asked of this chat or edited under **Files**. Saves are checked the same way. Because the folder is the Agent, you can equally edit it in your own editor and commit
 it to git. Note that the repository's `.gitignore` ignores `/agents/*`, so keep Agents you want
 versioned in their own repository, or point `AGENTS_DIR` at one.
 

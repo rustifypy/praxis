@@ -1,4 +1,4 @@
-"""Inserting, moving and deleting a Phase: the folders renumber, every mention follows, and an
+"""Inserting and moving a Phase: the folders renumber, every mention follows, and an
 order the contract would refuse — or one a paused Run depends on — is refused before anything moves.
 """
 
@@ -24,22 +24,20 @@ def folder(root: Path, files: dict[str, str]) -> Path:
 FILES = {
     "CONTEXT.md": "Pull, compute, then write it up from 02_compute/output/wow.csv.\n",
     "phases/01_pull/phase.yml": """
-        kind: model
         inputs:
           - working: brief.md
         outputs: [sales.csv]  # one cut
     """,
     "phases/01_pull/CONTEXT.md": "# Pull\n",
     "phases/02_compute/phase.yml": """
-        kind: script
-        script: wow.py
+        tools: [python]
+        scripts: [wow.py]
         inputs:
           - working: 01_pull/output/sales.csv
         outputs: [wow.csv]
     """,
     "phases/02_compute/wow.py": "# reads 01_pull/output/sales.csv\n",
     "phases/03_digest/phase.yml": """
-        kind: model
         inputs:
           - working: 02_compute/output/wow.csv
         outputs: [digest.md]
@@ -90,7 +88,7 @@ def test_only_files_naming_a_renamed_folder_are_rewritten(tmp_path):
 
 def test_moving_swaps_folders_and_keeps_the_order_the_contract_allows(tmp_path):
     files = dict(FILES)
-    files["phases/03_digest/phase.yml"] = "kind: model\noutputs: [digest.md]\n"
+    files["phases/03_digest/phase.yml"] = "outputs: [digest.md]\n"
     agent = folder(tmp_path, files)
     apply(agent, Restructure(op="move", phase="03_digest", at=1))
     assert names(agent) == ["01_digest", "02_pull", "03_compute"]
@@ -107,20 +105,6 @@ def test_a_move_that_puts_a_reader_before_what_it_reads_is_refused(tmp_path):
     with pytest.raises(Refused):
         apply(agent, change)
     assert names(agent) == ["01_pull", "02_compute", "03_digest"]
-
-
-def test_deleting_disconnects_its_readers_and_names_the_prose_left_behind(tmp_path):
-    agent = folder(tmp_path, FILES)
-    change = Restructure(op="delete", phase="02_compute")
-    proposal = propose(agent, change)
-    assert proposal.disconnects == [
-        {"phase": "03_digest", "kind": "working", "path": "02_compute/output/wow.csv"}
-    ]
-    assert proposal.mentions == ["CONTEXT.md", "phases/03_digest/CONTEXT.md"]
-
-    apply(agent, change)
-    assert names(agent) == ["01_pull", "02_digest"]
-    assert "inputs" not in (agent / "phases/02_digest/phase.yml").read_text()
 
 
 def test_a_running_or_paused_run_holds_the_order(tmp_path):
@@ -142,7 +126,7 @@ def test_a_running_or_paused_run_holds_the_order(tmp_path):
         (Restructure(op="insert", at=1, name="pull"), "already called pull"),
         (Restructure(op="insert", at=9, name="late"), "outside 1–4"),
         (Restructure(op="insert", at=1, name="Bad/Name"), "cannot name a phase"),
-        (Restructure(op="delete", phase="09_nothing"), "not a phase of this agent"),
+        (Restructure(op="move", phase="09_nothing", at=1), "not a phase of this agent"),
     ],
 )
 def test_a_change_that_cannot_be_made_is_refused(tmp_path, change, refusal):
@@ -150,8 +134,16 @@ def test_a_change_that_cannot_be_made_is_refused(tmp_path, change, refusal):
     assert any(refusal in line for line in propose(agent, change).refused)
 
 
-def test_a_new_script_phase_is_one_that_parses(tmp_path):
+def test_a_new_phase_is_one_that_parses(tmp_path):
     agent = folder(tmp_path, FILES)
-    apply(agent, Restructure(op="insert", at=4, name="export", kind="script"))
+    apply(agent, Restructure(op="insert", at=4, name="export"))
     _, report = contract.load(agent)
     assert not any(line.startswith("04_export") for line in report.errors)
+    # The default is the Gate, written out so the setting most likely to change is in view.
+    assert (agent / "phases/04_export/phase.yml").read_text() == "review: required\n"
+
+
+def test_deleting_is_not_a_change_this_makes():
+    """A Phase is removed in the agent chat, which deletes its files."""
+    with pytest.raises(ValueError):
+        Restructure.model_validate({"op": "delete", "phase": "01_pull"})

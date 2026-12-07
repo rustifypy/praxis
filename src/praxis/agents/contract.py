@@ -26,9 +26,9 @@ from . import layout
 BUNDLES = ("query", "python")
 """The closed menu a Phase may ask for. Closed so a tool can be renamed without breaking a file
 somebody wrote, which is why a Phase names a Bundle and never a tool. `write_output` is in no
-Bundle — every model Phase has it, because producing its declared outputs is what being one
-means. `dashboards` is deliberately absent: an Agent that silently rewrites a board every Tuesday
-is a surprise nobody asked for."""
+Bundle — every Phase has it, because producing its declared outputs is what a Phase is for.
+`dashboards` is deliberately absent: an Agent that silently rewrites a board every Tuesday is a
+surprise nobody asked for."""
 
 
 @dataclass
@@ -82,11 +82,14 @@ class PhaseSpec(BaseModel):
 
     `review` defaults to `required` because the **Gate** is what an Agent is *for*: an Agent whose
     author forgot the field should pause, not run past the person who wanted to read it.
+
+    Every Phase is one model turn. There is no second kind that runs a `.py` with no model: work
+    that must run exactly as written is a prepared script, which the turn runs unchanged and
+    without asking, and which the Run page flags if the turn ran something else instead.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["model", "script"]
     review: Literal["required", "none"] = "required"
     tools: list[Literal["query", "python"]] = []
     inputs: list[Input] = []
@@ -96,32 +99,28 @@ class PhaseSpec(BaseModel):
     # an empty file the next Phase reads as "there is nothing" is usually a Phase that failed
     # quietly. Opt-in per file, so the exception is written down where the output is declared.
     may_be_empty: list[str] = []
-    # `kind: script` only — the one file it runs.
-    script: str = ""
-    # `kind: model` only — work prepared when the Agent was written, so a Run does not re-derive
-    # it. Each query is `queries/<name>.json` and writes `<name>.csv`; each script is a `.py` in
-    # the Phase's folder. The agent runs them as they are, and writes its own only when the Brief
-    # or the data needs something they do not do.
+    # Work prepared when the Agent was written, so a Run does not re-derive it. Each query is
+    # `queries/<name>.json` and writes `<name>.csv`; each script is a `.py` in the Phase's folder.
+    # The agent runs them as they are, and writes its own only when the Brief or the data needs
+    # something they do not do.
     queries: list[str] = []
     scripts: list[str] = []
 
+    @model_validator(mode="before")
+    @classmethod
+    def _no_kind(cls, data):
+        # Named rather than left to `extra="forbid"`, whose "extra inputs are not permitted" says
+        # nothing about what to write instead to a folder written before Phases lost their kind.
+        if isinstance(data, dict) and ("kind" in data or "script" in data):
+            raise ValueError(
+                "a Phase has no 'kind:' or 'script:' any more — every Phase is a model turn. "
+                "Delete 'kind:'; a script it should run goes under 'scripts:', with python in "
+                "'tools:', and its CONTEXT.md says to run it"
+            )
+        return data
+
     @model_validator(mode="after")
-    def _kind_agrees(self):
-        if self.kind == "script":
-            if not self.script:
-                raise ValueError("a script Phase needs 'script:' naming the .py file it runs")
-            if self.tools:
-                raise ValueError("a script Phase runs no model, so it cannot ask for tools")
-        if self.kind == "model" and self.script:
-            raise ValueError(
-                "'script:' belongs to a script Phase — a model Phase lists its prepared scripts "
-                "under 'scripts:'"
-            )
-        if self.kind == "script" and (self.queries or self.scripts):
-            raise ValueError(
-                "a script Phase runs its one 'script:' — 'queries:' and 'scripts:' "
-                "are a model Phase's prepared work"
-            )
+    def _prepared_has_its_bundle(self):
         # A prepared query is run by the `query` Bundle and a prepared script by `python`; a Phase
         # without the Bundle would be handed work it has no tool to do.
         if self.queries and "query" not in self.tools:
@@ -164,7 +163,7 @@ class Phase:
     dir_name: str
     directory: Path
     spec: PhaseSpec
-    # `CONTEXT.md`, verbatim and unparsed. Empty for a script Phase, which has no prompt.
+    # `CONTEXT.md`, verbatim and unparsed.
     prose: str = ""
 
 
@@ -205,9 +204,9 @@ def load(directory: Path) -> tuple[Agent | None, Report]:
     """Parse an Agent's folder, or say what is wrong with it.
 
     Everything checkable without a Run is checked here, and this is the whole list: fields and
-    their spellings, Bundle names, unique numbering, a `.py` present for a script Phase, a
-    `CONTEXT.md` present for a model Phase, a **Reference** input that exists, and a **Working**
-    input naming an earlier Phase.
+    their spellings, Bundle names, unique numbering, a `CONTEXT.md` for every Phase, each prepared
+    query and script present, a **Reference** input that exists, and a **Working** input naming an
+    earlier Phase.
 
     What is deliberately *not* checked is whether a Working input exists, because it does not:
     it names a file a Run has yet to produce. Existence is the runner's check, and the split is
@@ -255,13 +254,10 @@ def load(directory: Path) -> tuple[Agent | None, Report]:
 
         phase_prose = ""
         context = here / layout.CONTEXT_MD
-        if phase_spec.kind == "model":
-            if not context.is_file() or not context.read_text().strip():
-                errors.append(f"{dir_name}: a model Phase needs a {layout.CONTEXT_MD} to run on")
-            else:
-                phase_prose = context.read_text()
-        elif not (here / phase_spec.script).is_file():
-            errors.append(f"{dir_name}: {phase_spec.script} is named by phase.yml but not there")
+        if not context.is_file() or not context.read_text().strip():
+            errors.append(f"{dir_name}: a Phase needs a {layout.CONTEXT_MD} to run on")
+        else:
+            phase_prose = context.read_text()
 
         for name in phase_spec.scripts:
             if not (here / name).is_file():
@@ -323,12 +319,15 @@ def _input_problems(directory: Path, phases: list[Phase]) -> list[str]:
     """Every input refusal that does not need a Run.
 
     A **Reference** is checked for real: it is part of the definition, so it is there now or the
-    Agent is broken now. A **Working** input can only be checked structurally — it must name an
-    *earlier* Phase's folder or the Brief, since a Phase reading a later Phase's output is reading
-    something that cannot exist yet, and that is an Agent whose order is wrong rather than a Run
-    that failed.
+    Agent is broken now. A **Working** input cannot be checked for the file — that is written by a
+    Run — but it can be checked against what would write it: it must name the Brief or an
+    *earlier* Phase's folder (a later one cannot have run yet), that folder must be there, and the
+    file must be one of that Phase's declared outputs, since only `output/` reaches a later Phase.
+    The last two are what catch a Phase or an output removed while something still reads it.
     """
     problems = []
+    present = set(layout.phase_dirs(directory))
+    declared_by = {phase.dir_name: phase.spec.outputs for phase in phases}
     for phase in phases:
         for declared in phase.spec.inputs:
             if declared.kind == "reference":
@@ -339,10 +338,34 @@ def _input_problems(directory: Path, phases: list[Phase]) -> list[str]:
                     problems.append(f"{phase.dir_name}: reference {declared.path} is not there")
                 continue
 
-            problem = may_read(phase.number, declared.path)
+            problem = working_problem(phase.number, declared.path, present, declared_by)
             if problem:
                 problems.append(f"{phase.dir_name}: {problem}")
     return problems
+
+
+def working_problem(
+    number: int, path: str, present: set[str], declared_by: dict[str, list[str]]
+) -> str:
+    """Why Phase `number` may not read the Working input `path`, or "" when it may: the ordering
+    rule, then that the source folder is there (`present`) and declares the file (`declared_by`,
+    the outputs of each Phase that parsed). Public because the canvas marks a connector with it."""
+    problem = may_read(number, path)
+    head, _, rest = path.partition("/")
+    name = rest.removeprefix(f"{layout.OUTPUT}/")
+    if problem or head == layout.BRIEF_MD:
+        return problem
+    if head not in present:
+        return f"{path} names {head}, which is not a phase of this agent"
+    # A source whose phase.yml does not parse has its own error and no known outputs.
+    if head in declared_by and (
+        not rest.startswith(f"{layout.OUTPUT}/") or name not in declared_by[head]
+    ):
+        return (
+            f"{path} is not one of {head}'s outputs — only a declared output in "
+            f"{layout.OUTPUT}/ reaches a later phase"
+        )
+    return ""
 
 
 def may_read(number: int, path: str) -> str:

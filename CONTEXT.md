@@ -128,8 +128,8 @@ _Avoid_: pipeline — that is the model build (`/api/onboarding/pipeline`); work
 
 "The agent" also means the model answering in a chat — the question chat's, the model
 editor's, or the one that authors an Agent — and its code is `praxis.llm_turn`. Where the two
-could be confused, write **Agent** for the folder and "the model" for the one in a chat. A
-**Phase** that is one model turn is `kind: model`, so that an Agent is not made of agents.
+could be confused, write **Agent** for the folder and "the model" for the one in a chat. Every
+**Phase** is one model turn, and it is called a Phase, so that an Agent is not made of agents.
 
 `agents/` names two sizes of thing, and both are correct — the same way **Store** does. `agents/`
 in the launch directory is the *content*: the Agent folders someone authors, edits and commits.
@@ -137,8 +137,9 @@ in the launch directory is the *content*: the Agent folders someone authors, edi
 to mean one size of thing is.
 
 **Phase**:
-One step of an **Agent**, and one numbered folder in it. Either a model turn with a scoped prompt
-and toolset, or a single Python file run in the sandbox with no model call at all.
+One step of an **Agent**, and one numbered folder in it: one model turn with a scoped prompt and
+toolset. Work that never changes is a prepared script the turn runs as written; there is no
+second kind of Phase (`docs/adr/0009`).
 _Avoid_: stage — `modelgen` has four and `workspace.stage` is a function; step — those are
 `modelgen`'s step rows; node, task
 
@@ -171,6 +172,13 @@ against the Run's folder, and reaches the model as text or as a shape, because i
 read as material.
 _Avoid_: artifact on its own — both kinds are files; intermediate, temp
 
+**Guidance**:
+What a **Phase** reads to steer its work rather than to work on: the **Brief**, if it reads it, and
+its **Reference** files. A grouping on the **Canvas**, not a third kind of input — the Brief is
+still **Working** and a Reference still a Reference; what they share is that the Phase is given
+them directly, never handed them by an earlier Phase.
+_Avoid_: References for the group — the Brief is not one; context, config
+
 **Bundle**:
 A named set of tools a **Phase** may ask for. The menu is closed, so a tool can be renamed
 without breaking a file somebody wrote.
@@ -183,10 +191,10 @@ gone is the claim that it follows from what is above it.
 _Avoid_: dirty, invalid, outdated — the first two say it is wrong, and it is not
 
 **Canvas**:
-An **Agent** drawn from its folder: a **block** per **Phase**, plus the **Brief** and each
-**Reference** file, and a **connector** per declared input, from the block that writes the file to
-the one that reads it. A view, never a store — a block's place is its folder number, and every
-change made on it is a change to the files. The same canvas, read-only, shows one **Run**.
+An **Agent** drawn from its folder: a **block** per **Phase**, and a **connector** per file one
+Phase hands a later one. A block lists those files under Inputs, and its **Guidance** under its own
+heading. A view, never a store — a block's place
+is its folder number, and every change made on it is a change to the files. The same canvas, read-only, shows one **Run**.
 _Avoid_: node, edge, graph in anything a person reads; workflow, which names a builder of a kind an
 Agent deliberately is not
 

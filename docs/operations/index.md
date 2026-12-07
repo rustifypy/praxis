@@ -8,28 +8,24 @@ per service, and is told where those services are. It never starts, stops or wat
 So there are three things to run, owned separately:
 
 ```mermaid
-flowchart TB
-    subgraph you["Your machine — Praxis (this repo)"]
-        P[portal<br/>127.0.0.1:8420]
-        DB[(~/.praxis/praxis.db)]
-        F[agents/]
-    end
-    subgraph sem["Semantic deployment — compose project praxis-semantic"]
-        MS[modelstore<br/>127.0.0.1:8000]
-        CA[cube-api<br/>not published]
-        CS[cubestore]
-        MS --> CA --> CS
-    end
-    subgraph sb["Sandbox — compose project praxis-sandbox"]
-        S[sandbox<br/>127.0.0.1:8600]
-    end
-    W[(your warehouse)]
-    P -- "store_url + token" --> MS
-    P -- "sandbox_url + token" --> S
-    CA -- SQL --> W
-    P --- DB
-    P --- F
+flowchart LR
+    P["Praxis<br/>the portal you open"]
+    M["Semantic layer<br/>answers questions about the data"]
+    S["Sandbox<br/>runs Python"]
+    W[("Your warehouse")]
+    P -- asks --> M
+    P -- runs code in --> S
+    M -- reads --> W
 ```
+
+| | What it is | How it runs | Address |
+|---|---|---|---|
+| **Praxis** | the portal: credentials, chats, dashboards, Agents | `praxis`, on your machine | `127.0.0.1:8420` |
+| **Semantic layer** | the model store, with Cube and Cube Store behind it | its own compose file, `praxis-semantic` | `127.0.0.1:8000` |
+| **Sandbox** | where the agent runs Python | its own compose file, `praxis-sandbox` | `127.0.0.1:8600` |
+
+Only the semantic layer connects to your warehouse; the sandbox holds no credential at all. What
+is inside each compose file is in [The two deployments](deployment.md).
 
 | Page | What it covers |
 |---|---|

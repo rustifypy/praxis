@@ -1,22 +1,49 @@
 # Build on the canvas
 
 Open **Agents** and click an Agent's card; it opens over the full width, and **←** goes back to
-the cards. Stay on the **Build** tab. The canvas draws the Agent's folder
-as **blocks** joined by **connectors**, left to right in the order it runs:
+the cards. Stay on the **Build** tab. The canvas draws the Agent's Phases as **blocks** joined by
+**connectors**, left to right in the order they run. Only Phases are blocks; everything a Phase
+uses is written in its own block, top to bottom:
 
-- **Start** — the brief a run is given.
-- **One block per Phase** — its number, whether it is a model or a script, its title (the first
-  heading of its `CONTEXT.md`), the tools it asks for, and the files it writes.
-- **Review** — a pause badge on the connector after a Phase with `review: required`.
-- **Reference** — a file from the Agent's folder that a Phase follows, in a row under the Phases,
-  each under the first Phase that reads it. Its connectors are drawn when you select it or a
-  Phase that reads it; every block's **Reads** in the panel lists them either way.
+<div class="ui">
+<div class="ui-canvas" style="justify-content:center;gap:0">
+<span class="ui-wire">2 files</span>
+<div class="ui-node on" style="flex-basis:250px"><span class="ui-node-eyebrow"><span class="ui-node-num">02</span>Phase</span><span class="ui-node-title">Compute week over week</span><span class="ui-node-brief">Turn daily sales into week-over-week changes and the top movers.</span><span class="ui-node-sec"><i>Inputs 2</i><span><b>01</b>sales_by_region_category_daily.csv</span><span><b>01</b>sales_by_store_daily.csv</span></span><span class="ui-node-sec"><i>Outputs 4</i><span>→ wow_by_region.csv</span><span>→ wow_by_category.csv</span><span>+2 more</span></span><span class="ui-node-sec"><i>Guidance 2</i><span><b>Brief</b>brief.md</span><span>_config/voice.md</span></span><span class="ui-node-sec"><i>Prepared 1</i><span><b>script</b>compute_wow.py</span></span><span class="ui-node-foot">02_compute/<span>python</span></span></div>
+<span class="ui-wire">4 files</span>
+</div>
+</div>
+<p class="ui-caption">One block. The connector coming in carries its two Inputs; the one going out carries its Outputs to a later Phase. Guidance and Prepared come with the block itself.</p>
 
-A connector is one declared input: an arrow from the block that writes a file to the block that
-reads it. Several files between the same two blocks are one connector labelled *n files*.
+- **Its number and title**, then the first paragraph of its `CONTEXT.md` — what its model is told
+  to do. A block whose `CONTEXT.md` opens with no paragraph says so, because a Phase that does not
+  say what it is for is one the model has to guess.
+- **Inputs** — the files earlier Phases write during a run and hand to this one, one per line,
+  tagged with the number of the Phase that wrote it (**01**). They are exactly what the connectors
+  coming in carry.
+- **Outputs** — one line per file it writes. In a run, a file that has landed turns green.
+- **Guidance** — what the model reads to steer its work, given to the block itself rather than
+  handed on by a Phase: this run's brief first, tagged **Brief**, then the Agent's own files it
+  follows — its References — such as `_config/voice.md` or a `references/` file in its folder.
+  The brief changes with every run; the References are the same in each.
+- **Prepared** — the queries and scripts written with the Agent, tagged **query** or **script**.
+- **At the foot**, its own folder (`02_compute/`, which holds its `CONTEXT.md` and `phase.yml`) and
+  the tools it may use; in a run, how the Phase went.
+
+Inputs and Outputs are what passes between Phases in a run; Guidance and Prepared are what the
+block itself is given.
+
+A section with nothing in it is left out. Each shows up to three lines, then *+n more*; the panel
+lists them all. Every block in a row is the same height, so the connectors run straight.
+
+Between blocks:
+
+- **A connector** is one or more files handed from an earlier Phase to a later one, labelled *n
+  files*. The brief and References are not drawn; the reading block names them.
+- **Review** — a pause badge on the connector after a Phase with `review: required`. The last
+  Phase gets none: the run ends there, so there is nothing to pause before.
 
 The canvas opens at a zoom where block text can be read. An Agent too long for that starts at its
-brief; drag the background to see the rest, or use the zoom controls in the corner.
+first Phase; drag the background to see the rest, or use the zoom controls in the corner.
 
 Nothing on the canvas is stored anywhere else. Where a block sits comes from its folder number, so
 there is no layout to save and none to fall out of step with the files. Every change below is a
@@ -26,50 +53,51 @@ change to the files, and **Files** (beside **Canvas**) opens them, if you would 
 
 Click a block to see it in full in the panel on the right. The panel starts folded, so an Agent
 opens on its whole graph; clicking a block or **Show panel** unfolds it, and **›** at its top folds
-it again. For a Phase the panel is in sections — **Settings**,
-**Prepared**, **Reads**, **Writes**, **Order** and **Files** — with **Delete this phase** last and
-apart from the rest. You can change, in place:
+it again. For a Phase the panel has the same sections as the block, in full — **Inputs**,
+**Outputs** (with who reads each file), **Guidance** and **Prepared** — then **Settings**
+(review and tools) and **Files** (`phase.yml` and `CONTEXT.md`). As on the block, a section with
+nothing in it is left out. **Open** on a Reference or a prepared file opens it in **Files**.
 
-| Setting | What it writes |
-|---|---|
-| **Kind** — Model or Script | `kind:`. Switching to Script asks for the `.py` it runs, names the tools and prepared work it drops (only a model uses them), creates the file if it is not there yet, and opens it |
-| **Review** — on or off | `review: required` or `review: none`. On draws the review badge after it |
-| **Tools** — query, python | `tools:` |
-| **Reads** — × on a line | removes that input |
-| **Writes** — add, × to remove, *may be empty* | `outputs:` and `may_be_empty:` |
+The panel shows; it does not edit. An Agent changes in two places:
 
-Each change rewrites only the lines it touches; your comments in `phase.yml` stay. A change the
-checks would refuse is refused before anything is written, and the reason appears at the top of the
-panel — for example *sales.csv is read by 02_compute — disconnect it there first*.
+- **Chat**, beside **Block**: ask for what you want — *pause for review after 02*, *let 03 read
+  the brief*, *03 should follow `_config/voice.md`*, *delete 04* — and the agent chat rewrites the
+  files and tells you whether the Agent still runs.
+- **The canvas**: drag a connector to hand a file to a later Phase, drag a block to move it, and
+  **+** to add one.
+
+To delete a Phase, ask in **Chat**. It removes the folder, renumbers the Phases after it and fixes
+every input that named them; a Phase still reading the removed one keeps the Agent from being
+*Ready* until it is fixed.
+
+Either way a change the checks would refuse is refused before anything is written, and the reason
+appears at the top of the panel or in the chat — for example *01_pull/output/notes.md is not one
+of 01_pull's outputs*.
 
 ## Drawing a connector
 
-Drag from a block's right-hand port onto a later Phase.
-
-- From **Start**, the Phase reads `brief.md`.
-- From a **Reference**, the Phase follows that file.
-- From a **Phase** that writes one file, the Phase reads it. If it writes several, the panel asks
-  which.
+Drag from a Phase's right-hand port onto a later Phase. If the first writes one file, the second
+reads it; if it writes several, the panel asks which. The brief and References are not drawn, so
+ask for them in **Chat**.
 
 A connector cannot point backwards: a Phase can only read what an earlier Phase wrote, so the drag
 simply will not attach to an earlier block. A connector already broken in the files — reading a
-later Phase, or a folder that does not exist — is drawn in red, with the reason on the reading
-block.
+later Phase, a Phase folder that is not there, or a file that Phase does not declare in `outputs:` —
+is drawn in red, with the reason on the reading block. The same check stops the Agent being
+*Ready*, so a Phase removed in the chat while a later one still reads it is caught here, not
+halfway through a run.
 
-## Adding, moving and deleting a Phase
+## Adding and moving a Phase
 
-A Phase's number is its folder name, so these rename folders — and every file that names a renamed
+A Phase's number is its folder name, so both rename folders — and every file that names a renamed
 folder, `phase.yml` inputs and the prose in `CONTEXT.md` and scripts alike, is rewritten to match.
 
-- **Add** — the **+** at the end of the row, or **Add before** / **Add after** in the panel. Give
-  it a name and a kind; it starts with a `phase.yml` and a `CONTEXT.md` to fill in.
-- **Move** — drag a Phase along the row, or **← Earlier** / **Later →** in the panel.
-- **Delete** — **Delete this phase** at the bottom of the panel, then type the folder name. Inputs that read it are
-  disconnected; prose that still mentions it is listed for you to edit.
+- **Add** — the **+** at the end of the row. Give it a name; it starts with a `phase.yml` and a
+  `CONTEXT.md` to fill in.
+- **Move** — drag a Phase along the row.
 
-Each opens a sheet that shows, before anything happens: the new order and what each folder was
-called, the inputs that will be disconnected, and every file that will be rewritten. **Apply**
-does exactly that.
+Each opens a sheet that shows, before anything happens: the new order, what each
+folder was called, and every file that will be rewritten. **Apply** does exactly that.
 
 It is refused when:
 

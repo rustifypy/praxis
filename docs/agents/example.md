@@ -1,18 +1,22 @@
 # Example: weekly sales digest
 
-A complete three-Phase Agent: pull daily sales, compute week-over-week movers with a fixed script,
+A complete three-Phase Agent: pull daily sales, compute week-over-week movers with a prepared script,
 and write a one-page digest for regional managers. It was written by the agent chat and has run
 end to end.
 
 ```mermaid
 flowchart LR
-    B[brief.md] --> P1[01_pull<br/>model · query<br/>review: none]
-    B --> P3
-    P1 -->|2 CSVs| P2[02_compute<br/>script<br/>review: none]
-    P2 -->|4 CSVs| P3[03_digest<br/>model · no tools<br/>review: required]
-    V[_config/voice.md] -.reference.-> P3
-    P3 --> D[digest.md]
+    P1["<b>01 · Pull</b><br/><br/>OUTPUTS<br/>sales_by_region_category_daily.csv<br/>sales_by_store_daily.csv<br/><br/>GUIDANCE<br/>brief.md<br/><br/>PREPARED<br/>2 queries<br/><br/><i>tools: query</i>"]
+    P2["<b>02 · Compute</b><br/><br/>INPUTS<br/>2 files from 01<br/><br/>OUTPUTS<br/>wow_by_region.csv · wow_by_category.csv<br/>wow_by_store.csv · movers.csv<br/><br/>GUIDANCE<br/>brief.md<br/><br/>PREPARED<br/>compute_wow.py<br/><br/><i>tools: python</i>"]
+    P3["<b>03 · Digest</b><br/><br/>INPUTS<br/>4 files from 02<br/><br/>OUTPUTS<br/>digest.md<br/><br/>GUIDANCE<br/>brief.md · _config/voice.md<br/><br/><i>no tools</i>"]
+    P1 -- "2 files" --> P2
+    P2 -- "4 files" --> P3
 ```
+
+Drawn as the canvas draws it: one block per Phase, and a connector only where one Phase hands
+files to the next. The brief and `_config/voice.md` are not blocks — each Phase that reads them
+lists them under **Guidance**. No Phase pauses for review: 01 and 02 run straight on, and 03 is
+the last, so the run ends there.
 
 ```
 agents/sales-digest/
@@ -43,11 +47,10 @@ description: Produces a weekly sales digest with week-over-week sales and revenu
 
 ## 01_pull — get the data
 
-A model Phase so it can read the brief and decide whether the store-level cut is needed. Its two
+It reads the brief to decide whether the store-level cut is needed. Its two
 queries are prepared, so the model's whole job is choosing which to run.
 
 ```yaml
-kind: model
 review: none
 tools: [query]
 inputs:
@@ -88,13 +91,17 @@ change"; otherwise write the store CSV as a header only.
 
 ## 02_compute — the arithmetic
 
-A script Phase: no model, the same computation every run.
+The same computation every run, so it is a prepared script, and the Phase's `CONTEXT.md` says
+to run it with `run_prepared` — which needs no approval — and to write its own only when the
+brief asks for a different week. If it ever does, the Run page flags the step as not the prepared
+one.
 
 ```yaml
-kind: script
 review: none
-script: compute_wow.py
+tools: [python]
+scripts: [compute_wow.py]
 inputs:
+  - working: brief.md
   - working: 01_pull/output/sales_by_region_category_daily.csv
   - working: 01_pull/output/sales_by_store_daily.csv
 outputs: [wow_by_region.csv, wow_by_category.csv, wow_by_store.csv, movers.csv]
@@ -129,10 +136,11 @@ print(f"Regions this week: {df_tw['region'].nunique()}, categories: {df_tw['cate
 ## 03_digest — the writing
 
 No bundles: it turns four small summary tables into prose and has no reason to touch the
-warehouse. `review: required` stops the run here so a person reads the digest before it goes out.
+warehouse. It is the last Phase, so `review: required` has no next Phase to hold back and the
+run ends here; the digest is read on the Run page before it goes out. To review the numbers before
+the writing, set `review: required` on 02_compute instead.
 
 ```yaml
-kind: model
 review: required
 inputs:
   - reference: _config/voice.md

@@ -39,7 +39,6 @@ def build(root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly
 NOWHERE = (Path("out"), Path("scratch"), set())
 
 MODEL = """
-kind: model
 outputs:
   - summary.md
 """
@@ -112,13 +111,11 @@ def test_a_well_formed_agent_loads(tmp_path):
         tmp_path,
         {
             "01_pull": """
-                kind: model
                 tools: [query, python]
                 outputs:
                   - revenue.csv
                 """,
             "02_write": """
-                kind: model
                 review: none
                 inputs:
                   - reference: _config/voice.md
@@ -146,7 +143,7 @@ def test_a_well_formed_agent_loads(tmp_path):
 def test_a_misspelled_field_names_itself(tmp_path):
     agent = build(
         tmp_path,
-        {"01_pull": "kind: model\nrevieW: none\n"},
+        {"01_pull": "revieW: none\n"},
         **{"phases__01_pull__CONTEXT.md": "Pull."},
     )
     _, report = contract.load(agent)
@@ -157,7 +154,7 @@ def test_a_misspelled_field_names_itself(tmp_path):
 def test_an_unknown_bundle_is_refused(tmp_path):
     agent = build(
         tmp_path,
-        {"01_pull": "kind: model\ntools: [query, warehouse]\n"},
+        {"01_pull": "tools: [query, warehouse]\n"},
         **{"phases__01_pull__CONTEXT.md": "Pull."},
     )
     _, report = contract.load(agent)
@@ -167,7 +164,6 @@ def test_an_unknown_bundle_is_refused(tmp_path):
 
 def test_an_input_names_exactly_one_root(tmp_path):
     both = """
-        kind: model
         inputs:
           - reference: _config/voice.md
             working: 01_pull/output/x.csv
@@ -178,20 +174,16 @@ def test_an_input_names_exactly_one_root(tmp_path):
     assert any("exactly one" in line for line in report.errors), report.errors
 
 
-def test_a_script_phase_needs_its_file_and_no_tools(tmp_path):
-    agent = build(tmp_path, {"01_fetch": "kind: script\nscript: fetch.py\n"})
+@pytest.mark.parametrize("body", ["kind: model\n", "kind: script\nscript: fetch.py\n"])
+def test_a_phase_that_names_a_kind_is_told_what_to_write_instead(tmp_path, body):
+    """Every Phase is a model turn. A folder written when there were two kinds is refused in
+    words that say what to change, not pydantic's "extra inputs are not permitted"."""
+    agent = build(tmp_path, {"01_fetch": body}, **{"phases__01_fetch__CONTEXT.md": "Fetch."})
     _, report = contract.load(agent)
     assert not report.ok
-    assert any("fetch.py" in line for line in report.errors), report.errors
-
-    agent = build(
-        tmp_path / "with-tools",
-        {"01_fetch": "kind: script\nscript: fetch.py\ntools: [python]\n"},
-        **{"phases__01_fetch__fetch.py": "print('hi')"},
+    assert any("Delete 'kind:'" in line and "'scripts:'" in line for line in report.errors), (
+        report.errors
     )
-    _, report = contract.load(agent)
-    assert not report.ok
-    assert any("runs no model" in line for line in report.errors), report.errors
 
 
 def test_a_model_phase_needs_prose_to_run_on(tmp_path):
@@ -212,6 +204,31 @@ def test_two_phases_cannot_share_a_number(tmp_path):
     assert any("execution order" in line for line in report.errors), report.errors
 
 
+@pytest.mark.parametrize(
+    ("pull", "refusal"),
+    [
+        (None, "01_pull, which is not a phase of this agent"),
+        ("outputs: [other.csv]\n", "is not one of 01_pull's outputs"),
+    ],
+)
+def test_a_reader_of_a_removed_phase_or_output_is_refused(tmp_path, pull, refusal):
+    """A Phase deleted, or an output dropped, while a later Phase still reads it: caught when the
+    Agent is checked, not when a Run reaches the reader and finds nothing there."""
+    phases = {
+        "02_write": """
+            inputs:
+              - working: 01_pull/output/revenue.csv
+            outputs: [summary.md]
+            """
+    }
+    context = {"phases__02_write__CONTEXT.md": "b"}
+    if pull is not None:
+        phases["01_pull"] = pull
+        context["phases__01_pull__CONTEXT.md"] = "a"
+    _, report = contract.load(build(tmp_path, phases, **context))
+    assert any(refusal in line for line in report.errors), report.errors
+
+
 def test_a_missing_reference_is_refused_but_a_missing_working_input_is_not(tmp_path):
     """The split that lets this run on every write: a Reference is part of the definition and is
     either there now or the Agent is broken now. A Working input names a file no Run has made yet.
@@ -219,9 +236,8 @@ def test_a_missing_reference_is_refused_but_a_missing_working_input_is_not(tmp_p
     agent = build(
         tmp_path,
         {
-            "01_pull": MODEL,
+            "01_pull": "outputs: [revenue.csv]\n",
             "02_write": """
-                kind: model
                 inputs:
                   - working: 01_pull/output/revenue.csv
                 outputs: [summary.md]
@@ -234,7 +250,7 @@ def test_a_missing_reference_is_refused_but_a_missing_working_input_is_not(tmp_p
 
     agent = build(
         tmp_path / "no-ref",
-        {"01_pull": "kind: model\ninputs:\n  - reference: _config/gone.md\n"},
+        {"01_pull": "inputs:\n  - reference: _config/gone.md\n"},
         **{"phases__01_pull__CONTEXT.md": "a"},
     )
     _, report = contract.load(agent)
@@ -247,7 +263,6 @@ def test_a_working_input_cannot_come_from_a_later_phase(tmp_path):
         tmp_path,
         {
             "01_pull": """
-                kind: model
                 inputs:
                   - working: 02_write/output/summary.md
                 """,
@@ -263,7 +278,7 @@ def test_a_working_input_cannot_come_from_a_later_phase(tmp_path):
 def test_the_brief_is_a_working_input_like_any_other(tmp_path):
     agent = build(
         tmp_path,
-        {"01_pull": f"kind: model\ninputs:\n  - working: {layout.BRIEF_MD}\noutputs: [a.md]\n"},
+        {"01_pull": f"inputs:\n  - working: {layout.BRIEF_MD}\noutputs: [a.md]\n"},
         **{"phases__01_pull__CONTEXT.md": "a"},
     )
     _, report = contract.load(agent)
@@ -278,7 +293,8 @@ def test_an_agent_with_no_phases_has_nothing_to_run(tmp_path):
 
 
 def test_declaring_no_outputs_warns_and_does_not_refuse(tmp_path):
-    agent = build(tmp_path, {"01_pull": "kind: model\n"}, **{"phases__01_pull__CONTEXT.md": "a"})
+    context = {"phases__01_pull__CONTEXT.md": "a"}
+    agent = build(tmp_path, {"01_pull": "review: required\n"}, **context)
     _, report = contract.load(agent)
     assert report.ok, report.errors
     assert any("hands nothing" in line for line in report.warnings), report.warnings
@@ -376,7 +392,7 @@ def agent_of() -> contract.Agent:
 def test_reference_material_is_inlined_and_tabular_working_material_is_not():
     from praxis.agents import prompt
 
-    phase = phase_of("02_write", "kind: model\noutputs: [summary.md]\n", "Write it up.")
+    phase = phase_of("02_write", "outputs: [summary.md]\n", "Write it up.")
     material = prompt.Material(
         references=[("_config/voice.md", "Plain sentences. No adjectives.")],
         working_text=[("brief.md", "Focus on the EU region.")],
@@ -400,7 +416,7 @@ def test_an_empty_section_says_so_rather_than_being_omitted():
     is different from rules that went missing on the way to the prompt."""
     from praxis.agents import prompt
 
-    phase = phase_of("01_pull", "kind: model\n", "Pull it.")
+    phase = phase_of("01_pull", "review: required\n", "Pull it.")
     built = prompt.build(agent_of(), phase, prompt.Material())
     assert "no reference material" in built
     assert "from its instructions alone" in built
@@ -415,7 +431,7 @@ def test_a_cut_reference_file_is_declared_in_the_prompt():
     assert len(text) == prompt.INLINE_LIMIT
     assert truncated == ["_config/huge.md"]
 
-    phase = phase_of("01_pull", "kind: model\n", "Pull.")
+    phase = phase_of("01_pull", "review: required\n", "Pull.")
     built = prompt.build(
         agent_of(),
         phase,
@@ -433,7 +449,7 @@ async def test_write_output_refuses_a_filename_the_phase_did_not_declare(tmp_pat
     from praxis.agents import tools
     from praxis.llm_turn.session import Session
 
-    phase = phase_of("02_write", "kind: model\noutputs: [summary.md]\n", "Write.")
+    phase = phase_of("02_write", "outputs: [summary.md]\n", "Write.")
     session = Session(catalog=None, client=None)
     built = tools.build_phase_tools(session, phase, tmp_path, tmp_path / "scratch", set())
     write_output = next(t for t in built if t.name == "write_output")
@@ -453,17 +469,17 @@ def test_a_phase_gets_only_the_bundles_it_asked_for():
     from praxis.llm_turn.session import Session
 
     session = Session(catalog=None, client=None)
-    prose_only = phase_of("02_write", "kind: model\noutputs: [a.md]\n", "Write.")
+    prose_only = phase_of("02_write", "outputs: [a.md]\n", "Write.")
     assert [t.name for t in tools.build_phase_tools(session, prose_only, *NOWHERE)] == [
         "write_output"
     ], "write_output is in no Bundle and every model Phase has it"
 
-    with_python = phase_of("01_pull", "kind: model\ntools: [python]\noutputs: [a.md]\n", "Pull.")
+    with_python = phase_of("01_pull", "tools: [python]\noutputs: [a.md]\n", "Pull.")
     named = {t.name for t in tools.build_phase_tools(session, with_python, *NOWHERE)}
     assert named == {"write_output", "run_python"}
     assert "extract" not in named, "a Phase that did not ask for query cannot reach the warehouse"
 
-    with_query = phase_of("01_pull", "kind: model\ntools: [query]\noutputs: [a.csv]\n", "Pull.")
+    with_query = phase_of("01_pull", "tools: [query]\noutputs: [a.csv]\n", "Pull.")
     named = {t.name for t in tools.build_phase_tools(session, with_query, *NOWHERE)}
     assert named == {"write_output", "search_model", "extract", "explain_last_query"}
     assert "run_query" not in named, "a Phase's query result goes to a file, never into a reply"
@@ -643,10 +659,10 @@ def test_a_phase_that_cannot_run_code_is_not_told_to_read_the_file():
     from praxis.agents import prompt
 
     material = prompt.Material(working_shapes=["### revenue.csv — 2,100 rows x 3 columns"])
-    with_python = phase_of("02_x", "kind: model\ntools: [python]\noutputs: [a.md]\n", "Do it.")
+    with_python = phase_of("02_x", "tools: [python]\noutputs: [a.md]\n", "Do it.")
     assert "read them with `run_python`" in prompt.build(agent_of(), with_python, material)
 
-    prose_only = phase_of("02_x", "kind: model\noutputs: [a.md]\n", "Do it.")
+    prose_only = phase_of("02_x", "outputs: [a.md]\n", "Do it.")
     built = prompt.build(agent_of(), prose_only, material)
     assert "cannot open the files" in built
     assert "run_python" not in built, "a phase without the bundle must not be sent to the tool"
@@ -661,7 +677,7 @@ async def test_write_output_refuses_an_empty_declared_output(tmp_path):
     from praxis.agents import tools
     from praxis.llm_turn.session import Session
 
-    phase = phase_of("01_pull", "kind: model\noutputs: [revenue.csv]\n", "Pull.")
+    phase = phase_of("01_pull", "outputs: [revenue.csv]\n", "Pull.")
     built = tools.build_phase_tools(
         Session(catalog=None, client=None), phase, tmp_path, tmp_path / "scratch", set()
     )
@@ -739,7 +755,7 @@ def extract_phase(catalog, cube, tmp_path, outputs="[orders.csv]"):
     from praxis.agents import tools
     from praxis.llm_turn.session import Session
 
-    phase = phase_of("01_pull", f"kind: model\ntools: [query]\noutputs: {outputs}\n", "Pull.")
+    phase = phase_of("01_pull", f"tools: [query]\noutputs: {outputs}\n", "Pull.")
     pushed: set[str] = set()
     built = tools.build_phase_tools(
         Session(catalog=catalog, client=cube),
@@ -903,7 +919,7 @@ async def test_collect_does_not_copy_back_what_the_portal_sent(tmp_path, monkeyp
     fake = FakeSandbox()
     fake.files = ["uploads/orders.csv", "chart.png"]
     with_sandbox(monkeypatch, runner, fake)
-    phase = phase_of("01_pull", "kind: model\ntools: [query]\noutputs: [orders.csv]\n", "Pull.")
+    phase = phase_of("01_pull", "tools: [query]\noutputs: [orders.csv]\n", "Pull.")
 
     await runner._collect(
         "agent-weekly-1", phase, tmp_path / "output", tmp_path / "scratch", {"uploads/orders.csv"}
@@ -926,7 +942,7 @@ async def test_a_phase_whose_stream_is_closed_is_failed_not_left_running(tmp_pat
         yield Event(type="done", data={})
 
     monkeypatch.setattr(runner, "_model_phase", endless)
-    phase = phase_of("01_pull", "kind: model\noutputs: [a.md]\n", "Pull.")
+    phase = phase_of("01_pull", "outputs: [a.md]\n", "Pull.")
     current = state.begin("r1", "weekly", ["01_pull"])
     stream = runner._one_phase(agent_of(), phase, tmp_path, current, _ignore, None, None)
 
@@ -957,7 +973,7 @@ async def test_a_declared_csv_with_only_a_header_fails_the_phase(tmp_path, monke
         yield
 
     monkeypatch.setattr(runner, "_model_phase", header_only)
-    phase = phase_of("01_pull", "kind: model\noutputs: [routes.csv, notes.md]\n", "Pull.")
+    phase = phase_of("01_pull", "outputs: [routes.csv, notes.md]\n", "Pull.")
     current = state.begin("r1", "weekly", ["01_pull"])
     said = [
         e
@@ -981,7 +997,7 @@ async def test_a_declared_csv_with_one_row_passes(tmp_path, monkeypatch):
         yield
 
     monkeypatch.setattr(runner, "_model_phase", one_row)
-    phase = phase_of("01_pull", "kind: model\noutputs: [routes.csv]\n", "Pull.")
+    phase = phase_of("01_pull", "outputs: [routes.csv]\n", "Pull.")
     current = state.begin("r1", "weekly", ["01_pull"])
     [e async for e in runner._one_phase(agent_of(), phase, tmp_path, current, _ignore, None, None)]
     assert state.read(tmp_path).phase("01_pull").status == "done"
@@ -990,7 +1006,7 @@ async def test_a_declared_csv_with_one_row_passes(tmp_path, monkeypatch):
 def test_may_be_empty_names_only_declared_outputs(tmp_path):
     agent = build(
         tmp_path,
-        {"01_plan": "kind: model\noutputs: [plan.csv]\nmay_be_empty: [plan.cvs]\n"},
+        {"01_plan": "outputs: [plan.csv]\nmay_be_empty: [plan.cvs]\n"},
         **{"phases__01_plan__CONTEXT.md": "Plan."},
     )
     _, report = contract.load(agent)
@@ -1010,9 +1026,7 @@ async def test_an_output_allowed_to_be_empty_passes_with_only_a_header(tmp_path,
         yield
 
     monkeypatch.setattr(runner, "_model_phase", nothing_to_move)
-    phase = phase_of(
-        "01_plan", "kind: model\noutputs: [plan.csv]\nmay_be_empty: [plan.csv]\n", "Plan."
-    )
+    phase = phase_of("01_plan", "outputs: [plan.csv]\nmay_be_empty: [plan.csv]\n", "Plan.")
     current = state.begin("r1", "weekly", ["01_plan"])
     [e async for e in runner._one_phase(agent_of(), phase, tmp_path, current, _ignore, None, None)]
     assert state.read(tmp_path).phase("01_plan").status == "done"
@@ -1021,7 +1035,6 @@ async def test_an_output_allowed_to_be_empty_passes_with_only_a_header(tmp_path,
 # --- prepared work: queries and scripts written with the Agent -----------------
 
 PREPARED = """
-kind: model
 tools: [query, python]
 queries: [by_status.json]
 scripts: [shape.py]
@@ -1066,17 +1079,10 @@ def test_a_prepared_query_that_is_not_a_cube_query_is_refused(tmp_path):
 
 
 def test_prepared_work_needs_the_bundle_that_runs_it(tmp_path):
-    no_python = "kind: model\ntools: [query]\nscripts: [shape.py]\noutputs: [a.csv]\n"
+    no_python = "tools: [query]\nscripts: [shape.py]\noutputs: [a.csv]\n"
     agent = build(tmp_path, {"01_pull": no_python}, **{"phases__01_pull__CONTEXT.md": "Pull."})
     _, report = contract.load(agent)
     assert any("'scripts:' needs the python Bundle" in line for line in report.errors)
-
-
-def test_a_script_phase_cannot_carry_prepared_work(tmp_path):
-    body = "kind: script\nscript: run.py\nqueries: [a.json]\noutputs: [a.csv]\n"
-    agent = build(tmp_path, {"01_run": body}, **{"phases__01_run__run.py": "print(1)"})
-    _, report = contract.load(agent)
-    assert any("a model Phase's prepared work" in line for line in report.errors)
 
 
 def test_a_prepared_query_is_a_writable_definition_file():
@@ -1248,7 +1254,7 @@ async def test_write_output_refuses_a_file_a_script_already_wrote(
     monkeypatch.setattr(code, "open_sandbox", opened)
     phase = phase_of(
         "02_forecast",
-        "kind: model\ntools: [python]\nscripts: [forecast.py]\noutputs: [forecast.csv]\n",
+        "tools: [python]\nscripts: [forecast.py]\noutputs: [forecast.csv]\n",
         "Forecast.",
     )
     material = prompt.Material(scripts=[("forecast.py", "print('348 rows')")])

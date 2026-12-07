@@ -248,7 +248,7 @@ export const writeAgentFile = (agent: string, path: string, body: string) =>
     { method: "PUT", body: JSON.stringify({ text: body }) },
   );
 
-/** What inserting, moving or deleting a phase would do, for the confirm sheet. Changes nothing. */
+/** What inserting or moving a phase would do, for the confirm sheet. Changes nothing. */
 export const proposeStructure = (agent: string, change: Restructure) =>
   json<Proposal>(`/api/agents/${agent}/structure/proposal`, {
     method: "POST",
@@ -259,7 +259,7 @@ export const proposeStructure = (agent: string, change: Restructure) =>
 export const restructure = (agent: string, change: Restructure) =>
   json<Proposal>(`/api/agents/${agent}/structure`, { method: "POST", body: JSON.stringify(change) });
 
-/** One canvas edit to a phase's settings or connections. A refusal is a 422 naming the rule; the
+/** A connector drawn on the canvas: inputs added to a phase. A refusal is a 422 naming the rule; the
  *  file is written only when the change is accepted, and `ok` is then about the agent as a whole. */
 export const revisePhase = (agent: string, phase: string, change: PhaseChange) =>
   json<{ path: string; ok: boolean; errors: string[]; warnings: string[] }>(

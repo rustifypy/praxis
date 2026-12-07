@@ -29,7 +29,6 @@ def drawn(agent: Path) -> dict:
 
 PULL = {
     "phases/01_pull/phase.yml": """
-        kind: model
         tools: [query]
         inputs:
           - working: brief.md
@@ -40,8 +39,8 @@ PULL = {
 }
 COMPUTE = {
     "phases/02_compute/phase.yml": """
-        kind: script
-        script: wow.py
+        tools: [python]
+        scripts: [wow.py]
         inputs:
           - working: 01_pull/output/sales.csv
         outputs: [wow.csv]
@@ -51,7 +50,6 @@ COMPUTE = {
 }
 DIGEST = {
     "phases/03_digest/phase.yml": """
-        kind: model
         inputs:
           - reference: _config/voice.md
           - working: brief.md
@@ -76,22 +74,13 @@ def test_every_declared_input_is_one_connector_from_the_port_that_writes_it(tmp_
         ("02_compute", "03_digest", "wow.csv", "working"),
     }
     assert not any(edge["problem"] for edge in graph["edges"])
-    assert graph["brief"]["read_by"] == ["01_pull", "03_digest"]
-    assert graph["references"] == [
-        {
-            "id": "ref:_config/voice.md",
-            "path": "_config/voice.md",
-            "exists": True,
-            "read_by": ["03_digest"],
-        }
-    ]
 
     pull = graph["phases"][0]
     assert pull["outputs"] == [
         {"file": "sales.csv", "may_be_empty": False},
         {"file": "stores.csv", "may_be_empty": True},
     ]
-    assert pull["kind"] == "model" and pull["review"] == "required" and pull["tools"] == ["query"]
+    assert pull["parsed"] and pull["review"] == "required" and pull["tools"] == ["query"]
 
 
 def test_a_block_feeds_only_the_blocks_the_contract_lets_read_it(tmp_path):
@@ -109,7 +98,6 @@ def test_a_block_feeds_only_the_blocks_the_contract_lets_read_it(tmp_path):
 def test_a_backward_connector_is_drawn_and_carries_the_refusal_load_gives(tmp_path):
     backward = dict(PULL)
     backward["phases/01_pull/phase.yml"] = """
-        kind: model
         inputs:
           - working: 02_compute/output/wow.csv
           - working: notes/today.md
@@ -138,7 +126,7 @@ def test_a_phase_that_does_not_parse_is_still_a_block_with_its_errors(tmp_path):
     graph = drawn(folder(tmp_path, PULL | broken | DIGEST))
 
     middle = graph["phases"][1]
-    assert middle["id"] == "02_compute" and middle["kind"] is None
+    assert middle["id"] == "02_compute" and middle["parsed"] is False
     assert middle["title"] == "Compute week over week", "named from its CONTEXT.md all the same"
     assert middle["errors"] and all(line.startswith("02_compute") for line in middle["errors"])
     assert not any(edge["target"] == "02_compute" for edge in graph["edges"])
@@ -175,3 +163,17 @@ def test_a_bulleted_purpose_loses_each_items_glue_and_nothing_else():
     assert canvas.heading("01_pull", prose)[1] == (
         "Extract: stock per store (on-hand units only); sales by brand; transfers."
     )
+
+
+def test_a_connector_to_an_output_its_source_no_longer_declares_is_refused(tmp_path):
+    """Asked of the same check `load` refuses with, so the red connector and the error agree."""
+    dropped = {
+        "phases/02_compute/phase.yml": COMPUTE["phases/02_compute/phase.yml"].replace(
+            "outputs: [wow.csv]", "outputs: [other.csv]"
+        )
+    }
+    graph = drawn(folder(tmp_path, PULL | COMPUTE | dropped | DIGEST))
+    edge = next(e for e in graph["edges"] if e["file"] == "wow.csv")
+    assert "is not one of 02_compute's outputs" in edge["problem"]
+    digest = graph["phases"][2]
+    assert any(edge["problem"] in line for line in digest["errors"])
