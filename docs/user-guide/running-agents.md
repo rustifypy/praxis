@@ -3,64 +3,92 @@
 An **Agent** is an AI agent for data work you repeat. It works in numbered **Phases**, and a person
 checks the result of each before it goes on. To write one, see [Agent authoring](../agents/index.md).
 
-Open **Agents**, pick an Agent, and open the **Runs** tab. An Agent marked *will not run* has a
-problem; the **Edit** tab says what.
+Open **Agents**, click an Agent's card, and open the **Run** tab. An Agent marked *Not ready* has a
+problem; the **Build** tab marks the block it is in.
+
+The bar at the top of the tab picks which run you are looking at — the newest opens by itself —
+toggles between **Canvas** and **Story**, and starts a **New run**.
 
 ## Start a run
 
-Write a **brief** — what this run is for — and click **Start a run**:
+Click **New run**, write a **brief** — what this run is for — and click **Start the run**:
 
 > Focus on the North region, and say which stores drove the change.
 
 The brief is saved with the run as `brief.md`. Phases that read it can change what they pull or
 write; Phases that do not, run the same way every time.
 
-A new run **waits** at the first Phase. Nothing executes until you press **Run 01_pull**.
+A new run **waits** at the first Phase. Nothing executes until you press **Run** *first phase*.
+
+A run can be shown two ways — **Canvas** and **Story**, toggled above it. Both read the same
+record, and the header (status, the main action, the brief) is the same in each.
+
+## The run on the canvas
+
+The canvas from the **Build** tab, read-only, with each block saying how it went in this run:
+
+<figure markdown>
+![Starting a run with a brief, the run on the canvas with each block's status, and one Phase told in full](../assets/agents/run.gif)
+<figcaption>A finished run of the <a href="../../agents/example/">weekly sales digest</a>: each block ticks the files it wrote, and the foot says how it went instead of listing its tools.</figcaption>
+</figure>
+
+| Block | Means |
+|---|---|
+| dimmed, *Not started* | the run has not reached it |
+| pulsing, *Running…* | working now; the connector into it moves |
+| green, *Done · 42s* | finished; each output it wrote is ticked ✓ |
+| red, *Failed · 12s* | the run stopped here |
+| amber, *Stale* | an earlier Phase was re-run or edited since this one ran |
+| a pulsing pause badge on a connector | the run is paused here for your review |
+| a ✓ badge on a connector | a review point the run has gone past |
+
+Below the canvas is one Phase told in full — the same section as in the story. It follows the
+run: the Phase working now, else the one that failed, else the one waiting for review. Click any
+block to read another; everything in the next section works there too, including editing an
+output at a review point and **Re-run from here**.
+
+A run keeps the list of Phases it started with. If the Phases have been reordered since, the run is
+shown as its story, because the canvas draws the Agent as it is now.
 
 ## The run story
 
-<div class="ui">
---8<-- "docs/.snippets/ui-agents.html"
-<aside class="ui-side">
-<div class="ui-side-head"><span>Agents</span></div>
-<div class="ui-item on">Weekly Sales Digest<small>3 phases</small></div>
-<div class="ui-item">Stock transfers<small>4 phases</small></div>
-<div class="ui-group">Runs</div>
-<div class="ui-item on">Oct 14, 09:30<small>paused · 2 of 3</small></div>
-<div class="ui-item">Oct 7, 09:28<small>done</small></div>
-</aside>
-<div class="ui-main">
-<div class="ui-spread"><span><span class="ui-h2">Run · Oct 14, 09:30</span> <span class="ui-tag warn">paused</span> <span class="ui-faint">2 of 3 phases done</span></span><span class="ui-btn primary">Continue to 03_digest</span></div>
+<figure markdown>
+![The run story: status, the brief, and each Phase with what it read, did and produced](../assets/agents/story.gif)
+<figcaption>The same run as a story. Pull and Compute run straight on; Digest is the last Phase, so its review setting has nothing to pause before and the run ends with the digest ready to read.</figcaption>
+</figure>
 <p class="ui-faint"><b>Brief</b> — Which North stores drove the change?</p>
 <div class="ui-phase">
-<div class="ui-phase-head"><span class="ui-mark">✓</span><b>01 · Pull</b><span class="ui-faint">An agent that can query the data model.</span></div>
+<div class="ui-phase-head"><span class="ui-mark">✓</span><b>01 · Pull</b><span class="ui-faint">A model turn that can query the data model.</span></div>
 <div class="ui-label">What it did</div>
 <ul class="ui-did"><li>Pulled total units sold and total revenue by date, region and category into sales_by_region_category_daily.csv · 392 rows</li><li>Pulled total revenue by date and store into sales_by_store_daily.csv · 812 rows</li></ul>
 <div class="ui-label">What it produced</div>
 <div class="ui-file"><span>sales_by_region_category_daily.csv</span><span class="ui-faint">392 rows</span></div>
 <div class="ui-file"><span>sales_by_store_daily.csv <span class="ui-tag">may be empty</span></span><span class="ui-faint">812 rows</span></div>
 </div>
-<div class="ui-phase current">
-<div class="ui-phase-head"><span class="ui-mark">✓</span><b>02 · Compute</b><span class="ui-faint">A fixed script, no model.</span></div>
+<div class="ui-phase">
+<div class="ui-phase-head"><span class="ui-mark">✓</span><b>02 · Compute</b><span class="ui-faint">A model turn that can run Python.</span></div>
 <div class="ui-label">What it did</div>
-<ul class="ui-did"><li>Ran compute_wow.py</li></ul>
+<ul class="ui-did"><li>Ran the prepared script compute_wow.py</li></ul>
 <div class="ui-label">What it produced</div>
 <div class="ui-file"><span>wow_by_region.csv</span><span class="ui-faint">4 rows</span></div>
-<div class="ui-file"><span>wow_by_store.csv</span><span class="ui-faint">58 rows</span></div>
+<div class="ui-file"><span>wow_by_category.csv</span><span class="ui-faint">6 rows</span></div>
+<div class="ui-file"><span>wow_by_store.csv <span class="ui-tag">may be empty</span></span><span class="ui-faint">58 rows</span></div>
 <div class="ui-file"><span>movers.csv</span><span class="ui-faint">10 rows</span></div>
-<div class="ui-gate"><span>⏸ Paused here for your review.</span><span>Read what Compute produced above, and edit its outputs if something is wrong.</span></div>
 </div>
-<div class="ui-phase" style="opacity:.6">
-<div class="ui-phase-head"><span class="ui-mark" style="color:var(--faint)">3</span><b>03 · Digest</b><span class="ui-faint">An agent that writes from what it reads.</span></div>
-<div class="ui-faint">Reads _config/voice.md, brief.md and four files from 02_compute.</div>
+<div class="ui-phase current">
+<div class="ui-phase-head"><span class="ui-mark">✓</span><b>03 · Digest</b><span class="ui-faint">A model turn that writes from what it reads.</span></div>
+<div class="ui-faint">Reads brief.md and four files from 02_compute · Follows _config/voice.md</div>
+<div class="ui-label">What it produced</div>
+<div class="ui-file"><span>digest.md</span><span class="ui-faint">1.8 kB</span></div>
 </div>
 </div>
 </div>
 </div>
-<p class="ui-caption">A run paused at a review point after its second Phase. The next Phase reads the outputs exactly as they are when you press <b>Continue</b>.</p>
+</div>
+<p class="ui-caption">A finished run of the <a href="../../agents/example/">weekly sales digest</a>. Pull and Compute run straight on; Digest is the last Phase, so its review setting has nothing to pause before and the run ends with the digest ready to read.</p>
 
 
-The run page tells the story of the run, Phase by Phase.
+**Story** tells the run Phase by Phase, top to bottom.
 
 - The header shows status, *X of N phases done*, and the main action: **Run** *phase*,
   **Continue to** *phase*, or **Stop** while it works.
@@ -68,9 +96,9 @@ The run page tells the story of the run, Phase by Phase.
   03_plan runs when you continue.*
 - Each Phase section shows:
     - **Reads** — the brief, files from earlier Phases;
-    - **Follows** — the rule files it obeys;
-    - **How** — *a fixed script, no model*, *an agent that can query the data model and run
-      Python*, or *an agent that writes from what it reads*;
+    - **Follows** — the References it obeys: the Agent's own files, the same every run;
+    - **How** — *a model turn that can query the data model and run Python*, or *a model turn
+      that writes from what it reads*;
     - **Prepared** — the queries and scripts written with the Agent;
     - **What it did** — plain sentences: *Pulled stock by store into stock_position.csv · 348
       rows*, *Ran the prepared script forecast.py*. A step marked **not the prepared one** is
@@ -94,7 +122,7 @@ A review point is written to disk, so it survives a portal restart.
 
 ## Script approval
 
-A model Phase that writes its **own** script asks first: *Wants to run a script. Read it, then
+A Phase that writes its **own** script asks first: *Wants to run a script. Read it, then
 decide.* — **Run**, **Always in this chat**, or **Decline**. A prepared script that is unchanged
 runs without asking. An approval waiting when the portal restarts fails the Phase.
 

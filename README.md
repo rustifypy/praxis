@@ -6,7 +6,7 @@
 
 Ask questions about your data in plain English, and run repeatable data work step by step.
 
-[![A one-minute tour of the portal: a question answered with a chart, the semantic layer, and an Agent Run](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
+[![A tour of the portal: a dashboard, the semantic layer, an Agent on its canvas and one of its Runs, and the MCP page](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
 
 Praxis sits on top of your SQL warehouse (Postgres, Snowflake, BigQuery, Databricks and
 more). It:

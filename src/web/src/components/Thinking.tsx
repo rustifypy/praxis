@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { duration, useElapsed } from "../hooks";
 import { Collapse } from "./Collapse";
+import { Icon } from "./Icon";
 
 /** Splits reasoning on the model's `**Heading**` markers into real headings. */
 function sections(text: string): { head?: string; body: string }[] {
@@ -64,7 +65,7 @@ export function Thinking({
           setExpanded(!expanded);
         }}
       >
-        <span className="caret">{expanded ? "▾" : "▸"}</span>
+        <Icon name="chevron-right" className={expanded ? "caret open" : "caret"} />
         <span className="thinking-label">
           {live ? "Thinking" : took ? `Thought for ${took}` : "Thought"}
           {live && <span className="dots" />}

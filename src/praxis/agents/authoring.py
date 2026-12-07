@@ -320,7 +320,7 @@ def build_agent_tools(context: AgentContext) -> list:
         end("start_run", True, note=run.id)
         return (
             f"Started run {run.id} of {context.name}, waiting at {run.current}. "
-            "It runs on the agent's Runs tab — open it there to step through the phases."
+            "It runs on the agent's Run tab — open it there to step through the phases."
         )
 
     @tool

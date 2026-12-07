@@ -45,7 +45,7 @@ export function Changes({
               title={path}
             >
               <span className={`tree-mark ${unsaved.has(path) ? "dirty" : "staged"}`} aria-hidden />
-              {path.slice(path.indexOf("/") + 1)}
+              <span className="tree-name">{path.slice(path.indexOf("/") + 1)}</span>
             </button>
             {/* One undo only: Discard under unsaved typing would skip past it. */}
             {unsaved.has(path) ? (

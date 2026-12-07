@@ -280,7 +280,10 @@ async def checks(dashboard_id: str, cube: Bound) -> dict:
 
 
 async def listing() -> list[dict]:
-    """Every board with its tile count and when it last ran, for the boards list."""
+    """Every board with its tiles' titles and when it last ran, for the cards on the Boards page.
+
+    The titles, not only a count, because "3 tiles" does not say which board is which.
+    """
     out = []
     for board in await boards.list_dashboards():
         tiles = await boards.tiles(board.id)
@@ -289,6 +292,7 @@ async def listing() -> list[dict]:
             {
                 **board.__dict__,
                 "tiles": len(tiles),
+                "tile_titles": [tile.title for tile in tiles],
                 "refreshed_at": last.started_at if last else None,
             }
         )

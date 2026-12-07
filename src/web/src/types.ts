@@ -148,6 +148,8 @@ export interface DashboardRow {
   id: string;
   title: string;
   tiles: number;
+  /** What the board shows, which is what tells one card from another. */
+  tile_titles: string[];
   refreshed_at: number | null;
   updated_at: number;
 }
@@ -253,23 +255,93 @@ export interface AgentSummary {
 export interface PhaseSpec {
   dir_name: string;
   number: number;
-  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];
   outputs: string[];
-  script: string;
 }
 
 export interface AgentDetail extends AgentSummary {
   phases_detail: PhaseSpec[];
   files: string[];
+  graph: AgentGraph;
+}
+
+/** The canvas: every block is a phase folder and every edge one declared input — drawn as a
+ *  connector when an earlier phase writes it, written in the reading block otherwise. Drawn as
+ *  sent — which block may feed which (`feeds`) and whether an input is allowed (`problem`) are
+ *  the server's answers, never recomputed here. */
+export interface AgentGraph {
+  phases: GraphPhase[];
+  edges: GraphEdge[];
+  /** About the agent as a whole; a block's own errors are on the block. */
+  errors: string[];
+  warnings: string[];
+  /** Why the order cannot change now — a run going or paused. Empty when it can. */
+  held: string[];
+}
+
+/** Inserting or moving a phase. `at` is the 1-based position it ends up at. */
+export interface Restructure {
+  op: "insert" | "move";
+  phase?: string;
+  at?: number;
+  name?: string;
+}
+
+/** What a `Restructure` will do, in full; `refused` non-empty means it will do nothing. */
+export interface Proposal {
+  order: string[];
+  renames: { old: string; new: string }[];
+  created: string;
+  rewritten: string[];
+  refused: string[];
+}
+
+export interface GraphPhase {
+  /** The folder name, e.g. `01_pull`. */
+  id: string;
+  number: number;
+  title: string;
+  purpose: string;
+  errors: string[];
+  warnings: string[];
+  /** False when phase.yml did not parse: the block is drawn, with its errors and no connectors. */
+  parsed: boolean;
+  review?: "required" | "none";
+  tools?: string[];
+  queries?: string[];
+  scripts?: string[];
+  outputs?: { file: string; may_be_empty: boolean }[];
+  /** The blocks an output of this one may be wired into. */
+  feeds: string[];
+}
+
+/** One declared input: exactly one of the two. */
+export type PhaseInput = { working: string } | { reference: string };
+
+/** A connector drawn on the canvas: the inputs it adds to the reading phase. */
+export interface PhaseChange {
+  connect: PhaseInput[];
+}
+
+export interface GraphEdge {
+  id: string;
+  /** `brief`, a phase folder, or `ref:<path>`. Empty when the input names no block. */
+  source: string;
+  target: string;
+  /** The output port's file, `brief.md`, or the reference's path. */
+  file: string;
+  kind: "working" | "reference";
+  /** The input as written in phase.yml. */
+  path: string;
+  /** Why the contract refuses this input; empty when it is allowed. */
+  problem: string;
 }
 
 /** From the Phase's folder as it is now; `title`/`purpose` are the first heading and
  *  paragraph of its CONTEXT.md. */
 export interface PhasePlan {
-  kind: "model" | "script";
   review: "required" | "none";
   tools: string[];
   inputs: { kind: "reference" | "working"; path: string }[];

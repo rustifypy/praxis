@@ -10,7 +10,7 @@ suite on an upward import. A new top-level package fails until it is given a tie
 | 1 | `modelstore/` | The model store client, the served model (`Catalog`), the gate, and everything that generates or edits the model |
 | 1 | `sandbox/` | The sandbox client: where the agent runs Python |
 | 2 | `llm_turn/` | Everything the LLM touches: prompts, toolsets, one turn (`run_turn`) |
-| 3 | `agents/` | Agent folders, the Phase contract, one Run. Above `llm_turn/` because running a model Phase *is* `run_turn` |
+| 3 | `agents/` | Agent folders, the Phase contract, one Run. Above `llm_turn/` because running a Phase *is* `run_turn` |
 | 4 | `api/` | HTTP, grouped by what someone is trying to do. May reach anything; nothing reaches it |
 
 Tier 1 is external integrations, and there are exactly two. `core.llm` is an integration too,

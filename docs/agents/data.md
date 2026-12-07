@@ -82,7 +82,7 @@ print(f"{len(df):,} stores, revenue {df['revenue'].sum():,.0f}")  # aggregates, 
   Phase *declares as inputs* are re-uploaded fresh, which is what makes an edit at a Gate the
   version the next Phase reads.
 - Print counts and totals from the script that makes a file. Never print the file afterwards.
-- A model Phase may call `run_python` at most 8 times and the model at most 20 times; past
+- A Phase may call `run_python` at most 8 times and the model at most 20 times; past
   either limit the Phase fails rather than writing its best guess.
 
 ## A Phase without `python`

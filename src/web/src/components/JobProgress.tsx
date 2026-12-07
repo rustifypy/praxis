@@ -4,6 +4,7 @@ import { duration, useElapsed } from "../hooks";
 import type { JobEvent, JobState } from "../sources";
 import { ACTION_LABEL } from "../sources";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 function statusOf(job: JobState, step: string): "waiting" | "running" | "done" | "failed" {
   let state: "waiting" | "running" | "done" | "failed" = "waiting";
@@ -82,7 +83,15 @@ export function JobProgress({ job, onCancel }: { job: JobState; onCancel: () => 
           return (
             <li key={step} className={state}>
               <span className="tick" aria-hidden>
-                {state === "done" ? "✓" : state === "failed" ? "✕" : state === "running" ? "•" : "·"}
+                {state === "done" ? (
+                  <Icon name="check" size={12} />
+                ) : state === "failed" ? (
+                  <Icon name="close" size={12} />
+                ) : state === "running" ? (
+                  "•"
+                ) : (
+                  "·"
+                )}
               </span>
               <span className="job-step-name">{ACTION_LABEL[step] ?? step}</span>
               {state === "running" && progress && <span className="job-step-note">{progress}</span>}

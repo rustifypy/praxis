@@ -7,6 +7,7 @@ import { Approval } from "./Approval";
 import { Button } from "./Button";
 import { Collapse } from "./Collapse";
 import { Copy } from "./Copy";
+import { Icon } from "./Icon";
 
 /**
  * One step of the trace: how an answer was reached, not the rows (those are their own block).
@@ -95,11 +96,11 @@ export function ToolCall({
         disabled={!hasDetail}
       >
         <span className="tool-mark">
-          {running ? <span className="spinner" /> : failed ? "✕" : "✓"}
+          {running ? <span className="spinner" /> : failed ? <Icon name="close" size={12} /> : <Icon name="check" size={12} />}
         </span>
         <span className="tool-label">{label || tool}</span>
         <span className="tool-summary">{summary}</span>
-        {hasDetail && <span className="caret">{open ? "▾" : "▸"}</span>}
+        {hasDetail && <Icon name="chevron-right" className={open ? "caret open" : "caret"} />}
       </button>
 
       {running && live ? (
@@ -206,7 +207,7 @@ function Detail({ title, body, mono }: { title: string; body: string; mono?: str
     <div className="panel">
       <div className="panel-head">
         <button className="panel-toggle" onClick={() => setOpen(!open)}>
-          <span className="caret">{open ? "▾" : "▸"}</span> {title}
+          <Icon name="chevron-right" className={open ? "caret open" : "caret"} /> {title}
         </button>
         <Copy value={body} />
       </div>

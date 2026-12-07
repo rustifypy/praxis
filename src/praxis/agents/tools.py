@@ -1,4 +1,4 @@
-"""What a model Phase can do: its **Bundles**, plus `write_output`.
+"""What a Phase can do: its **Bundles**, plus `write_output`.
 
 A Phase names Bundles and never tools, so a tool can be renamed without breaking a file somebody
 wrote. `BUNDLES` in `contract` is the closed menu; this is where each one turns into tools.
@@ -12,8 +12,8 @@ nothing to re-type into `write_output`, and none reach the Run's log either. For
 the `python` Bundle is `run_python` alone: `export_result` exists to move a chat's stored rows
 into the sandbox, and an extract is already there.
 
-`write_output` is in no Bundle. Every model Phase has it, because producing the outputs it
-declared is what being a model Phase *means* — and because it is the only way a Phase with no
+`write_output` is in no Bundle. Every Phase has it, because producing the outputs it declared is
+what a Phase *is for* — and because it is the only way a Phase with no
 `python` Bundle can write a file at all. It writes to portal disk directly rather than through the
 sandbox, so a Phase whose job is three paragraphs of prose needs no sandbox to be up.
 """
@@ -83,8 +83,8 @@ def build_phase_tools(
     """
     material = material or Material()
     queries, scripts = dict(material.queries), dict(material.scripts)
-    # A prepared script runs without asking: it was read and saved into the Agent, the same review a
-    # `kind: script` Phase gets. Keyed by its text, so an edited copy sent to `run_python` is a new
+    # A prepared script runs without asking: it was read when it was saved into the Agent, which is
+    # the review it needs. Keyed by its text, so an edited copy sent to `run_python` is a new
     # script and asks like one.
     session.prepared = {text: name for name, text in scripts.items()}
     # The declared outputs `extract` wrote. `write_output` refuses these: the extract is data that

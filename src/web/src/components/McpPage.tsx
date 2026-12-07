@@ -5,7 +5,11 @@ import type { McpAccess } from "../types";
 import { Button } from "./Button";
 import { Confirm } from "./Confirm";
 import { Copy } from "./Copy";
+import { Empty } from "./Empty";
+import { Failure } from "./Failure";
 import { Info } from "./Info";
+import { PageHeader } from "./PageHeader";
+import { SectionLabel } from "./SectionLabel";
 
 /**
  * Agent access: the MCP endpoint and what to paste into a client. The config blocks are the
@@ -47,100 +51,111 @@ export function McpPage() {
     }
   }
 
+  const toggle = access && (
+    <button
+      className={`mcp-toggle ${access.enabled ? "on" : ""}`}
+      role="switch"
+      aria-checked={access.enabled}
+      disabled={busy}
+      onClick={() => {
+        const enabled = !access.enabled;
+        // Optimistic, then corrected by the response.
+        setAccess({ ...access, enabled });
+        void guard(async () => {
+          const out = await api.setMcpEnabled(enabled);
+          setAccess((prev) => (prev ? { ...prev, enabled: out.enabled } : prev));
+        });
+      }}
+    >
+      <span className="mcp-track">
+        <span className="mcp-knob" />
+      </span>
+      <span>Serve tools over MCP</span>
+    </button>
+  );
+
   return (
-    <div className="detail detail-page">
-      <section className="detail-panel">
-        <div className="panel-head">
-          <h3>Agent access</h3>
+    <div className="page">
+      <PageHeader
+        title="Agent access"
+        status={
           <Info label="About agent access">
-            The same model, opened to agents that are not this one — Claude Desktop, Claude
-            Code, anything speaking MCP. They get read-only tools and reach the identical
-            four-tier gate a chat turn does, so a query refused here is refused there. Nothing
-            can be written: no dashboards, no model edits, no Python.
+            The same model, opened to agents that are not this one — Claude Desktop, Claude Code,
+            anything speaking MCP. They get read-only tools and reach the identical four-tier gate a
+            chat turn does, so a query refused here is refused there. Nothing can be written: no
+            dashboards, no model edits, no Python.
             <br />
             <br />
             The token is stored rather than minted per launch, so a config pasted into a client
             keeps working across restarts. Rotating it revokes every copy at once.
           </Info>
+        }
+        meta={
+          access
+            ? access.enabled
+              ? `${access.url} · ${access.tools.map((t) => t.name).join(", ")} — read-only, while the portal is running`
+              : "Off — the endpoint answers 404"
+            : ""
+        }
+        actions={toggle}
+      />
+
+      <div className="page-body">
+        <div className="page-measure">
+          {error && access && <p className="banner bad">{error.replace(/^Error:\s*/, "")}</p>}
+          {!access ? (
+            error ? (
+              <Failure what="agent access" error={error} onRetry={() => void load()} />
+            ) : (
+              <Empty>Loading…</Empty>
+            )
+          ) : !access.enabled ? (
+            <Empty title="Not serving">
+              Switch it on to hand this model's read-only tools to Claude Desktop, Claude Code or
+              any other MCP client. The token and the config to paste appear here.
+            </Empty>
+          ) : (
+            <>
+              <div className="mcp-field">
+                <div className="mcp-field-head">
+                  <SectionLabel as="span">Token</SectionLabel>
+                  <div className="mcp-actions">
+                    <Button size="sm" onClick={() => setShown(!shown)}>
+                      {shown ? "Hide" : "Show"}
+                    </Button>
+                    <Button size="sm" disabled={busy} onClick={() => setConfirmRotate(true)}>
+                      Rotate
+                    </Button>
+                    <Copy value={access.token} />
+                  </div>
+                </div>
+                <code>{mask(access.token)}</code>
+              </div>
+
+              <div className="mcp-field">
+                <div className="mcp-field-head">
+                  <SectionLabel as="span">Claude Desktop</SectionLabel>
+                  <code className="mcp-file">claude_desktop_config.json</code>
+                  <div className="mcp-actions">
+                    <Copy value={access.desktop} />
+                  </div>
+                </div>
+                <pre>{mask(access.desktop)}</pre>
+              </div>
+
+              <div className="mcp-field">
+                <div className="mcp-field-head">
+                  <SectionLabel as="span">Claude Code</SectionLabel>
+                  <div className="mcp-actions">
+                    <Copy value={access.cli} />
+                  </div>
+                </div>
+                <pre className="mcp-command">{mask(access.cli)}</pre>
+              </div>
+            </>
+          )}
         </div>
-
-        {!access ? (
-          <p className="muted">{error || "Loading…"}</p>
-        ) : (
-          <>
-            <div className="mcp-row">
-              <button
-                className={`mcp-toggle ${access.enabled ? "on" : ""}`}
-                role="switch"
-                aria-checked={access.enabled}
-                disabled={busy}
-                onClick={() => {
-                  const enabled = !access.enabled;
-                  // Optimistic, then corrected by the response.
-                  setAccess({ ...access, enabled });
-                  void guard(async () => {
-                    const out = await api.setMcpEnabled(enabled);
-                    setAccess((prev) => (prev ? { ...prev, enabled: out.enabled } : prev));
-                  });
-                }}
-              >
-                <span className="mcp-track">
-                  <span className="mcp-knob" />
-                </span>
-                <span>Serve tools over MCP</span>
-              </button>
-              <span className="muted">
-                {access.enabled ? access.url : "the endpoint answers 404"}
-              </span>
-            </div>
-
-            {error && <p className="detail-desc">{error}</p>}
-
-            {access.enabled && (
-              <>
-                <p className="detail-desc">
-                  {access.tools.map((t) => t.name).join(", ")} — read-only, and the portal must
-                  be running for them to answer.
-                </p>
-
-                <div className="mcp-field">
-                  <div className="mcp-field-head">
-                    <span>Token</span>
-                    <div className="mcp-actions">
-                      <Button onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</Button>
-                      <Button disabled={busy} onClick={() => setConfirmRotate(true)}>
-                        Rotate
-                      </Button>
-                      <Copy value={access.token} />
-                    </div>
-                  </div>
-                  <code>{mask(access.token)}</code>
-                </div>
-
-                <div className="mcp-field">
-                  <div className="mcp-field-head">
-                    <span>Claude Desktop — claude_desktop_config.json</span>
-                    <div className="mcp-actions">
-                      <Copy value={access.desktop} />
-                    </div>
-                  </div>
-                  <pre>{mask(access.desktop)}</pre>
-                </div>
-
-                <div className="mcp-field">
-                  <div className="mcp-field-head">
-                    <span>Claude Code</span>
-                    <div className="mcp-actions">
-                      <Copy value={access.cli} />
-                    </div>
-                  </div>
-                  <pre>{mask(access.cli)}</pre>
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </section>
+      </div>
 
       {confirmRotate && (
         <Confirm
@@ -158,8 +173,8 @@ export function McpPage() {
           }}
         >
           <p>
-            A new token stops every config already pasted anywhere — Claude Desktop, Claude
-            Code, any other client — until each one is updated with the new value.
+            A new token stops every config already pasted anywhere — Claude Desktop, Claude Code,
+            any other client — until each one is updated with the new value.
           </p>
         </Confirm>
       )}

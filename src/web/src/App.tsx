@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "./api";
 import { Button } from "./components/Button";
@@ -6,8 +6,9 @@ import { ChatHeader } from "./components/ChatHeader";
 import { ChatNav } from "./components/ChatNav";
 import { Composer } from "./components/Composer";
 import type { ComposerHandle } from "./components/Composer";
-import { DashboardNav } from "./components/DashboardNav";
-import { AgentNav } from "./components/AgentNav";
+import { DashboardGrid } from "./components/DashboardGrid";
+import { NameDialog } from "./components/NameDialog";
+import { AgentGrid, folderName } from "./components/AgentGrid";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
 import { Transcript } from "./components/Transcript";
@@ -17,21 +18,16 @@ import { useHash } from "./hooks";
 import * as sourcesApi from "./sources";
 import type { JobState, SourceRow } from "./sources";
 import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
+import { lazyPart } from "./components/Stale";
 
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
-const AddSource = lazy(() =>
-  import("./components/AddSource").then((m) => ({ default: m.AddSource })),
-);
-const Dashboard = lazy(() =>
-  import("./components/Dashboard").then((m) => ({ default: m.Dashboard })),
-);
-const AgentPage = lazy(() =>
-  import("./components/AgentPage").then((m) => ({ default: m.AgentPage })),
-);
-const McpPage = lazy(() => import("./components/McpPage").then((m) => ({ default: m.McpPage })));
-const Setup = lazy(() => import("./components/Setup").then((m) => ({ default: m.Setup })));
-const SourceDetail = lazy(() =>
-  import("./components/SourceDetail").then((m) => ({ default: m.SourceDetail })),
+const AddSource = lazyPart(() => import("./components/AddSource").then((m) => m.AddSource));
+const Dashboard = lazyPart(() => import("./components/Dashboard").then((m) => m.Dashboard));
+const AgentPage = lazyPart(() => import("./components/AgentPage").then((m) => m.AgentPage));
+const McpPage = lazyPart(() => import("./components/McpPage").then((m) => m.McpPage));
+const Setup = lazyPart(() => import("./components/Setup").then((m) => m.Setup));
+const SourceDetail = lazyPart(() =>
+  import("./components/SourceDetail").then((m) => m.SourceDetail),
 );
 
 /** What the agent is doing right now, read off the tail of the transcript. */
@@ -106,11 +102,14 @@ export default function App() {
     setItems(buildTranscript(await api.chatEvents(id)));
   }, []);
 
+  // Why a list could not be read, so an empty list is never shown as "none yet".
+  const [unlisted, setUnlisted] = useState<{ boards?: string; agents?: string }>({});
   const refreshDashboards = useCallback(async () => {
     try {
       setDashboards(await api.listDashboards());
-    } catch {
-      /* The page reports why. */
+      setUnlisted((was) => ({ ...was, boards: undefined }));
+    } catch (err) {
+      setUnlisted((was) => ({ ...was, boards: String(err) }));
     }
   }, []);
 
@@ -127,8 +126,9 @@ export default function App() {
   const refreshAgents = useCallback(async () => {
     try {
       setAgents(await api.listAgents());
-    } catch {
-      /* The page reports why. */
+      setUnlisted((was) => ({ ...was, agents: undefined }));
+    } catch (err) {
+      setUnlisted((was) => ({ ...was, agents: String(err) }));
     }
   }, []);
 
@@ -139,6 +139,29 @@ export default function App() {
     },
     [refreshAgents],
   );
+
+  // A failure is shown on the page rather than in a browser alert, which blocks every tab.
+  const [boardError, setBoardError] = useState("");
+  const createBoard = useCallback(async () => {
+    setBoardError("");
+    try {
+      const made = await api.createDashboard("New dashboard");
+      await refreshDashboards();
+      showBoards(made.id);
+    } catch (err) {
+      setBoardError(`Could not create a dashboard: ${err instanceof Error ? err.message : err}`);
+    }
+  }, [refreshDashboards, showBoards]);
+
+  const createAgent = useCallback(
+    async (name: string, title: string) => {
+      await api.createAgent(name, title);
+      await refreshAgents();
+      showAgents(name);
+    },
+    [refreshAgents, showAgents],
+  );
+  const [namingAgent, setNamingAgent] = useState(false);
 
   const refreshSource = useCallback(async () => {
     const [connected, current] = await Promise.all([
@@ -161,6 +184,17 @@ export default function App() {
     (async () => {
       try {
         await api.claimToken();
+      } catch (err) {
+        setFatal(String(err));
+        setBooted(true);
+        return;
+      }
+      // First and alongside the rest: until it answers, the chat header has nothing to say,
+      // and a header that says "no database" while one is connected is worse than a pause.
+      const connection = refreshSource().catch(() => {
+        /* The panel reports why. */
+      });
+      try {
         const loaded = await api.listChats();
         setChats(loaded);
         if (loaded.length) await open(loaded[0].id);
@@ -177,14 +211,9 @@ export default function App() {
       } catch {
         /* `Welcome` renders without suggestions. */
       }
-      try {
-        await refreshSource();
-      } catch {
-        /* The panel reports why. */
-      } finally {
-        // Even on failure, or the app sits on a blank screen.
-        setBooted(true);
-      }
+      await connection;
+      // Even on failure, or the app sits on a blank screen.
+      setBooted(true);
     })();
   }, [open, refreshSource, refreshDashboards, refreshAgents]);
 
@@ -320,7 +349,10 @@ export default function App() {
 
   return (
     <div
-      className={`app ${view === "data" || view === "mcp" ? "no-nav" : ""}`}
+      // Only Chat has a list column. Boards and Agents open on a grid of cards, and a board or
+      // an agent opens over the full width: tiles and a canvas need the room more than switching
+      // needs a list beside them.
+      className={`app ${view === "chat" ? "" : "no-nav"}`}
     >
       <Rail
         view={view}
@@ -334,33 +366,7 @@ export default function App() {
         }}
       />
 
-      {view === "dashboards" ? (
-        <DashboardNav
-          dashboards={dashboards}
-          selected={openBoard}
-          onOpen={(id) => showBoards(id)}
-          onCreate={async () => {
-            try {
-              const made = await api.createDashboard("New dashboard");
-              await refreshDashboards();
-              showBoards(made.id);
-            } catch (err) {
-              window.alert(String(err));
-            }
-          }}
-        />
-      ) : view === "agents" ? (
-        <AgentNav
-          agents={agents}
-          selected={openAgent}
-          onOpen={(name) => showAgents(name)}
-          onCreate={async (name, title) => {
-            await api.createAgent(name, title);
-            await refreshAgents();
-            showAgents(name);
-          }}
-        />
-      ) : view === "chat" ? (
+      {view === "chat" ? (
         <ChatNav
           chats={chats}
           activeId={activeId}
@@ -394,21 +400,26 @@ export default function App() {
       <Suspense fallback={<main className="main" />}>
         {view === "dashboards" ? (
           <main className="main">
+            {boardError && <p className="banner bad">{boardError}</p>}
             {openBoard ? (
               <Dashboard
+                key={openBoard}
                 id={openBoard}
                 onListed={() => void refreshDashboards()}
+                onBack={() => showBoards()}
                 onDeleted={() => {
                   void refreshDashboards();
                   showBoards();
                 }}
               />
             ) : (
-              <div className="dash-fail muted">
-                {dashboards.length
-                  ? "Pick a dashboard on the left."
-                  : "No dashboards yet. Create one, then ask in chat to add tiles to it."}
-              </div>
+              <DashboardGrid
+                dashboards={dashboards}
+                error={unlisted.boards}
+                onOpen={(id) => showBoards(id)}
+                onCreate={() => void createBoard()}
+                onRetry={() => void refreshDashboards()}
+              />
             )}
           </main>
         ) : view === "agents" ? (
@@ -419,13 +430,27 @@ export default function App() {
                 agent={openAgent}
                 // Stable, because the page reloads whenever this changes.
                 onListed={refreshAgents}
+                onBack={() => showAgents()}
               />
             ) : (
-              <div className="dash-fail muted">
-                {agents.length
-                  ? "Pick an agent on the left."
-                  : "No agents yet. An agent is a folder of numbered steps you run again and again, reviewing each one."}
-              </div>
+              <AgentGrid
+                agents={agents}
+                error={unlisted.agents}
+                onOpen={(name) => showAgents(name)}
+                onCreate={() => setNamingAgent(true)}
+                onRetry={() => void refreshAgents()}
+              />
+            )}
+            {namingAgent && (
+              <NameDialog
+                title="New agent"
+                confirmLabel="Create"
+                onCancel={() => setNamingAgent(false)}
+                onSave={async (title) => {
+                  await createAgent(folderName(title), title);
+                  setNamingAgent(false);
+                }}
+              />
             )}
           </main>
         ) : view === "mcp" ? (
@@ -447,7 +472,12 @@ export default function App() {
           </main>
         ) : (
           <main className="main chat-main">
-            <ChatHeader source={source} cubeUrl={cubeUrl} onShowData={showData} />
+            <ChatHeader
+              source={source}
+              reading={!booted}
+              cubeUrl={cubeUrl}
+              onShowData={showData}
+            />
 
             <div
               className="transcript"
@@ -473,7 +503,18 @@ export default function App() {
                 />
               )}
 
-              <Transcript items={items} chatId={activeId ?? ""} />
+              <Transcript
+                items={items}
+                chatId={activeId ?? ""}
+                onRetry={
+                  busy
+                    ? undefined
+                    : () => {
+                        const asked = items.findLast((item) => item.kind === "user");
+                        if (asked?.kind === "user") void send(asked.text, asked.files);
+                      }
+                }
+              />
             </div>
 
             {!tailing && items.length > 0 && (

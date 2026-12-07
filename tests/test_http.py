@@ -351,6 +351,16 @@ async def test_a_dashboard_is_listed_renamed_and_deleted(api):
     assert (await api.get("/api/dashboard")).json() == []
 
 
+async def test_a_listed_dashboard_names_its_tiles(api):
+    _, boards, _ = api.stores
+    board = await boards.create("Weekly")
+    await boards.add_tile(board.id, "Revenue by region", {"measures": ["sales.revenue"]}, {})
+
+    [listed] = (await api.get("/api/dashboard")).json()
+    assert listed["tiles"] == 1
+    assert listed["tile_titles"] == ["Revenue by region"]
+
+
 # --- connecting --------------------------------------------------------------
 
 CHINOOK = {
@@ -1033,7 +1043,7 @@ async def test_a_new_agent_is_scaffolded_and_cannot_run_until_it_has_a_phase(api
     assert "nothing to run" in refused.json()["detail"]
 
 
-async def test_a_agent_name_that_would_shadow_the_chat_surface_is_refused(api):
+async def test_an_agent_name_that_would_shadow_the_chat_surface_is_refused(api):
     """`/api/agents/chats` is a route, so `chats` cannot also be a folder name. The routers are
     registered narrowest-first, and this is the other half of keeping that true."""
     assert (await api.post("/api/agents", json={"name": "chats", "title": "x"})).status_code == 400
@@ -1050,10 +1060,10 @@ async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
 
     half = await api.put(
         "/api/agents/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: model\noutputs: [revenue.csv]\n"},
+        json={"text": "outputs: [revenue.csv]\n"},
     )
     assert half.status_code == 200
-    assert half.json()["ok"] is False, "a model phase with no CONTEXT.md cannot run"
+    assert half.json()["ok"] is False, "a phase with no CONTEXT.md cannot run"
     assert any("CONTEXT.md" in line for line in half.json()["errors"])
 
     whole = await api.put(
@@ -1063,11 +1073,87 @@ async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
 
     detail = await api.get("/api/agents/weekly")
     assert detail.json()["phases"] == ["01_pull"]
-    assert detail.json()["phases_detail"][0]["kind"] == "model"
     assert detail.json()["phases_detail"][0]["review"] == "required", "the Gate is the default"
+    # The canvas draws from the same load, so it agrees that this Agent runs.
+    graph = detail.json()["graph"]
+    assert [block["id"] for block in graph["phases"]] == ["01_pull"]
+    assert graph["phases"][0]["outputs"] == [{"file": "revenue.csv", "may_be_empty": False}]
+    assert graph["errors"] == [] and graph["phases"][0]["errors"] == []
 
 
-async def test_a_run_folder_is_not_writable_as_a_agent_file(api):
+async def test_a_phase_that_does_not_parse_is_still_counted(api):
+    """The list said 2 phases beside a canvas drawing 3, because it counted only the parsed
+    ones. A broken phase is still one of the agent's phases; it is just one that cannot run."""
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    await api.put(
+        "/api/agents/weekly/files/phases/01_pull/phase.yml", json={"text": "kind: agent\n"}
+    )
+    listed = next(a for a in (await api.get("/api/agents")).json() if a["name"] == "weekly")
+    assert listed["phases"] == ["01_pull"] and listed["ok"] is False
+    graph = (await api.get("/api/agents/weekly")).json()["graph"]
+    assert [block["id"] for block in graph["phases"]] == listed["phases"]
+
+
+async def test_a_canvas_edit_lands_and_a_refused_one_writes_nothing(api):
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    yml = "/api/agents/weekly/files/phases/01_pull/phase.yml"
+    await api.put(yml, json={"text": "review: required  # pulls\noutputs: [revenue.csv]\n"})
+    await api.put("/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull."})
+
+    landed = await api.patch(
+        "/api/agents/weekly/phases/01_pull", json={"connect": [{"working": "brief.md"}]}
+    )
+    assert landed.status_code == 200 and landed.json()["ok"] is True
+    after = (await api.get(yml)).text
+    assert "- working: brief.md" in after and "# pulls" in after
+
+    refused = await api.patch(
+        "/api/agents/weekly/phases/01_pull",
+        json={"connect": [{"working": "02_later/output/x.csv"}]},
+    )
+    assert refused.status_code == 422
+    assert "names neither brief.md nor a Phase folder" not in refused.json()["detail"]
+    assert "does not run before this one" in refused.json()["detail"]
+    assert (await api.get(yml)).text == after, "a refused change writes nothing"
+
+    missing = await api.patch(
+        "/api/agents/weekly/phases/09_none", json={"connect": [{"working": "brief.md"}]}
+    )
+    assert missing.status_code == 422
+    unknown = await api.patch("/api/agents/weekly/phases/01_pull", json={"review": "none"})
+    assert unknown.status_code == 422, "a phase's settings change in the agent chat"
+
+
+async def test_a_phase_is_inserted_after_its_proposal_and_a_waiting_run_holds_the_order(api):
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    base = "/api/agents/weekly/files/phases/01_pull"
+    await api.put(f"{base}/phase.yml", json={"text": "outputs: [revenue.csv]\n"})
+    await api.put(f"{base}/CONTEXT.md", json={"text": "Pull revenue."})
+    first = {"op": "insert", "at": 1, "name": "scope"}
+
+    proposal = await api.post("/api/agents/weekly/structure/proposal", json=first)
+    assert proposal.status_code == 200
+    assert proposal.json()["renames"] == [{"old": "01_pull", "new": "02_pull"}]
+    assert (await api.get("/api/agents/weekly")).json()["phases"] == ["01_pull"], "a preview"
+
+    applied = await api.post("/api/agents/weekly/structure", json=first)
+    assert applied.status_code == 200
+    assert (await api.get("/api/agents/weekly")).json()["phases"] == ["01_scope", "02_pull"]
+
+    refused = await api.post("/api/agents/weekly/structure", json={**first, "name": "pull"})
+    assert refused.status_code == 422 and "already called pull" in refused.json()["detail"]
+
+    started = await api.post("/api/agents/weekly/runs", json={"brief": "last week"})
+    assert started.status_code == 200
+    held = await api.post(
+        "/api/agents/weekly/structure", json={"op": "move", "phase": "01_scope", "at": 2}
+    )
+    assert held.status_code == 409 and "is paused at 01_scope" in held.json()["detail"]
+    graph = (await api.get("/api/agents/weekly")).json()["graph"]
+    assert graph["held"] == [held.json()["detail"]], "the canvas is told before it is refused"
+
+
+async def test_a_run_folder_is_not_writable_as_an_agent_file(api):
     """The definition and the record of what ran share a folder and are not the same thing."""
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     refused = await api.put(
@@ -1081,7 +1167,7 @@ async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
         "/api/agents/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: model\noutputs: [revenue.csv]\n"},
+        json={"text": "outputs: [revenue.csv]\n"},
     )
     await api.put(
         "/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull revenue."}
@@ -1103,7 +1189,7 @@ async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
     assert [row["id"] for row in listed.json()] == [run_id]
 
 
-async def test_a_agent_chat_is_made_once_and_bound_to_its_agent(api):
+async def test_an_agent_chat_is_made_once_and_bound_to_its_agent(api):
     """One chat per Agent for the life of the Agent, bound in the folder rather than on a column."""
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     first = await api.post("/api/agents/chats", json={"agent": "weekly"})
@@ -1126,7 +1212,7 @@ async def test_a_purpose_under_a_subheading_is_found_and_a_numbered_step_is_not(
     await api.post("/api/agents", json={"name": "digest", "title": "Digest"})
     await api.put(
         "/api/agents/digest/files/phases/01_pull/phase.yml",
-        json={"text": "kind: model\ntools: [query]\noutputs: [sales.csv]\n"},
+        json={"text": "tools: [query]\noutputs: [sales.csv]\n"},
     )
     await api.put(
         "/api/agents/digest/files/phases/01_pull/CONTEXT.md",
@@ -1150,7 +1236,7 @@ async def test_a_run_says_what_each_phase_is_for_and_previews_what_it_made(api):
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
         "/api/agents/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: model\ntools: [query]\noutputs: [revenue.csv]\n"},
+        json={"text": "tools: [query]\noutputs: [revenue.csv]\n"},
     )
     await api.put(
         "/api/agents/weekly/files/phases/01_pull/CONTEXT.md",
@@ -1194,7 +1280,7 @@ async def test_a_run_is_deleted_with_its_folder_but_not_while_it_is_going(api, m
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     await api.put(
         "/api/agents/weekly/files/phases/01_pull/phase.yml",
-        json={"text": "kind: model\noutputs: [a.md]\n"},
+        json={"text": "outputs: [a.md]\n"},
     )
     await api.put("/api/agents/weekly/files/phases/01_pull/CONTEXT.md", json={"text": "Pull."})
     run_id = (await api.post("/api/agents/weekly/runs", json={"brief": ""})).json()["run_id"]

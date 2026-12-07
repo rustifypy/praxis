@@ -51,6 +51,7 @@ always dropped something.
 An Agent run shares `run_turn` (with its own sink and checkpointer thread), `api.streamTurn` and
 `Approval`, but **not** `Transcript`: a run answers in its files, and `RunStory.tsx` renders it
 Phase by Phase from `run.json` and `events.jsonl`, taking only the approval from the live stream.
+The Run tab's canvas reuses its `RunHead` and `PhaseSection` rather than a copy of either.
 
 ## Where events are kept
 

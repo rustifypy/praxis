@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 import type { ServedEntity, ServedMember, ServedModel as Model } from "../sources";
 import { Button } from "./Button";
@@ -40,7 +42,9 @@ export function ServedModel({
 }) {
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Null until someone opens or shuts a section: until then the section holding the first entity
+  // is open, so the page shows a view instead of two shut headings.
+  const [expanded, setExpanded] = useState<Set<string> | null>(null);
   const needle = filter.trim().toLowerCase();
 
   const shown = useMemo(() => {
@@ -56,10 +60,11 @@ export function ServedModel({
 
   const listed = useMemo(() => [...shown.views, ...shown.cubes], [shown]);
 
-  // Under a filter only, open the strongest match. The list stays in name order: re-ranking
-  // rows while someone types moves the thing they are reaching for.
+  // With no filter, the first entity, which is a view when there is one. Under a filter, the
+  // strongest match. The list stays in name order: re-ranking rows while someone types moves the
+  // thing they are reaching for.
   const fallback: Picked | null = useMemo(() => {
-    if (!needle) return null;
+    if (!needle) return listed.length ? { type: "entity", id: listed[0].name } : null;
     if (listed.length) {
       const score = (e: ServedEntity) =>
         (e.name.toLowerCase().includes(needle) ? 1000 : 0) +
@@ -75,11 +80,12 @@ export function ServedModel({
   const entity = selected?.type === "entity" ? listed.find((e) => e.name === selected.id) : null;
 
   // A filter must reveal what it matched, or typing into shut sections appears to do nothing.
-  const isOpen = (section: string) => Boolean(needle) || expanded.has(section);
+  const opened = expanded ?? new Set(listed.length ? [listed[0].is_view ? "views" : "cubes"] : []);
+  const isOpen = (section: string) => Boolean(needle) || opened.has(section);
 
   const toggle = (section: string) =>
     setExpanded((prev) => {
-      const next = new Set(prev);
+      const next = new Set(prev ?? opened);
       if (next.has(section)) next.delete(section);
       else next.add(section);
       return next;
@@ -285,12 +291,7 @@ function Detail({
       </p>
 
       {entity.description && <p className="served-desc">{entity.description}</p>}
-      {entity.ai_context && (
-        <p className="served-ai">
-          <span className="served-ai-tag">ai_context</span>
-          {entity.ai_context}
-        </p>
-      )}
+      {entity.ai_context && <AiContext text={entity.ai_context} />}
       {entity.folders.length > 0 && (
         <p className="served-folders">Folders: {entity.folders.map((f) => f.name).join(", ")}</p>
       )}
@@ -348,12 +349,30 @@ function Member({ member, flagUnexposed }: { member: ServedMember; flagUnexposed
         )}
       </span>
       {member.description && <span className="served-member-desc">{member.description}</span>}
-      {member.ai_context && (
-        <span className="served-member-ai">
-          <span className="served-ai-tag">ai_context</span>
-          {member.ai_context}
-        </span>
-      )}
+      {member.ai_context && <AiContext text={member.ai_context} />}
     </li>
+  );
+}
+
+/**
+ * Guidance written for the model, which is markdown: lists of rules, `member` names in code.
+ * Shown as such, and folded to its first lines, since it is the longest text on the page and the
+ * least often read by a person.
+ */
+function AiContext({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 220 || text.trim().split("\n").length > 3;
+  return (
+    <div className={`served-ai${long && !open ? " folded" : ""}`}>
+      <span className="served-ai-tag">ai_context</span>
+      <div className="served-ai-body">
+        <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      </div>
+      {long && (
+        <Button variant="link" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Show all"}
+        </Button>
+      )}
+    </div>
   );
 }

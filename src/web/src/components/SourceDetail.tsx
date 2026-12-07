@@ -11,6 +11,7 @@ import { Confirm } from "./Confirm";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
 import { ModelEditor } from "./ModelEditor";
+import { PageHeader } from "./PageHeader";
 import { SystemBanners } from "./SystemBanners";
 
 /** The data page: the connected database, and its model. */
@@ -52,42 +53,45 @@ export function SourceDetail({
 
   return (
     <div className="detail">
-      {/* Only the connection scrolls: the editor needs a fixed height to give CodeMirror. */}
+      <PageHeader
+        title={source.label}
+        lead={<span className={`health-dot ${health.tone}`} title={source.health.status} />}
+        meta={
+          <>
+            {warehouseName(source.driver)}
+            {` · ${servingNote(source)}`}
+            {checkedAt > 0 && ` · checked ${ago(checkedAt / 1000)}`}
+          </>
+        }
+        actions={
+          <>
+            <Button disabled={checking} onClick={() => void test()}>
+              {checking ? "Testing…" : "Test connection"}
+            </Button>
+            {/* No link to Cube: its port is not published, only the store's. */}
+            <Menu
+              label="Connection actions"
+              items={[
+                {
+                  label: "Edit connection",
+                  onSelect: onEdit,
+                  disabled: busy ? "a job is running" : undefined,
+                },
+                {
+                  label: "Rebuild the model",
+                  onSelect: () => setConfirmRebuild(true),
+                  disabled: busy ? "a job is running" : undefined,
+                },
+              ]}
+            />
+          </>
+        }
+      >
+        {source.description && <p>{source.description}</p>}
+      </PageHeader>
+
+      {/* Only the connection's notices scroll: the editor needs a fixed height for CodeMirror. */}
       <div className="detail-scroll">
-      <header className="detail-head">
-        <span className={`health-dot ${health.tone}`} title={source.health.status} />
-        <h1>{source.label}</h1>
-        <span className="detail-what">
-          {warehouseName(source.driver)}
-          {` · ${servingNote(source)}`}
-          {checkedAt > 0 && ` · checked ${ago(checkedAt / 1000)}`}
-        </span>
-
-        <span className="detail-primary">
-          <Button variant="primary" disabled={checking} onClick={() => void test()}>
-            {checking ? "Testing…" : "Test connection"}
-          </Button>
-
-          {/* No link to Cube: its port is not published, only the store's. */}
-          <Menu
-            items={[
-              {
-                label: "Edit connection",
-                onSelect: onEdit,
-                disabled: busy ? "a job is running" : undefined,
-              },
-              {
-                label: "Rebuild the model",
-                onSelect: () => setConfirmRebuild(true),
-                disabled: busy ? "a job is running" : undefined,
-              },
-            ]}
-          />
-        </span>
-      </header>
-
-      {source.description && <p className="detail-desc">{source.description}</p>}
-
       <SystemBanners source={source} />
 
       {error && <p className="banner bad">{error}</p>}

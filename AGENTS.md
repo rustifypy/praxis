@@ -4,8 +4,9 @@ For anyone changing the code, person or coding agent.
 
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
 before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
-`0006` is why an **Agent** keeps its state in its folder and `0007` is why the analytics agent
-cannot start a **Run**. This file is how the code fits together.
+`0006` is why an **Agent** keeps its state in its folder, `0007` is why the analytics agent
+cannot start a **Run**, and `0008` is why the **Canvas** stores nothing. This file is how the code
+fits together.
 
 ## Commands
 
@@ -70,7 +71,7 @@ runner, the deployment row and the hand-over it renders — is tier 0.
 | 1 | `modelstore/` | the model store, Cube behind it, the model it serves, and everything that generates or edits that model |
 | 1 | `sandbox/` | where the agent runs Python |
 | 2 | `llm_turn/` | everything the LLM touches: prompts, the toolsets, one turn |
-| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a model Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
+| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
 | 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `agents`. May reach anything; nothing may reach it |
 
 `core.llm.build_model` and `core.events.emit` are what make the rule matter: nearly every package
@@ -241,14 +242,14 @@ A sequential pipeline someone repeats, defined by a folder rather than by code, 
 *Interpretable Context Methodology* (arXiv:2603.16021). Read `docs/adr/0006` before proposing a
 table for any of it: **the folder is the definition**, there is no row and no builder behind it,
 and the numbering of `phases/NN_name/` *is* the execution order — so inserting a step is renaming
-folders. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
+folders, which `agents/structure.py` does along with every file that names one. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
 is deliberately not `DATA_DIR`: an Agent beside the code is an Agent in git, which is the only way
 the prose that decides a model's behaviour becomes diffable.
 
 Two files at every level and the same split at both: `.yml` is what the machine reads, `.md` is
-what the model reads. A Phase is `kind: model` (one `run_turn` with a scoped prompt and the tool
-**Bundles** it asked for, plus `write_output`, which no Bundle contains) or `kind: script` (one
-named `.py` posted to `sandbox.run`, no model call at all). A **Reference** input is inlined into
+what the model reads. Every Phase is one `run_turn` with a scoped prompt and the tool **Bundles**
+it asked for, plus `write_output`, which no Bundle contains — there is no `kind:`, and a fixed
+computation is a prepared script the turn runs (`docs/adr/0009`). A **Reference** input is inlined into
 the prompt verbatim; a **Working** input arrives as prose or as a `Profile` shape with the bytes
 in the sandbox. That is the whole of the layer distinction, and it is expressed as two path roots
 — Reference resolves against the Agent, Working against the Run.
@@ -280,12 +281,12 @@ One Run per Agent, held by a lock file in the Agent's folder — **never `core.j
 machine-wide and would let a twelve-minute Run block a model rebuild. There is no scheduler, and
 adding one would undercut the Gate the rest of this rests on.
 
-**Prepared work is written with the Agent, so a Run does not re-derive it.** A model Phase may
+**Prepared work is written with the Agent, so a Run does not re-derive it.** A Phase may
 list `queries:` (`phases/NN/queries/<name>.json`, each writing `<name>.csv`) and `scripts:` (`.py`
 beside `phase.yml`). The Phase's prompt inlines them and the agent runs them with
 `extract_prepared` / `run_prepared`; it writes its own only when the Brief or the data needs it,
 and the Run page flags a step that was not the prepared one. An unchanged prepared script runs
-without approval — it was reviewed when it was saved, as a `kind: script` Phase is — and that is
+without approval — it was reviewed when it was saved — and that is
 matched on the whole text (`Session.prepared`), so any edit asks again. The agent chat writes them
 at creation with `search_model` and `check_query`, which compile a query without running it and
 return the CSV header `extract` will write; that header is what lets a script be written against
@@ -297,15 +298,38 @@ its data wrote a header-only `routes.csv` once, and the Phase passed. `may_be_em
 names the outputs for which no rows is a correct answer, so the exception is written where the
 output is declared.
 
-On screen: `AgentNav` reuses the shared `.nav*` sidebar chrome, and the Edit tab reuses
-`CodeEditor` — but **not `FileTree`**, which is hardcoded to `cubes/`/`views/` and means the model.
-`AgentFiles` groups by phase instead, because a Phase is the unit someone thinks in and the folder
-*is* the meaning, the same argument `FileTree` makes for its two groups.
+On screen, an Agent is two tabs over one **Canvas** (`AgentCanvas.tsx`, `@xyflow/react`, lazy):
+**Build** edits it and **Run** draws one Run over it read-only. **The canvas is a view, never a
+store** (`docs/adr/0008`): `api/agents/canvas.graph` turns `contract.load`'s answer into blocks and
+connectors, positions are computed from folder order on every render, and anything the browser
+might decide for itself — which block may feed which (`feeds`), whether a connector is refused
+(`problem`), whether the order may change (`held`) — is shipped from the server, asked of the same
+rule `load` refuses with. The canvas edits only by gesture — a drawn connector, a dragged block,
+**+** — and everything else is asked of the agent chat, which writes whole files; the block panel
+shows and does not edit, so a setting has one place it changes rather than two that can disagree.
+Every canvas edit is a request about files:
+
+- `agents/revise.py` appends a drawn connector's inputs to one `phase.yml`, round-trip with
+  `ruamel.yaml` so a person's comments survive, re-validated against `PhaseSpec` before anything
+  is written. Its refusal of its own is connecting a file the source does not declare.
+- `agents/structure.py` inserts and moves a Phase. `propose` is the confirm sheet and
+  `apply` proposes again under the runner's lock, so the sheet cannot show one plan while another
+  lands. A rename rewrites the folder name as a whole word in every text file of the definition,
+  prose included, because a `CONTEXT.md` naming `02_x/output/…` is an instruction the model
+  follows. Refused while a Run is running or paused: `state.begin` fixed its Phase list by folder
+  name, and `runner.advance` would find the renamed folder gone and call the Run done.
+
+The block panel is `AgentInspector`, which edits nothing but which files a drawn connector
+carries. **Files** beside the canvas reuses `CodeEditor` — but **not `FileTree`**, which is
+hardcoded to `cubes/`/`views/` and means the model. `AgentFiles` groups by
+phase instead, because a Phase is the unit someone thinks in and the folder *is* the meaning, the
+same argument `FileTree` makes for its two groups.
 
 Tests cover the deterministic half: contract parsing and each of its refusals, path-root
 resolution, which checks belong to write time versus run time, `run.json`'s transitions including
-**Stale**, `layout.writable`'s line between a definition and a record, and which artifact a Gate
-permits. A real Run needs both services and a model, so it is verified by running one.
+**Stale**, `layout.writable`'s line between a definition and a record, which artifact a Gate
+permits, the canvas's graph agreeing with `load`, every `revise` refusal and that comments survive,
+and every `structure` rename, rewrite and refusal. A real Run needs both services and a model, so it is verified by running one.
 
 ### Web portal — `web/`, `src/web/`, `core/transcript.py`, `core/events.py`
 `praxis` opens a browser Jupyter-style. **One flat event stream is the contract** between agent and
@@ -319,7 +343,9 @@ three agents share every seam**: `run_turn`, `api.streamTurn`, `events.applyEven
 A Run shares `run_turn`, `api.streamTurn` and `Approval` and needed two parameters rather than a
 fork: `run_turn` takes its sink and its checkpointer thread, and `Approval` takes where the answer
 goes. It does **not** share `Transcript`: a Run answers in its files, and a transcript of a
-model's turn is the wrong shape for reviewing one. `RunStory.tsx` renders it phase by phase —
+model's turn is the wrong shape for reviewing one. `RunStory.tsx` renders it phase by phase, and
+the Run tab's canvas shows one phase at a time with the same `RunHead` and `PhaseSection` — a Run
+whose Phase list no longer matches the folders is shown only as the story. Each phase shows
 the plan (`controller._plan`, lifted from each Phase's `phase.yml` and the first heading and
 paragraph of its `CONTEXT.md`), what it did as plain sentences, and each output's head with every
 row counted (`/runs/{id}/preview/…`). It reads `run.json` and `events.jsonl` every two seconds

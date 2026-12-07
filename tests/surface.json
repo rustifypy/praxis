@@ -73,6 +73,12 @@
       "answers": "Written"
     },
     {
+      "method": "PATCH",
+      "path": "/api/agents/{agent}/phases/{dir_name}",
+      "name": "revise_phase",
+      "answers": "Written"
+    },
+    {
       "method": "GET",
       "path": "/api/agents/{agent}/runs",
       "name": "list_runs",
@@ -143,6 +149,18 @@
       "path": "/api/agents/{agent}/runs/{run_id}/stop",
       "name": "stop_run",
       "answers": "praxis__api__agents__dto__Stopped"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/structure",
+      "name": "restructure",
+      "answers": "Proposal"
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/{agent}/structure/proposal",
+      "name": "propose_structure",
+      "answers": "Proposal"
     },
     {
       "method": "GET",

@@ -1,4 +1,4 @@
-"""What a model Phase's model actually sees.
+"""What a Phase's model actually sees.
 
 Three of the paper's five layers are assembled here, in this order: the portal's own preamble,
 the Agent's prose (what this pipeline is for), the Phase's prose (what this step does), then the

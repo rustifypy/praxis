@@ -1,7 +1,7 @@
 # The agent chat
 
-You do not have to write an Agent by hand. Open **Agents**, pick or create an Agent, and use the
-**Edit** tab's chat. It is its own agent — separate from the question-answering chat — and its
+You do not have to write an Agent by hand. Open **Agents**, click an Agent's card or **New agent**, and open
+**Chat** in the panel beside the canvas on the **Build** tab (**Show panel** if it is folded). It is its own agent — separate from the question-answering chat — and its
 only job is writing the Agent's folder. It does not run the analysis itself.
 
 ## What to tell it
@@ -26,7 +26,7 @@ invent a five-Phase pipeline for a question that needs two.
 | `search_model` | Find measures and dimensions in the served model — reads the model, never data |
 | `check_query` | Check a Cube query exactly as a run will, without running it, and return the CSV header `extract` will write |
 | `validate_agent` | Every write-time check, plus every prepared query compiled against the model |
-| `start_run` | Start a run from a brief and return its id. The run happens on the Runs tab, not in the chat |
+| `start_run` | Start a run from a brief and return its id. The run happens on the Run tab, not in the chat |
 | `read_run_state` | Where the most recent run got to, and which Phases are stale |
 
 It writes only the paths listed in [What can be written](layout.md#what-can-be-written-as-part-of-the-definition).
@@ -41,8 +41,9 @@ run of a new Agent is its test.
 
 ## Editing by hand
 
-Every file is also editable in the Edit tab's file list, grouped by Phase. Saves are checked the
-same way. Because the folder is the Agent, you can equally edit it in your own editor and commit
+Every file is also editable under **Files** on the Build tab, grouped by Phase. On the
+[canvas](canvas.md) itself, drawing a connector adds an input to `phase.yml`; anything else is
+asked of this chat or edited under **Files**. Saves are checked the same way. Because the folder is the Agent, you can equally edit it in your own editor and commit
 it to git. Note that the repository's `.gitignore` ignores `/agents/*`, so keep Agents you want
 versioned in their own repository, or point `AGENTS_DIR` at one.
 

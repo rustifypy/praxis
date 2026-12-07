@@ -9,27 +9,14 @@ import type { AgentEvent, RunDetail, RunPhase } from "../types";
 import { Approval } from "./Approval";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
+import { PHASE_STATE, runState, StatusBadge } from "./Status";
+import { Icon } from "./Icon";
+import { SectionLabel } from "./SectionLabel";
 
 /**
  * One Run told phase by phase for a reviewer, not as a chat transcript. All state comes from
  * `run.json` via `detail`; this derives only wording.
  */
-
-const STATUS_TONE = {
-  pending: "default",
-  running: "accent",
-  done: "ok",
-  failed: "bad",
-  stale: "warn",
-} as const;
-
-const STATUS_WORD = {
-  pending: "not started",
-  running: "running",
-  done: "done",
-  failed: "failed",
-  stale: "stale",
-};
 
 export function RunStory({
   agent,
@@ -59,45 +46,30 @@ export function RunStory({
   onDelete: () => void;
 }) {
   const groups = groupByPhase(events, detail.phases);
-  const done = detail.phases.filter((p) => p.status === "done").length;
 
   return (
     <div className="story">
       <header className="story-head">
-        <div className="story-title">
-          <h3>Run of {when(detail.started_at)}</h3>
-          <Badge variant="pill" tone={RUN_TONE[detail.status]}>
-            {detail.status === "paused" && detail.waiting === "gate" ? "waiting for review" : detail.status}
-          </Badge>
-          <span className="story-count">
-            {done} of {detail.phases.length} phases done
-          </span>
-          <span className="story-spacer" />
-          <Button variant="subtle" onClick={onDelete} disabled={busy}>
-            Delete run
-          </Button>
-          {action &&
-            (busy ? (
-              <Button onClick={onStop}>Stop</Button>
-            ) : (
-              <Button variant="primary" onClick={onAdvance}>
-                {action}
-              </Button>
-            ))}
-        </div>
-        <p className={`story-state ${detail.status}`}>{sentence(detail, busy)}</p>
-        {detail.brief && (
-          <div className="story-brief">
-            <span className="story-label">Brief</span>
-            <p>{detail.brief}</p>
-          </div>
-        )}
+        <RunHead
+          detail={detail}
+          busy={busy}
+          action={action}
+          onAdvance={onAdvance}
+          onStop={onStop}
+          onDelete={onDelete}
+        />
         <ol className="story-steps" aria-label="Phases">
           {detail.phases.map((phase, i) => (
             <li key={phase.dir_name} className={`story-step ${phase.status}`}>
               <a href={`#phase-${phase.dir_name}`}>
                 <span className="story-dot" aria-hidden="true">
-                  {phase.status === "done" ? "✓" : phase.status === "failed" ? "✕" : i + 1}
+                  {phase.status === "done" ? (
+                    <Icon name="check" size={11} />
+                  ) : phase.status === "failed" ? (
+                    <Icon name="close" size={11} />
+                  ) : (
+                    i + 1
+                  )}
                 </span>
                 <span className="story-step-name">{phase.plan?.title || phase.dir_name}</span>
               </a>
@@ -127,8 +99,8 @@ export function RunStory({
             />
             {next && phase.plan?.review === "required" && (
               <div className={`story-gate ${atThisGate ? "here" : ""}`}>
-                <span className="story-gate-mark" aria-hidden="true">
-                  ⏸
+                <span className="story-gate-mark">
+                  <Icon name="pause" size={12} />
                 </span>
                 {atThisGate ? (
                   <div className="story-gate-body">
@@ -154,7 +126,54 @@ export function RunStory({
   );
 }
 
-const RUN_TONE = { running: "accent", paused: "warn", done: "ok", failed: "bad" } as const;
+/** What a run is, where it is and what to do next: shared by the story and the canvas. */
+export function RunHead({
+  detail,
+  busy,
+  action,
+  onAdvance,
+  onStop,
+  onDelete,
+}: {
+  detail: RunDetail;
+  busy: boolean;
+  action: string;
+  onAdvance: () => void;
+  onStop: () => void;
+  onDelete: () => void;
+}) {
+  const done = detail.phases.filter((p) => p.status === "done").length;
+  return (
+    <>
+      <div className="story-title">
+        <h3>Run of {when(detail.started_at)}</h3>
+        <StatusBadge state={runState(detail)} />
+        <span className="story-count">
+          {done} of {detail.phases.length} phases done
+        </span>
+        <span className="story-spacer" />
+        <Button variant="subtle" onClick={onDelete} disabled={busy}>
+          Delete run
+        </Button>
+        {action &&
+          (busy ? (
+            <Button onClick={onStop}>Stop</Button>
+          ) : (
+            <Button variant="primary" onClick={onAdvance}>
+              {action}
+            </Button>
+          ))}
+      </div>
+      <p className={`story-state ${detail.status}`}>{sentence(detail, busy)}</p>
+      {detail.brief && (
+        <div className="story-brief">
+          <SectionLabel as="span">Brief</SectionLabel>
+          <p>{detail.brief}</p>
+        </div>
+      )}
+    </>
+  );
+}
 
 function sentence(detail: RunDetail, busy: boolean): string {
   const name = (dir: string) => detail.phases.find((p) => p.dir_name === dir)?.plan?.title || dir;
@@ -171,7 +190,7 @@ function sentence(detail: RunDetail, busy: boolean): string {
   return `Ready. Nothing has run yet — ${name(detail.current)} is first.`;
 }
 
-function PhaseSection({
+export function PhaseSection({
   agent,
   runId,
   number,
@@ -197,7 +216,10 @@ function PhaseSection({
   onSaved: () => void;
 }) {
   const plan = phase.plan;
-  const steps = stepsOf(events);
+  // The Phase's error is shown once, under the steps, rather than as a step and again below.
+  const steps = stepsOf(events).filter(
+    (step) => !(step.kind === "error" && step.message === phase.error),
+  );
   // With prepared work, improvised steps are flagged: not wrong, but a reviewer should know.
   const prepared = (plan?.queries.length ?? 0) + (plan?.scripts.length ?? 0) > 0;
   const ran = phase.started_at > 0;
@@ -213,9 +235,7 @@ function PhaseSection({
           <h4>{plan?.title || phase.dir_name}</h4>
           <span className="phase-dir">{phase.dir_name}</span>
         </div>
-        <Badge variant="pill" tone={STATUS_TONE[phase.status]}>
-          {STATUS_WORD[phase.status]}
-        </Badge>
+        <StatusBadge state={PHASE_STATE[phase.status]} />
         {ran && <span className="phase-time">{took(phase)}</span>}
         <span className="story-spacer" />
         {ran && (
@@ -262,7 +282,7 @@ function PhaseSection({
           {plan && (
             <>
               <dt>How</dt>
-              <dd className="muted">{how(plan.kind, plan.tools)}</dd>
+              <dd className="muted">{how(plan.tools)}</dd>
             </>
           )}
           {plan && (plan.queries.length > 0 || plan.scripts.length > 0) && (
@@ -287,7 +307,7 @@ function PhaseSection({
 
       {(steps.length > 0 || live) && (
         <div className="phase-block">
-          <span className="story-label">What it did</span>
+          <SectionLabel as="span">What it did</SectionLabel>
           <ol className="phase-steps">
             {steps.map((step, i) => (
               <Step key={i} step={step} prepared={prepared} />
@@ -319,7 +339,7 @@ function PhaseSection({
 
       {declared.length > 0 && (ran || phase.output.length > 0) && (
         <div className="phase-block">
-          <span className="story-label">What it produced</span>
+          <SectionLabel as="span">What it produced</SectionLabel>
           <div className="phase-outputs">
             {declared.map((name) => (
               <OutputCard
@@ -544,7 +564,11 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       step.output = String(data.output ?? "");
       step.rows = data.rows_total;
     } else if (event.type === "error") {
-      steps.push({ kind: "error", message: String(data.message ?? "the phase failed") });
+      // The model's error and the Phase's failure carry the same words since the runner
+      // passes them on; one line says it.
+      const message = String(data.message ?? "the phase failed");
+      const last = steps[steps.length - 1];
+      if (!(last?.kind === "error" && last.message === message)) steps.push({ kind: "error", message });
     }
   }
   return steps;
@@ -574,12 +598,14 @@ function Step({ step, prepared }: { step: StepData; prepared: boolean }) {
   if (step.kind === "error") {
     return (
       <li className="step bad">
-        <span className="step-mark">✕</span>
+        <span className="step-mark">
+          <Icon name="close" size={12} />
+        </span>
         <div className="step-body">{step.message}</div>
       </li>
     );
   }
-  const mark = step.ok === null ? <span className="spinner" /> : step.ok ? "✓" : "!";
+  const mark = step.ok === null ? <span className="spinner" /> : step.ok ? <Icon name="check" size={12} /> : <Icon name="alert" size={12} />;
   const tone = step.ok === null ? "" : step.ok ? "" : "warn";
   const improvised =
     prepared &&
@@ -640,7 +666,7 @@ function describe(step: Extract<StepData, { kind: "tool" }>): string {
 
 /** Events are filed under the phase's name; an unfiled one goes to the phase whose run window
  *  holds its time, so an attempt overwritten by a re-run falls outside every window. */
-function groupByPhase(events: AgentEvent[], phases: RunPhase[]): Map<string, AgentEvent[]> {
+export function groupByPhase(events: AgentEvent[], phases: RunPhase[]): Map<string, AgentEvent[]> {
   const groups = new Map<string, AgentEvent[]>();
   const names = new Set(phases.map((p) => p.dir_name));
   for (const event of events) {
@@ -671,8 +697,7 @@ function readable(path: string): string {
   return file ? `${file} (from ${phase})` : path;
 }
 
-function how(kind: string, tools: string[]): string {
-  if (kind === "script") return "A fixed script, no model.";
+function how(tools: string[]): string {
   const can = [
     tools.includes("query") && "query the data model",
     tools.includes("python") && "run Python",
@@ -692,7 +717,7 @@ function shapeOf(preview: FilePreview): string {
   return `${rows.toLocaleString()} rows × ${preview.columns.length} columns · ${size}`;
 }
 
-function took(phase: RunPhase): string {
+export function took(phase: RunPhase): string {
   const end = phase.ended_at || Date.now() / 1000;
   const seconds = Math.max(0, Math.round(end - phase.started_at));
   if (seconds < 60) return `${seconds}s`;
