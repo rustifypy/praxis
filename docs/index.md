@@ -21,8 +21,8 @@ with a person checking each one.</p>
 <video autoplay muted loop playsinline controls preload="auto" poster="assets/demo/portal-tour.png">
   <source src="assets/demo/portal-tour.mp4" type="video/mp4">
 </video>
-<figcaption>One minute in the portal, against a retail warehouse: a question becomes a checked Cube
-query and a chart, then the model it was checked against, then a four-step Agent Run.</figcaption>
+<figcaption>The portal against a retail warehouse: a dashboard, the semantic model every query is
+checked against, an Agent on its canvas and one of its Runs, and the tools handed out over MCP.</figcaption>
 </figure>
 </div>
 

@@ -5,14 +5,10 @@ the cards. Stay on the **Build** tab. The canvas draws the Agent's Phases as **b
 **connectors**, left to right in the order they run. Only Phases are blocks; everything a Phase
 uses is written in its own block, top to bottom:
 
-<div class="ui">
-<div class="ui-canvas" style="justify-content:center;gap:0">
-<span class="ui-wire">2 files</span>
-<div class="ui-node on" style="flex-basis:250px"><span class="ui-node-eyebrow"><span class="ui-node-num">02</span>Phase</span><span class="ui-node-title">Compute week over week</span><span class="ui-node-brief">Turn daily sales into week-over-week changes and the top movers.</span><span class="ui-node-sec"><i>Inputs 2</i><span><b>01</b>sales_by_region_category_daily.csv</span><span><b>01</b>sales_by_store_daily.csv</span></span><span class="ui-node-sec"><i>Outputs 4</i><span>→ wow_by_region.csv</span><span>→ wow_by_category.csv</span><span>+2 more</span></span><span class="ui-node-sec"><i>Guidance 2</i><span><b>Brief</b>brief.md</span><span>_config/voice.md</span></span><span class="ui-node-sec"><i>Prepared 1</i><span><b>script</b>compute_wow.py</span></span><span class="ui-node-foot">02_compute/<span>python</span></span></div>
-<span class="ui-wire">4 files</span>
-</div>
-</div>
-<p class="ui-caption">One block. The connector coming in carries its two Inputs; the one going out carries its Outputs to a later Phase. Guidance and Prepared come with the block itself.</p>
+<figure markdown>
+![A block opened in the panel: Inputs, Outputs, Guidance, Prepared, Settings and Files](../assets/agents/build.gif)
+<figcaption>The connector coming into a block carries its Inputs; the one going out carries its Outputs to a later Phase. Guidance and Prepared come with the block itself.</figcaption>
+</figure>
 
 - **Its number and title**, then the first paragraph of its `CONTEXT.md` — what its model is told
   to do. A block whose `CONTEXT.md` opens with no paragraph says so, because a Phase that does not
@@ -87,6 +83,8 @@ is drawn in red, with the reason on the reading block. The same check stops the 
 *Ready*, so a Phase removed in the chat while a later one still reads it is caught here, not
 halfway through a run.
 
+![Drawing a connector from 01 to 03, choosing a file in the panel, and the new connector on the canvas](../assets/agents/connect.gif)
+
 ## Adding and moving a Phase
 
 A Phase's number is its folder name, so both rename folders — and every file that names a renamed
@@ -95,6 +93,8 @@ folder, `phase.yml` inputs and the prose in `CONTEXT.md` and scripts alike, is r
 - **Add** — the **+** at the end of the row. Give it a name; it starts with a `phase.yml` and a
   `CONTEXT.md` to fill in.
 - **Move** — drag a Phase along the row.
+
+![Adding a phase with +, the sheet showing the new folder order, the new block, and a block dragged along the row](../assets/agents/add-phase.gif)
 
 Each opens a sheet that shows, before anything happens: the new order, what each
 folder was called, and every file that will be rewritten. **Apply** does exactly that.

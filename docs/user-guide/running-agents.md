@@ -27,16 +27,10 @@ record, and the header (status, the main action, the brief) is the same in each.
 
 The canvas from the **Build** tab, read-only, with each block saying how it went in this run:
 
-<div class="ui">
-<div class="ui-canvas">
-<div class="ui-node done"><span class="ui-node-eyebrow"><span class="ui-node-num">01</span>Phase</span><span class="ui-node-title">Pull recent sales</span><span class="ui-node-sec"><i>Outputs 2</i><span><span class="ok">✓</span> sales_by_region_category_daily.csv</span><span><span class="ok">✓</span> sales_by_store_daily.csv</span></span><span class="ui-node-sec"><i>Guidance 1</i><span><b>Brief</b>brief.md</span></span><span class="ui-node-foot">01_pull/<span>Done · 38s</span></span></div>
-<span class="ui-wire">2 files</span>
-<div class="ui-node running"><span class="ui-node-eyebrow"><span class="ui-node-num">02</span>Phase</span><span class="ui-node-title">Compute week over week</span><span class="ui-node-sec"><i>Inputs 2</i><span><b>01</b>sales_by_region_category_daily.csv</span><span><b>01</b>sales_by_store_daily.csv</span></span><span class="ui-node-sec"><i>Outputs 4</i><span>→ wow_by_region.csv</span><span>→ wow_by_category.csv</span><span>+2 more</span></span><span class="ui-node-foot">02_compute/<span>Running…</span></span></div>
-<span class="ui-wire">4 files</span>
-<div class="ui-node waiting"><span class="ui-node-eyebrow"><span class="ui-node-num">03</span>Phase</span><span class="ui-node-title">Write the digest</span><span class="ui-node-sec"><i>Inputs 4</i><span><b>02</b>wow_by_region.csv</span><span><b>02</b>wow_by_category.csv</span><span>+2 more</span></span><span class="ui-node-sec"><i>Outputs 1</i><span>→ digest.md</span></span><span class="ui-node-foot">03_digest/<span>Not started</span></span></div>
-</div>
-</div>
-<p class="ui-caption">A run partway through: 01 is done and ticks each file it wrote, 02 is working, 03 has not started. The foot of each block says how it went instead of listing its tools.</p>
+<figure markdown>
+![Starting a run with a brief, the run on the canvas with each block's status, and one Phase told in full](../assets/agents/run.gif)
+<figcaption>A finished run of the <a href="../../agents/example/">weekly sales digest</a>: each block ticks the files it wrote, and the foot says how it went instead of listing its tools.</figcaption>
+</figure>
 
 | Block | Means |
 |---|---|
@@ -58,17 +52,10 @@ shown as its story, because the canvas draws the Agent as it is now.
 
 ## The run story
 
-<div class="ui">
---8<-- "docs/.snippets/ui-agents.html"
-<div style="flex:1;min-width:0">
-<div style="padding:14px 22px 10px;border-bottom:1px solid var(--line)">
-<div class="ui-spread" style="margin-bottom:2px"><span class="ui-row"><span class="ui-btn ghost" aria-label="All agents">←</span><span class="ui-h2" style="margin:0">Weekly Sales Digest</span><span class="ui-tag ok">Ready</span></span><span class="ui-row"><span class="ui-chip">Build</span><span class="ui-chip on">Run</span></span></div>
-<span class="ui-faint">3 phases · Produces a weekly sales digest with week-over-week movements by region and category.</span>
-</div>
-<div class="ui-toolbar"><span class="ui-input">Oct 14, 09:30 — done ▾</span><span class="ui-chip">Canvas</span><span class="ui-chip on">Story</span><span class="grow"></span><span class="ui-btn">New run</span></div>
-<div class="ui-main">
-<div class="ui-spread"><span><span class="ui-h2">Run of Oct 14, 09:30</span> <span class="ui-tag ok">done</span> <span class="ui-faint">3 of 3 phases done</span></span><span class="ui-btn">Delete run</span></div>
-<p class="ui-faint">Finished. All 3 phases completed.</p>
+<figure markdown>
+![The run story: status, the brief, and each Phase with what it read, did and produced](../assets/agents/story.gif)
+<figcaption>The same run as a story. Pull and Compute run straight on; Digest is the last Phase, so its review setting has nothing to pause before and the run ends with the digest ready to read.</figcaption>
+</figure>
 <p class="ui-faint"><b>Brief</b> — Which North stores drove the change?</p>
 <div class="ui-phase">
 <div class="ui-phase-head"><span class="ui-mark">✓</span><b>01 · Pull</b><span class="ui-faint">A model turn that can query the data model.</span></div>
