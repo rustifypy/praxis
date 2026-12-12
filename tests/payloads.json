@@ -44,6 +44,7 @@
     },
     "layout_version": null,
     "max_columns": 3,
+    "ref": "",
     "results": {},
     "run": null,
     "tiles": [],
@@ -53,6 +54,7 @@
   "dashboards: created": {
     "created_at": "<time>",
     "id": "<id>",
+    "ref": "",
     "title": "Sales",
     "updated_at": "<time>"
   },

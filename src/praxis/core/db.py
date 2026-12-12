@@ -87,6 +87,8 @@ dashboards = Table(
     metadata,
     Column("id", String, primary_key=True),
     Column("title", String, nullable=False),
+    # The ref its tiles are asked of, fixed at creation; `''` is the default, resolved per request.
+    Column("ref", String, nullable=False, default=""),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
 )
@@ -223,7 +225,7 @@ warehouses = Table(
 # Bumped by any change to the tables above. There is no migration, so a file made by another
 # version is refused at startup rather than half-working: `create_all` adds a new table and
 # silently never a new column. Recorded in `PRAGMA user_version`.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class StaleDatabase(RuntimeError):

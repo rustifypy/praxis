@@ -109,16 +109,19 @@ async def update(name: str, *, label: str | None = None, description: str | None
 
 
 async def delete(name: str) -> int:
-    """Drop the row and move every chat on the ref to the default, in one transaction. Returns
-    how many chats moved."""
+    """Drop the row and move every chat and board on the ref to the default, in one
+    transaction. Returns how many chats and boards moved."""
     async with db.connect() as conn:
         moved = await conn.execute(
             sa.update(db.chats)
             .where(db.chats.c.ref == name, db.chats.c.kind != "model")
             .values(ref="")
         )
+        boards = await conn.execute(
+            sa.update(db.dashboards).where(db.dashboards.c.ref == name).values(ref="")
+        )
         await conn.execute(sa.delete(db.refs).where(db.refs.c.name == name))
-    return moved.rowcount or 0
+    return (moved.rowcount or 0) + (boards.rowcount or 0)
 
 
 async def default() -> str:
@@ -131,6 +134,16 @@ async def default() -> str:
 
 async def set_default(name: str) -> None:
     await connection.save_state({"default_ref": name})
+
+
+async def boards_on(name: str, *, is_default: bool) -> int:
+    """How many boards bind to this ref: by name, and the `''` ones when it is the default."""
+    on = [name, ""] if is_default else [name]
+    async with db.connect() as conn:
+        found = await conn.execute(
+            sa.select(sa.func.count()).select_from(db.dashboards).where(db.dashboards.c.ref.in_(on))
+        )
+    return int(found.scalar_one())
 
 
 async def chats_on(name: str, *, is_default: bool) -> int:

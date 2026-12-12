@@ -72,6 +72,9 @@ export const modelSummary = () =>
 export const listChats = () => json<Chat[]>("/api/chats");
 export const createChat = () => json<Chat>("/api/chats", { method: "POST", body: "{}" });
 export const chatEvents = (id: string) => json<AgentEvent[]>(`/api/chats/${id}/events`);
+/** Only while nothing has been asked in it; 409 after. */
+export const rebindChat = (id: string, ref: string) =>
+  json(`/api/chats/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
 export const deleteChat = (id: string) => json(`/api/chats/${id}`, { method: "DELETE" });
 export const stopChat = (id: string) => json(`/api/chats/${id}/stop`, { method: "POST" });
 /** Answer the script this chat is waiting on. "always" stops it asking again until a restart. */
@@ -188,6 +191,10 @@ export const dashboard = (id: string) => json<DashboardDetail>(`/api/dashboard/$
 
 export const renameDashboard = (id: string, title: string) =>
   json(`/api/dashboard/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
+
+/** Only while it has no tile; 409 after. */
+export const rebindDashboard = (id: string, ref: string) =>
+  json(`/api/dashboard/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
 
 export const deleteDashboard = (id: string) =>
   json(`/api/dashboard/${id}`, { method: "DELETE" });

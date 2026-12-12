@@ -131,10 +131,11 @@ async def stream_turn(
     # `cube` is the app's session: borrowed, never closed here.
 
     async def build(turn_id: str):
+        chat = await transcript.get(chat_id)
         session = Session(
             catalog=await cube.catalog(),
+            # Bound by the caller to the chat's own ref, once for the whole turn.
             client=cube,
-            # Pinned to main: a question chat and a dashboard must never silently read an edit ref.
             max_rows=settings.max_rows,
             chat_id=chat_id,
             turn_id=turn_id,
@@ -147,7 +148,7 @@ async def stream_turn(
         return await build_agent(
             session,
             checkpointer=saver,
-            dashboards=DashboardContext(catalog=session.catalog),
+            dashboards=DashboardContext(catalog=session.catalog, ref=chat.ref if chat else ""),
         )
 
     async for event in run_turn(build, sink(chat_id), chat_id, question, cancel, files):

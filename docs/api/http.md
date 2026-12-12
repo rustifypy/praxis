@@ -83,8 +83,9 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/chats` | Question chats, most recent first |
-| POST | `/api/chats` | Create a chat. Body `{title}` |
+| POST | `/api/chats` | Create a chat. Body `{title, ref}`; `ref` blank follows the default |
 | PATCH | `/api/chats/{chat_id}` | Rename. Body `{title}` |
+| PUT | `/api/chats/{chat_id}/ref` | Choose the ref it asks. Body `{ref}`. 409 once anything has been asked in it |
 | DELETE | `/api/chats/{chat_id}` | Delete the chat, its events and results, and its sandbox workspace |
 | GET | `/api/chats/{chat_id}/events` | The transcript |
 | POST | `/api/chats/{chat_id}/messages` | One question turn, SSE. Body `{question, files}` |
@@ -109,9 +110,10 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/dashboard` | Boards, with tile count and last refresh |
-| POST | `/api/dashboard` | Create a board. Body `{title}` |
+| POST | `/api/dashboard` | Create a board. Body `{title, ref}`; `ref` blank follows the default, and its tiles are read and refreshed on it |
 | GET | `/api/dashboard/{dashboard_id}` | Tiles, layout, last rows, and a compile pass over every tile |
 | PATCH | `/api/dashboard/{dashboard_id}` | Rename |
+| PUT | `/api/dashboard/{dashboard_id}/ref` | Choose the ref its tiles are asked of. Body `{ref}`. 409 once it has a tile |
 | DELETE | `/api/dashboard/{dashboard_id}` | Delete |
 | POST | `/api/dashboard/{dashboard_id}/refresh` | Run every tile — all compile or none execute. 502 when Cube is not answering |
 | POST | `/api/dashboard/{dashboard_id}/layout` | Save a layout version. Body `{spec, note}`. 400 with the validation errors |

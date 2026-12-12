@@ -484,6 +484,13 @@ export default function App() {
               reading={!booted}
               cubeUrl={cubeUrl}
               onShowData={showData}
+              chatRef={chats.find((c) => c.id === activeId)?.ref ?? null}
+              asked={items.length > 0}
+              onRebind={async (ref) => {
+                if (!activeId) return;
+                await api.rebindChat(activeId, ref);
+                setChats((prev) => prev.map((c) => (c.id === activeId ? { ...c, ref } : c)));
+              }}
             />
 
             <div

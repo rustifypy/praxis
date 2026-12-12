@@ -262,14 +262,17 @@ async def test_resolve_refuses_a_throwaway_or_unknown_ref(store, name):
     assert refused.value.missing
 
 
-async def test_deleting_a_row_moves_its_chats_to_the_default(database):
-    from praxis.core import transcript
+async def test_deleting_a_row_moves_its_chats_and_boards_to_the_default(database):
+    from praxis.core import boards, transcript
 
     on = await transcript.create("q", "question", "sales")
     editor = await transcript.create("e", "model", "sales")
+    board = await boards.create("Sales", "sales")
     await ref_rows.create("sales", label="Sales")
-    assert await ref_rows.delete("sales") == 1
+    assert await ref_rows.boards_on("sales", is_default=False) == 1
+    assert await ref_rows.delete("sales") == 2
     assert (await transcript.get(on.id)).ref == ""
+    assert (await boards.get(board.id)).ref == ""
     assert (await transcript.get(editor.id)).ref == "sales", "editor chats go with the ref"
     assert await ref_rows.get("sales") is None
 

@@ -68,6 +68,23 @@ async def get(chat_id: str) -> Chat | None:
     return Chat(**row) if row else None
 
 
+async def rebind(chat_id: str, ref: str) -> bool:
+    """Move a question chat to another ref, only while nothing has been asked in it: one
+    statement, so a question arriving meanwhile cannot land on one ref and stay on another.
+    False when the chat is gone, is an editor chat, or has events."""
+    async with db.connect() as conn:
+        moved = await conn.execute(
+            sa.update(db.chats)
+            .where(
+                db.chats.c.id == chat_id,
+                db.chats.c.kind != "model",
+                ~sa.exists().where(db.events.c.chat_id == chat_id),
+            )
+            .values(ref=ref, updated_at=time.time())
+        )
+    return moved.rowcount == 1
+
+
 async def rename(chat_id: str, title: str) -> None:
     async with db.connect() as conn:
         await conn.execute(

@@ -1614,3 +1614,23 @@ async def test_a_run_is_deleted_with_its_folder_but_not_while_it_is_going(api, m
     assert removed.json() == {"removed": True}
     assert not folder.exists()
     assert (await api.get("/api/agents/weekly/runs")).json() == []
+
+
+async def test_a_chat_and_a_board_choose_their_ref_only_while_empty(api):
+    from praxis.core import boards, transcript
+    from praxis.core.events import Event
+
+    chat = (await api.post("/api/chats", json={"ref": "sales"})).json()
+    assert chat["ref"] == "sales"
+    assert (await api.put(f"/api/chats/{chat['id']}/ref", json={"ref": ""})).status_code == 200
+    await transcript.append(chat["id"], "t1", Event(type="done", data={}))
+    refused = await api.put(f"/api/chats/{chat['id']}/ref", json={"ref": "sales"})
+    assert refused.status_code == 409 and (await transcript.get(chat["id"])).ref == ""
+
+    board = (await api.post("/api/dashboard", json={"title": "B", "ref": "sales"})).json()
+    assert board["ref"] == "sales"
+    assert (await api.put(f"/api/dashboard/{board['id']}/ref", json={"ref": ""})).status_code == 200
+    await boards.add_tile(board["id"], "T", {"measures": ["a.b"]}, {"type": "kpi"})
+    assert (
+        await api.put(f"/api/dashboard/{board['id']}/ref", json={"ref": "x"})
+    ).status_code == 409

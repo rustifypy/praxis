@@ -10,6 +10,7 @@ import { Failure } from "./Failure";
 import { Menu } from "./Menu";
 import { NameDialog } from "./NameDialog";
 import { PageHeader } from "./PageHeader";
+import { RefChoice } from "./RefChoice";
 import { Tile } from "./Tile";
 
 /**
@@ -158,6 +159,15 @@ export function Dashboard({
         }`}
         actions={
           <>
+            <RefChoice
+              value={detail.ref}
+              locked={detail.tiles.length > 0}
+              onChange={async (ref) => {
+                await api.rebindDashboard(detail.id, ref);
+                setDetail({ ...detail, ref });
+                onListed();
+              }}
+            />
             {undo && (
               <Button
                 variant="subtle"
