@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useDismiss } from "../hooks";
 import * as api from "../refs";
-import type { DefaultMove, RefInfo, Refs } from "../refs";
+import type { DefaultMove, NewRef, RefInfo, Refs, Selectable, Selection } from "../refs";
 import { BrokenList } from "./Breakage";
 import { Button } from "./Button";
 import { Confirm } from "./Confirm";
@@ -20,14 +20,51 @@ export function NewRefDialog({
   refs: Refs;
   from: string;
   onCancel: () => void;
-  onCreate: (body: { name: string; label: string; from: string }) => Promise<void>;
+  onCreate: (body: NewRef & { name: string }) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [from, setFrom] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selection, setSelection] = useState<Selection>("everything");
+  const [offered, setOffered] = useState<Selectable | null>(null);
+  const [keys, setKeys] = useState<Set<string>>(new Set());
+  const [warehouse, setWarehouse] = useState("");
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
   const sheet = useDismiss<HTMLFormElement>(true, onCancel);
+
+  // What the source ref holds, read again when the source changes; a choice from another ref
+  // would name entities this one may not have.
+  useEffect(() => {
+    if (selection === "everything") return;
+    setOffered(null);
+    setKeys(new Set());
+    setChosen(new Set());
+    api
+      .selectable(from)
+      .then((found) => {
+        setOffered(found);
+        setWarehouse(found.warehouses[0]?.key ?? "");
+      })
+      .catch((e) => setError((e as Error).message));
+  }, [from, selection]);
+
+  const entities = offered?.warehouses.find((w) => w.key === warehouse)?.entities ?? [];
+  const missing = [
+    ...new Set(
+      entities.filter((e) => chosen.has(e.name)).flatMap((e) => e.needs.filter((n) => !chosen.has(n))),
+    ),
+  ].sort();
+  const toggle = (set: Set<string>, item: string) => {
+    const next = new Set(set);
+    if (next.has(item)) next.delete(item);
+    else next.add(item);
+    return next;
+  };
+  const empty =
+    (selection === "warehouses" && keys.size === 0) ||
+    (selection === "entities" && chosen.size === 0);
   const trimmed = name.trim();
   const malformed = trimmed !== "" && !NAME.test(trimmed);
 
@@ -35,7 +72,14 @@ export function NewRefDialog({
     if (!trimmed || malformed || busy) return;
     setBusy(true);
     try {
-      await onCreate({ name: trimmed, label: label.trim(), from });
+      await onCreate({
+        name: trimmed,
+        label: label.trim(),
+        from,
+        selection,
+        warehouses: selection === "warehouses" ? [...keys] : [],
+        entities: selection === "entities" ? [...chosen] : [],
+      });
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -98,12 +142,82 @@ export function NewRefDialog({
             ))}
           </select>
         </label>
+        <label>
+          Copies
+          <select value={selection} onChange={(e) => setSelection(e.target.value as Selection)}>
+            <option value="everything">Everything on it</option>
+            <option value="warehouses">Whole warehouses</option>
+            <option value="entities">Cubes and views of one warehouse</option>
+          </select>
+        </label>
+        {selection !== "everything" && !offered && !error && <p className="ref-note">Reading…</p>}
+        {selection === "warehouses" && offered && (
+          <fieldset className="ref-choose">
+            {offered.warehouses.map((w) => (
+              <label key={w.key} className="ref-check">
+                <input
+                  type="checkbox"
+                  checked={keys.has(w.key)}
+                  onChange={() => setKeys(toggle(keys, w.key))}
+                />
+                {w.label} <code>{w.key}</code>
+              </label>
+            ))}
+            {offered.warehouses.length === 0 && <p className="ref-note">It holds no warehouse's model.</p>}
+          </fieldset>
+        )}
+        {selection === "entities" && offered && (
+          <>
+            <label>
+              Warehouse
+              <select
+                value={warehouse}
+                onChange={(e) => {
+                  setWarehouse(e.target.value);
+                  setChosen(new Set());
+                }}
+              >
+                {offered.warehouses.map((w) => (
+                  <option key={w.key} value={w.key}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset className="ref-choose">
+              {entities.map((e) => (
+                <label key={e.name} className="ref-check">
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(e.name)}
+                    onChange={() => setChosen(toggle(chosen, e.name))}
+                  />
+                  <code>{e.name}</code>
+                  <span className="ref-optional">{e.kind}</span>
+                </label>
+              ))}
+            </fieldset>
+            {missing.length > 0 && (
+              <p className="ref-hint">
+                What you chose names {missing.join(", ")}, which {missing.length === 1 ? "is" : "are"} not
+                chosen.{" "}
+                <Button variant="link" onClick={() => setChosen(new Set([...chosen, ...missing]))}>
+                  Add what's needed
+                </Button>
+              </p>
+            )}
+          </>
+        )}
         {error && <p className="banner bad">{error}</p>}
         <footer>
           <Button onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={!trimmed || malformed || busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!trimmed || malformed || busy || empty || missing.length > 0}
+          >
             {busy ? "Creating…" : "Create"}
           </Button>
         </footer>

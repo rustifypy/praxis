@@ -12,6 +12,7 @@ from praxis.core import db
 from praxis.core import deployment as connection
 from praxis.core import refs as ref_rows
 from praxis.core.deployment import MAIN
+from praxis.modelstore import definitions
 from praxis.modelstore.client import RefBusy, StoreError, hidden
 from praxis.modelstore.editing import refs
 
@@ -153,10 +154,64 @@ async def test_a_draft_edit_during_the_compile_is_not_refused(store):
 # --- select ------------------------------------------------------------------------
 
 
-def test_everything_copies_every_file_and_nothing_else_is_offered_yet():
-    assert refs.select(MODEL, "everything") == (MODEL, "")
-    assert refs.select(MODEL, "warehouses")[1]
-    assert refs.select({}, "everything")[1]
+TWO = {
+    "cubes/shop/shop_orders.yml": (
+        "cubes:\n  - name: shop_orders\n    sql_table: orders\n    data_source: shop\n"
+        "    joins:\n      - name: shop_customers\n        relationship: many_to_one\n"
+        '        sql: "{CUBE}.customer_id = {shop_customers.id}"\n'
+    ),
+    "cubes/shop/shop_customers.yml": (
+        "cubes:\n  - name: shop_customers\n    sql_table: customers\n    data_source: shop\n"
+    ),
+    "cubes/shop/shop_regions.yml": (
+        'cubes:\n  - name: shop_regions\n    sql: "SELECT * FROM {shop_customers.sql()}"\n'
+        "    data_source: shop\n"
+    ),
+    "views/shop/shop_sales.yml": (
+        "views:\n  - name: shop_sales\n    cubes:\n      - join_path: shop_orders.shop_customers\n"
+        "        includes: '*'\n"
+    ),
+    "cubes/crm/crm_leads.yml": "cubes:\n  - name: crm_leads\n    sql_table: leads\n",
+}
+
+
+def test_everything_copies_every_file():
+    assert refs.select(TWO) == (TWO, "")
+    assert refs.select({})[1]
+
+
+def test_whole_warehouses_copy_their_folders_and_nothing_else():
+    files, refusal = refs.select(TWO, warehouses=["crm"])
+    assert refusal == "" and list(files) == ["cubes/crm/crm_leads.yml"]
+    assert "holds nothing of nope" in refs.select(TWO, warehouses=["crm", "nope"])[1]
+    assert "was removed" in refs.select(TWO, warehouses=["crm"], removed={"crm"})[1]
+
+
+def test_chosen_entities_must_bring_everything_they_name():
+    refusal = refs.select(TWO, entities=["shop_sales", "shop_orders"])[1]
+    # A view's join_path names both cubes; a join's target is needed too.
+    assert "`shop_sales` names `shop_customers`" in refusal
+    assert "`shop_orders` names `shop_customers`" in refusal
+    # `{shop_customers.sql()}` in a SQL field is a reference like any other.
+    assert "`shop_regions` names `shop_customers`" in refs.select(TWO, entities=["shop_regions"])[1]
+    files, refusal = refs.select(TWO, entities=["shop_sales", "shop_orders", "shop_customers"])
+    assert refusal == "" and set(files) == {
+        "views/shop/shop_sales.yml",
+        "cubes/shop/shop_orders.yml",
+        "cubes/shop/shop_customers.yml",
+    }
+
+
+def test_chosen_entities_are_one_warehouses_and_exist():
+    assert "one warehouse" in refs.select(TWO, entities=["shop_customers", "crm_leads"])[1]
+    assert "does not define shop_nope" in refs.select(TWO, entities=["shop_nope"])[1]
+    assert "was removed" in refs.select(TWO, entities=["crm_leads"], removed={"crm"})[1]
+    assert "not both" in refs.select(TWO, warehouses=["crm"], entities=["crm_leads"])[1]
+
+
+def test_named_by_ignores_cubes_own_globals():
+    entity = definitions.read(TWO)[0]["shop_orders"]
+    assert definitions.named_by(entity) == {"shop_customers"}
 
 
 # --- core.refs: names, rows, the pointer ---------------------------------------------

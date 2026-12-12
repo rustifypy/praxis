@@ -31,6 +31,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 
+from .. import definitions
 from ..client import ModelStore, RefBusy, StoreError, throwaway
 from . import impact
 
@@ -209,13 +210,57 @@ async def save(
                 await store.delete_ref(checked)
 
 
-def select(files: dict[str, str], selection: str) -> tuple[dict[str, str], str]:
-    """What a new ref copies from its source: `(files, refusal)`.
+def select(
+    files: dict[str, str],
+    *,
+    warehouses: list[str] | None = None,
+    entities: list[str] | None = None,
+    removed: set[str] | frozenset[str] = frozenset(),
+) -> tuple[dict[str, str], str]:
+    """What a new ref copies from its source: `(files, refusal)`. The one definition of a
+    selection, so the route and the picker cannot disagree about one.
 
-    Only "everything" for now; whole warehouses and chosen cubes and views of one, with closure
-    refused rather than filled in, arrive with warehouses."""
-    if selection != "everything":
-        return {}, f"unknown selection {selection!r}"
-    if not files:
+    Neither list: everything. `warehouses`: every file under each key's folders — always
+    self-contained, since a join or view across warehouses is refused at edit time. `entities`:
+    those cubes and views of one warehouse, and everything they name must be chosen too. A
+    missing name is refused, never filled in, with what needs it: Cube would refuse the model
+    anyway, and a ref quietly larger than what was ticked is a surprise."""
+    if warehouses is not None and entities is not None:
+        return {}, "choose warehouses or entities, not both"
+    if warehouses is not None:
+        if gone := sorted(set(warehouses) & removed):
+            return {}, f"{', '.join(gone)} was removed"
+        folders = {key: (f"cubes/{key}/", f"views/{key}/") for key in warehouses}
+        out = {
+            path: text
+            for path, text in files.items()
+            if any(path.startswith(f) for f in folders.values())
+        }
+        if empty := sorted(k for k, f in folders.items() if not any(p.startswith(f) for p in out)):
+            return {}, f"the ref it would copy holds nothing of {', '.join(empty)}"
+    elif entities is not None:
+        defined, _ = definitions.read(files)
+        if unknown := sorted(set(entities) - set(defined)):
+            return {}, f"the ref it would copy does not define {', '.join(unknown)}"
+        keys = {definitions.warehouse_of(name) for name in entities}
+        if len(keys) > 1:
+            return (
+                {},
+                "chosen cubes and views come from one warehouse; choose whole warehouses instead",
+            )
+        if gone := sorted(keys & removed):
+            return {}, f"{', '.join(gone)} was removed"
+        chosen = set(entities)
+        missing = [
+            f"`{name}` names `{needed}`, which is not selected"
+            for name in sorted(chosen)
+            for needed in sorted(definitions.named_by(defined[name]) & set(defined) - chosen)
+        ]
+        if missing:
+            return {}, "; ".join(missing)
+        out = {defined[name].file: files[defined[name].file] for name in chosen}
+    else:
+        out = dict(files)
+    if not out:
         return {}, "the ref it would copy holds no model files"
-    return dict(files), ""
+    return out, ""

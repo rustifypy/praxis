@@ -70,6 +70,36 @@ def read(files: dict[str, str]) -> tuple[dict[str, Definition], list[str]]:
     return entities, errors
 
 
+# `{CUBE}`, `{FILTER_PARAMS.…}` and the like are Cube's own; anything else in braces is an entity.
+_REFERENCE = re.compile(r"\{([_a-zA-Z][_a-zA-Z0-9]*)(?:\.[^{}]*)?\}")
+_CUBE_GLOBALS = frozenset(
+    {"CUBE", "FILTER_PARAMS", "FILTER_GROUP", "SECURITY_CONTEXT", "SQL_UTILS", "COMPILE_CONTEXT"}
+)
+
+
+def named_by(entity: Definition) -> set[str]:
+    """Every other entity this one cannot compile without: a join's target, each cube on a view's
+    `join_path`, an `extends` parent, and any `{name}` or `{name.member}` in a SQL field. A name
+    the model does not define is returned too; the caller intersects with what exists."""
+    found = set(entity.collection("joins"))
+    for entry in entity.body.get("cubes") or []:
+        if isinstance(entry, dict) and isinstance(entry.get("join_path"), str):
+            found |= set(entry["join_path"].split("."))
+    pending: list = [entity.body]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            pending += item.values()
+        elif isinstance(item, list):
+            pending += item
+        elif isinstance(item, str):
+            found |= {m for m in _REFERENCE.findall(item) if m not in _CUBE_GLOBALS}
+    if isinstance(extends := entity.body.get("extends"), str):
+        found.add(extends.strip("{} "))
+    found.discard(entity.name)
+    return found
+
+
 # --- names -----------------------------------------------------------------
 #
 # Every generated name is a pure function of the warehouse key and what introspection read, so a

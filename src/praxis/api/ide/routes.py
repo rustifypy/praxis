@@ -203,7 +203,12 @@ async def create_ref(body: NewRef) -> dict:
                 409, f"there are already {ref_rows.MAX_REFS} refs; delete one to make another"
             )
         source = await controller.resolved(store, body.from_ref)
-        files, refusal = refs.select(await store.files(source, refresh=True), body.selection)
+        files, refusal = refs.select(
+            await store.files(source, refresh=True),
+            warehouses=body.warehouses if body.selection == "warehouses" else None,
+            entities=body.entities if body.selection == "entities" else None,
+            removed=await warehouses.removed_keys(),
+        )
         if refusal:
             raise HTTPException(400, refusal)
         # A draft left by a ref of this name that was deleted elsewhere must not be read as this
@@ -304,6 +309,36 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
             await workspace.forget(store, ref)
     state.reloaded(request.app)
     return {"ref": ref, "deleted": True, "uses": found}
+
+
+@router.get("/refs/{ref}/selectable")
+async def selectable(ref: str) -> dict:
+    """What a new ref may copy from this one, by warehouse, for the new-ref picker. Each entity
+    carries `needs`: every entity it names, transitively, so ticking what is needed is a union
+    and the closure rule stays `definitions.named_by`, asked here and in `refs.select` alike."""
+    async with controller.store() as store:
+        source = await controller.resolved(store, ref)
+        defined, _ = definitions.read(await store.files(source))
+    labels = {w.key: w.label for w in await warehouses.listed()}
+    direct = {name: definitions.named_by(entity) & set(defined) for name, entity in defined.items()}
+    grouped: dict[str, list[dict]] = {}
+    for name in sorted(defined):
+        needs, pending = set(), list(direct[name])
+        while pending:
+            if (next_ := pending.pop()) not in needs and next_ != name:
+                needs.add(next_)
+                pending += direct[next_]
+        grouped.setdefault(definitions.warehouse_of(name), []).append(
+            {"name": name, "kind": defined[name].kind, "needs": sorted(needs)}
+        )
+    return {
+        "ref": source,
+        "warehouses": [
+            {"key": key, "label": labels.get(key, key), "entities": entities}
+            for key, entities in sorted(grouped.items())
+            if key in labels
+        ],
+    }
 
 
 @router.get("/refs/{ref}/rejected")

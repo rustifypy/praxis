@@ -191,8 +191,33 @@ const refPath = (ref: string) => `/api/ide/refs/${encodeURIComponent(ref)}`;
 export const refs = () => json<Refs>("/api/ide/refs");
 
 /** A new ref is a copy of `from` (blank: the default) and is related to nothing afterwards. */
-export const createRef = (body: { name: string; label?: string; description?: string; from?: string }) =>
-  post("/api/ide/refs", body) as Promise<Refs>;
+/** What a new ref copies: everything, whole warehouses, or one warehouse's cubes and views. */
+export type Selection = "everything" | "warehouses" | "entities";
+
+export interface NewRef {
+  name: string;
+  label?: string;
+  description?: string;
+  from?: string;
+  selection?: Selection;
+  warehouses?: string[];
+  entities?: string[];
+}
+
+export const createRef = (body: NewRef) => post("/api/ide/refs", body) as Promise<Refs>;
+
+/** A ref's cubes and views by warehouse. `needs` is every entity one names, transitively, so
+ *  "what is missing" is a set difference and the rule stays on the server. */
+export interface Selectable {
+  ref: string;
+  warehouses: {
+    key: string;
+    label: string;
+    entities: { name: string; kind: "cube" | "view"; needs: string[] }[];
+  }[];
+}
+
+export const selectable = (ref: string) => json<Selectable>(`${refPath(ref)}/selectable`);
 
 export const updateRef = (ref: string, body: { label?: string; description?: string }) =>
   json<Refs>(refPath(ref), { method: "PATCH", body: JSON.stringify(body) });

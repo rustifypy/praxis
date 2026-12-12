@@ -4,12 +4,14 @@
 instead of acting on a ref nobody meant.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class NewRef(BaseModel):
-    """A new ref, copied from another. `selection` is what it copies; only "everything" until
-    there are warehouses to choose between."""
+    """A new ref, copied from another. `selection` is what it copies: everything, the
+    `warehouses` listed, or the `entities` listed (one warehouse's cubes and views)."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -18,7 +20,9 @@ class NewRef(BaseModel):
     description: str = ""
     # `from`, the word the plan and the form use; a Python keyword, hence the alias.
     from_ref: str = Field(default="", alias="from")
-    selection: str = "everything"
+    selection: Literal["everything", "warehouses", "entities"] = "everything"
+    warehouses: list[str] = []
+    entities: list[str] = []
 
 
 class RefPatch(BaseModel):
