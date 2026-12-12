@@ -38,4 +38,4 @@ Everything about an Agent — definition, runs, event logs, artifacts, Gate stat
 ## Elsewhere in `DATA_DIR`
 
 - `jobs.lock` — one model-build job at a time, machine-wide.
-- `drafts/<ref>/` — the model editor's working copy of each branch.
+- `drafts/<ref>/` — the model editor's working copy of each ref.

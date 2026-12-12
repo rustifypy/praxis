@@ -1,28 +1,32 @@
-"""`publish.install` — the candidate ref, which is what makes a rebuild non-destructive.
+"""`publish.install` — the check ref, which is what makes a rebuild non-destructive, and the
+scope, which is what lets one warehouse be rebuilt without touching another.
 
 Re-running the cubes step used to unlink every `*.yml` in the served model and write the new
-one over it, so a model Cube then refused left nothing running. Now the rebuild is a commit on
-a ref nothing is querying, and `ref` moves only once Cube has compiled it. No store and no
-container: respx answers, and `check` is stubbed to be the verdict.
+one over it, so a model Cube then refused left nothing running. Now the rebuild is saved to a
+check ref nothing is querying, and the ref is saved only once Cube has compiled it. No store and
+no container: a fake store holds the refs, and `check` is stubbed to be the verdict.
 """
 
-import httpx
-import pytest
-import respx
+import re
 
-from praxis.core.deployment import Deployment
+import pytest
+
+from praxis.modelstore.editing import drafts
 from praxis.modelstore.modelgen import publish
 
-URL = "http://store:8000"
-FILES = {"cubes/album.yml": "cubes:\n- name: album\n"}
+ALBUM = "cubes/shop/shop_album.yml"
+FILES = {ALBUM: "cubes:\n- name: shop_album\n"}
+OTHER = {"cubes/crm/crm_people.yml": "cubes:\n- name: crm_people\n"}
+CHECK = r"check-[0-9a-f]{8}"
 
 
 @pytest.fixture
-def configured(monkeypatch):
-    async def deployment():
-        return Deployment(store_url=URL, store_token="w")
-
-    monkeypatch.setattr("praxis.modelstore.client.current", deployment)
+def store(monkeypatch, model_store, opening):
+    held = model_store(
+        main={"cubes/shop/shop_old.yml": "cubes:\n- name: shop_old\n", **OTHER}, sales={}
+    )
+    monkeypatch.setattr(publish, "open_store", opening(held))
+    return held
 
 
 @pytest.fixture
@@ -30,10 +34,12 @@ def verdict(monkeypatch):
     """`check` is the only thing that decides, so the test sets it and watches the writes."""
     seen: dict = {}
 
-    def compiles(compiled: bool):
+    def compiles(compiled: bool, meanwhile=None):
         async def check(**kwargs):
             seen.update(kwargs)
-            return publish.Validation(compiled=compiled, entities=["album"])
+            if meanwhile:
+                await meanwhile()
+            return publish.Validation(compiled=compiled, entities=["shop_album"])
 
         monkeypatch.setattr(publish, "check", check)
         return seen
@@ -41,105 +47,92 @@ def verdict(monkeypatch):
     return compiles
 
 
-def routes(
-    candidate_exists: bool = False,
-    carries: dict | None = None,
-    write_answer: httpx.Response | None = None,
-):
-    """The store as `install` uses it, and the calls back so order can be asserted.
-
-    A replace is a listing, one write per file, and one commit — the store takes no bulk write,
-    so `carries` is what the candidate already holds and therefore what has to be removed.
-    """
-    listed = [{"path": p, "size": 1, "modified": 0.0} for p in carries or {}]
-    respx.get(f"{URL}/refs/{publish.CANDIDATE}/tree").mock(
-        return_value=httpx.Response(200, json={"ref": publish.CANDIDATE, "rev": 1, "files": listed})
-    )
-    respx.get(f"{URL}/refs/{publish.CANDIDATE}").mock(
-        return_value=httpx.Response(
-            200, json={"ref": publish.CANDIDATE, "sha": "aaa", "rev": 1, "dirty": False}
-        )
-    )
-    return {
-        "delete": respx.delete(f"{URL}/refs/{publish.CANDIDATE}").mock(
-            return_value=httpx.Response(204)
-            if candidate_exists
-            else httpx.Response(404, json={"error": "unknown ref: candidate"})
-        ),
-        "create": respx.post(f"{URL}/refs").mock(
-            return_value=httpx.Response(
-                201, json={"ref": publish.CANDIDATE, "sha": "aaa", "rev": 1, "dirty": False}
-            )
-        ),
-        "replace": respx.put(url__startswith=f"{URL}/refs/{publish.CANDIDATE}/files/").mock(
-            return_value=write_answer
-            or httpx.Response(200, json={"ref": publish.CANDIDATE, "rev": 2, "changed": True})
-        ),
-        "commit": respx.post(f"{URL}/refs/{publish.CANDIDATE}/commit").mock(
-            return_value=httpx.Response(
-                200, json={"ref": publish.CANDIDATE, "sha": "bbb", "files": []}
-            )
-        ),
-        "merge": respx.post(f"{URL}/refs/{publish.CANDIDATE}/merge").mock(
-            return_value=httpx.Response(200, json={"ref": "main", "sha": "ccc", "rev": 3})
-        ),
-    }
-
-
-@respx.mock
-async def test_a_model_that_compiles_lands_on_main(configured, verdict):
+async def test_a_model_that_compiles_replaces_only_its_warehouses_folders(store, verdict):
     seen = verdict(True)
-    call = routes()
 
-    result = await publish.install(FILES, message="cubes — 1 cube")
+    result = await publish.install(FILES, scope="shop", ref="main")
 
-    assert result.compiled and not result.candidate
-    assert call["create"].called and call["replace"].called
-    # Validated at the candidate, never at main: main is what everything else is querying.
-    assert seen["ref"] == publish.CANDIDATE
-    assert call["merge"].called
-    # The ref being merged is the route, not a field in a body.
-    assert call["merge"].calls[0].request.url.path == f"/refs/{publish.CANDIDATE}/merge"
-    # Deleted twice: the leftover check on the way in, and the cleanup on the way out.
-    assert call["delete"].call_count == 2
+    assert result.compiled and not result.rejected_at
+    # Checked on a fresh throwaway ref, which is deleted afterwards, never at main.
+    assert re.fullmatch(CHECK, seen["ref"])
+    assert seen["scope"] == "shop"
+    assert seen["ref"] in store.dropped
+    # The other warehouse is untouched, and the old build of this one is gone.
+    assert store.refs["main"] == {**OTHER, **FILES}
 
 
-@respx.mock
-async def test_a_model_cube_refuses_never_reaches_main(configured, verdict):
+async def test_an_empty_set_removes_one_warehouse(store, verdict):
+    verdict(True)
+    await publish.install({}, scope="shop", ref="main")
+    assert store.refs["main"] == OTHER
+
+
+async def test_another_ref_is_never_touched(store, verdict):
+    verdict(True)
+    await publish.install(FILES, scope="shop", ref="sales")
+    assert store.refs["sales"] == FILES
+    assert "cubes/shop/shop_old.yml" in store.refs["main"]
+
+
+async def test_a_model_cube_refuses_never_reaches_its_ref(store, verdict):
     """The whole point. Nothing that answers a query has moved, and the rejected YAML is still
     readable at the ref the failure names."""
-    verdict(False)
-    call = routes()
+    seen = verdict(False)
+    before = dict(store.refs["main"])
 
-    result = await publish.install(FILES)
+    result = await publish.install(FILES, scope="shop", ref="main")
 
     assert not result.compiled
-    assert result.candidate == publish.CANDIDATE
-    assert not call["merge"].called
-    # Left in place rather than cleaned up — until the next attempt replaces it.
-    assert call["delete"].call_count == 1
+    assert result.rejected_at == seen["ref"]
+    assert store.refs["main"] == before
+    # Kept for reading; the sweep is what removes it.
+    assert seen["ref"] in store.refs
 
 
-@respx.mock
-async def test_a_leftover_candidate_is_deleted_rather_than_written_on_top_of(configured, verdict):
-    """A candidate from a previous rejection has diverged from main. Committing onto it would
-    make the merge a real three-way one, which is how a stale side comes quietly back."""
+async def test_two_builds_never_share_a_check_ref(store, verdict):
+    seen = verdict(False)
+    first = (await publish.install(FILES, scope="shop", ref="main")).rejected_at
+    second = (await publish.install(FILES, scope="shop", ref="main")).rejected_at
+    assert first != second and seen["ref"] == second
+
+
+async def test_a_save_landing_during_the_build_is_not_overwritten(store, verdict):
+    """The other warehouses' files were read before the check; a save in between would be lost
+    if the build wrote what it read."""
+
+    async def someone_saves():
+        await store.put_model("main", {**store.refs["main"], "views/crm/crm_v.yml": "v"}, if_rev=1)
+
+    verdict(True, meanwhile=someone_saves)
+    with pytest.raises(publish.Moved, match="saved while this build ran"):
+        await publish.install(FILES, scope="shop", ref="main")
+    assert "views/crm/crm_v.yml" in store.refs["main"]
+
+
+async def test_a_clean_draft_of_the_ref_follows_the_build(store, verdict):
     verdict(True)
-    call = routes(candidate_exists=True)
-
-    await publish.install(FILES)
-
-    assert call["delete"].calls[0].request.url.path.endswith(publish.CANDIDATE)
-    assert call["create"].called, "recreated from main, so the merge is the candidate's own tree"
+    drafts.sync("main", dict(store.refs["main"]), 1)
+    await publish.install(FILES, scope="shop", ref="main")
+    assert drafts.files("main") == {**OTHER, **FILES}
+    assert drafts.origin_at("main").rev == 2
 
 
-@respx.mock
-async def test_a_store_that_will_not_take_the_model_is_not_reported_as_a_compile_error(
-    configured, verdict
-):
-    """A path the store refuses is a bug in what was emitted, and it has to arrive with the
-    store's own reason rather than as "Cube rejected the model"."""
+async def test_a_draft_keeps_its_edits_in_other_warehouses_folders(store, verdict):
     verdict(True)
-    routes(write_answer=httpx.Response(400, json={"error": "'cubes/a.txt' must be cubes/*.yml"}))
-    with pytest.raises(Exception, match="cubes/a.txt"):
-        await publish.install({"cubes/a.txt": "x"})
+    drafts.sync("main", dict(store.refs["main"]), 1)
+    drafts.save("main", "views/crm/crm_mine.yml", "views: []\n")
+    await publish.install(FILES, scope="shop", ref="main")
+    assert "views/crm/crm_mine.yml" in drafts.files("main")
+    assert "cubes/shop/shop_old.yml" not in drafts.files("main")
+    # It was at the ref's rev, so it moves with it and the edit saves normally afterwards.
+    assert drafts.origin_at("main").rev == 2
+    assert drafts.changes("main").write == {"views/crm/crm_mine.yml": "views: []\n"}
+
+
+async def test_a_draft_already_behind_stays_stale(store, verdict):
+    """Its edits were made against an older model; re-stamping it would let them overwrite
+    whatever landed in between."""
+    verdict(True)
+    drafts.sync("main", dict(store.refs["main"]), 0)
+    await publish.install(FILES, scope="shop", ref="main")
+    assert drafts.origin_at("main").rev == 0

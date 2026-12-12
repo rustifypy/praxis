@@ -13,8 +13,31 @@ how anything works.
 ### What a deployment is
 
 **Deployment**:
-The one connected database, together with the addresses that serve it. There is exactly one.
+The addresses that serve the model and the secrets they share, together with every **Warehouse**
+the model reads. There is exactly one.
 _Avoid_: source, connection, environment, instance
+
+**Warehouse**:
+One database the model reads, with its settings. A deployment holds one or more; this version
+connects one. Its cubes are Cube's data source of the same name.
+_Avoid_: source, data source, connection, database — "data source" is Cube's word for what a
+warehouse is declared as, and the other three each meant the whole deployment once
+
+**Key**:
+A warehouse's short, permanent name: a lowercase letter and up to nine more letters or digits.
+It is the folder its model lives in (`cubes/<key>/`, `views/<key>/`), the start of every cube and
+view name (`<key>_orders`), and the data source those cubes declare. Fixed once stored, because
+every saved query names it.
+_Avoid_: id, slug, name — the **Label** is the name a person reads
+
+**Label**:
+What a warehouse or a ref is called on screen. Free to change; nothing refers to it.
+_Avoid_: title, display name
+
+**Pending**:
+A warehouse whose settings changed after the running deployment last proved it could query it.
+Settled by a check that passes; the fix is to run the semantic hand-over again.
+_Avoid_: unapplied, dirty, out of date
 
 **Semantic deployment**:
 The model store and the Cube behind it, reached at a single address. Cube has no address of its
@@ -22,7 +45,8 @@ own.
 _Avoid_: Cube, the cube service, the semantic service
 
 **Store**:
-The model store: owner of the data model's files and their history, and the only door to Cube.
+The model store: owner of the data model's files, every ref of them, and the only door to Cube.
+It keeps no history: a ref holds its current model and nothing earlier.
 _Avoid_: repo, model service, registry
 
 The word points at two sizes of thing, and both are correct. **A Store** is the service — one of
@@ -70,36 +94,49 @@ _Avoid_: built, compiled, live, deployed
 ### The model
 
 **Ref**:
-A named version of the data model, compiled and served independently of every other. **Branch** is
-the word the UI uses for one, and the two are the same thing — the glossary says both rather than
-contradicting the screen.
-_Avoid_: branch *in code*. A local git branch is a different thing, and handing one to something
-expecting a **Ref** is a live bug rather than a synonym
+A named, whole copy of the data model, compiled and served independently of every other. Refs
+are peers: none is made from another after it is created, none is merged into another, and the
+store keeps no history of one — only its current **Rev**. `main` is a ref like any other, edited
+and saved the same way; it is the one that cannot be deleted.
+_Avoid_: branch, edition — both imply a ref descends from another and returns to it; version —
+that is a **Rev**
 
-**Candidate**:
-The throwaway **Ref** a rebuilt model lands on, so it can be compiled and refused without
-touching what is **Serving**.
+**Rev**:
+A **Ref**'s revision number, which moves on every **Save** that changes something. What a
+**Draft** was opened at, and so what makes a save over someone else's a refusal rather than a
+silent overwrite.
+_Avoid_: sha, commit — there is no git in the store
 
-**Preview**:
-The throwaway **Ref** an *unsaved* change set is compiled on, so Save can ask Cube a question
-without committing anything. Created from the branch being edited and deleted immediately.
-_Avoid_: **Candidate** — that one is a rebuild landing, this one is a question being asked
+**Default ref**:
+The **Ref** a new chat, a dashboard, an Agent's Run and a model build use when they name none.
+A pointer on the deployment row, moved deliberately and checked against saved queries first;
+`main` when it is unset or names a ref the store no longer has.
+_Avoid_: main — main is a ref, and the default may be another; production, live
+
+**Throwaway ref**:
+A `check-…` or `probe-…` **Ref** praxis makes underneath something else and sweeps: a Save
+compiles a draft on a `check-` ref before storing it, and `read` probes the warehouse on a
+`probe-` one. Never listed, never named by a person, and every route answers 404 for one. A
+build Cube refuses keeps its `check-` ref so the rejected model can be read.
+_Avoid_: candidate, preview — the two names the same thing had when one was a rebuild landing
+and the other a question being asked
 
 **Draft**:
 A **Ref**'s model files on this machine while they are being edited, beside a copy of what the
-store had when they were last synced — its **Origin**. A draft holds no history: the store owns
-every commit, so a draft is a working copy and never a second source of truth.
-_Avoid_: workspace, working tree, checkout, local branch, clone — there is no git on this side
+store had at the **Rev** they were opened from — its **Origin**. A draft holds no history, and it
+is a working copy, never a second source of truth.
+_Avoid_: workspace, working tree, checkout, clone — there is no git on either side
 
 **Origin**:
-What the store held for a **Draft**'s **Ref** at the revision it was last synced from. What makes
-an edit reversible and staleness a comparison rather than a guess.
+What the store held for a **Draft**'s **Ref** at the **Rev** it was opened from. What makes an
+edit reversible and staleness a comparison rather than a guess.
 _Avoid_: base, head, remote — the first is the browser's old word for it, the last two imply git
 
-**Publish**:
-Sending a **Draft**'s changes to its **Ref** as one commit, and landing it. This is the deploy.
-_Avoid_: push — nothing is pushed anywhere, the store is asked over HTTP; save, sync, commit —
-the first two happen on this machine only and the third is what the store does when asked
+**Save**:
+Storing a **Draft** as its **Ref**'s next **Rev**, whole: compiled on a **Throwaway ref** first,
+checked against saved queries, then written in one request. This is the deploy, and the only way
+a ref changes. **Validate** is the same check without the write.
+_Avoid_: publish, commit, merge, push — each names a step of the git flow this replaced
 
 **Unsaved**:
 Text typed into the editor and not yet written to the **Draft**. It exists in one tab and nowhere
@@ -109,7 +146,7 @@ _Avoid_: staged — the browser held a checked-but-uncommitted set under that na
 
 **Proposal**:
 A model file the editor agent wants written, waiting for a person to accept it. It is on no
-**Ref** — the agent commits nothing.
+**Ref** — the agent saves nothing.
 _Avoid_: edit, change — both imply it has happened
 
 ### Agents

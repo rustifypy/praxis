@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import * as api from "../api";
 import { applyEvent } from "../events";
-import * as sourcesApi from "../sources";
+import * as refsApi from "../refs";
 import type { Item } from "../types";
 
 import { Button } from "./Button";
@@ -27,7 +27,7 @@ export function EditorChat({
   reviewed,
   onReview,
 }: {
-  /** The branch being edited. Not `ref`, which React reserves. */
+  /** The ref being edited. Not `ref`, which React reserves. */
   modelRef: string;
   textOf: (path: string) => string;
   reviewed: Set<string>;
@@ -41,7 +41,7 @@ export function EditorChat({
   const abort = useRef<AbortController | null>(null);
   const tail = useRef<HTMLDivElement>(null);
 
-  // A branch switch starts a new conversation.
+  // A ref switch starts a new conversation.
   useEffect(() => {
     setChat(null);
     setItems([]);
@@ -59,11 +59,21 @@ export function EditorChat({
     setQuestion("");
     const controller = new AbortController();
     abort.current = controller;
-    try {
-      const id = chat ?? (await sourcesApi.createEditChat(modelRef)).id;
+    const turn = async (id: string) => {
       setChat(id);
-      for await (const event of sourcesApi.sendEditMessage(id, text, controller.signal)) {
+      for await (const event of refsApi.sendEditMessage(id, text, controller.signal)) {
         setItems((prev) => applyEvent(prev, event));
+      }
+    };
+    try {
+      try {
+        await turn(chat ?? (await refsApi.createEditChat(modelRef)).id);
+      } catch (e) {
+        // The chat went with its ref (deleted and made again elsewhere): start a new one once.
+        // A 410 is the ref itself being gone, which a new chat cannot fix.
+        if (!(chat && e instanceof api.HttpError && e.status === 404)) throw e;
+        setItems([]);
+        await turn((await refsApi.createEditChat(modelRef)).id);
       }
     } catch (e) {
       if (!controller.signal.aborted) setError((e as Error).message);
@@ -94,7 +104,7 @@ export function EditorChat({
           }
         >
           It reads before it proposes, and it saves nothing — every change comes back as a diff
-          for you to accept. It cannot commit or merge.
+          for you to accept. It cannot save.
         </Empty>
       ) : (
         <div className="edchat-log">

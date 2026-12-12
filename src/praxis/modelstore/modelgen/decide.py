@@ -8,7 +8,8 @@ from functools import cache
 from pydantic import BaseModel, Field
 
 from ...core.llm import build_model
-from .build import AGGREGATIONS, Menu, ViewRoot
+from .. import definitions
+from .build import AGGREGATIONS, Menu, Naming, ViewRoot
 from .warehouse import Schema, Table
 
 # --- what the model is allowed to say --------------------------------------
@@ -44,7 +45,6 @@ class CubeDecision(BaseModel):
 class ViewCube(BaseModel):
     join_path: str = Field(description="Exactly one of the offered join paths.")
     includes: list[str] = Field(description="Member names available at that path.")
-    prefix: bool = Field(default=False, description="True for joined cubes to avoid name clashes.")
 
 
 class FolderDecision(BaseModel):
@@ -182,12 +182,14 @@ def views_prompt(roots: list[ViewRoot], enriched: dict[str, CubeDecision]) -> st
         "- Every join_path in ONE view must start with that view's root. Paths listed under "
         "different roots belong in different views — mixing them loses members.\n"
         "- Use join_path values exactly as offered, and only member names listed for that path.\n"
-        "- Set prefix: true for joined cubes so names cannot clash.\n"
+        "- A joined cube's members keep their names; one that clashes is renamed "
+        "<table>_<member> for you. Name folder members either way.\n"
         "- Group members into folders a business user would recognise.\n"
         "- ai_context must say when to prefer this view over another, and name any measure "
         "that could be confused with a different one.\n"
         "- One view per coherent business surface. Two or three is usually right; do not "
-        "produce a view per table."
+        "produce a view per table.\n"
+        "- Name a view in snake_case without any prefix; the warehouse's key is added."
     )
 
 
@@ -206,27 +208,44 @@ class MeasureRule:
 @dataclass
 class MeasureContext:
     columns: set[str]
+    # The cube's dimension names as emitted, which is what a measure's name must not take.
     members: set[str]
     candidates: set[str]
     seen: set[str]
+    naming: Naming
 
 
 IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_]*"
 SQL_WORDS = frozenset(
     {"CONCAT", "COALESCE", "CASE", "WHEN", "THEN", "ELSE", "END", "NULLIF", "CAST", "AS"}
 )
+# A quoted identifier, or a bare one. String literals are skipped by matching them first.
+TOKEN = re.compile(r"'(?:[^']|'')*'|\"((?:[^\"]|\"\")+)\"|`((?:[^`]|``)+)`|" + IDENTIFIER)
 
 
-def qualify_expression(expression: str, columns: set[str]) -> str | None:
-    """Prefix this table's columns with {CUBE}, or None if a foreign column is named."""
-    words = set(re.findall(IDENTIFIER, expression))
-    if {word for word in words if word.upper() not in SQL_WORDS and word not in columns}:
-        return None
-    return re.sub(
-        IDENTIFIER,
-        lambda m: f"{{CUBE}}.{m.group()}" if m.group() in columns else m.group(),
-        expression,
-    )
+def qualify_expression(expression: str, columns: set[str], driver: str = "") -> str | None:
+    """Qualify and quote this table's columns, or None if anything else is named.
+
+    A column may be written bare or quoted, so `Order Total` is reachable at all; it is emitted
+    as `{CUBE}."Order Total"`, quoted for `driver`, because Cube passes an expression through
+    verbatim."""
+    foreign = False
+
+    def one(match: re.Match) -> str:
+        nonlocal foreign
+        text = match.group()
+        if text.startswith("'"):
+            return text
+        quoted = match.group(1) or match.group(2)
+        name = quoted.replace('""', '"').replace("``", "`") if quoted else text
+        if name in columns:
+            return f"{{CUBE}}.{definitions.quote(driver, name)}"
+        if quoted or name.upper() not in SQL_WORDS:
+            foreign = True
+        return text
+
+    qualified = TOKEN.sub(one, expression)
+    return None if foreign else qualified
 
 
 MEASURE_RULES: tuple[MeasureRule, ...] = (
@@ -243,12 +262,20 @@ MEASURE_RULES: tuple[MeasureRule, ...] = (
     MeasureRule(
         "expression",
         "expression references columns of another table",
-        lambda m, ctx: not m.expression or qualify_expression(m.expression, ctx.columns),
+        lambda m, ctx: (
+            not m.expression
+            or qualify_expression(m.expression, ctx.columns, ctx.naming.driver) is not None
+        ),
     ),
     MeasureRule(
         "name",
         "not a usable member name",
-        lambda m, ctx: bool(m.name) and m.name.replace("_", "").isalnum(),
+        lambda m, ctx: bool(definitions.IDENT.match(m.name or "")),
+    ),
+    MeasureRule(
+        "alias",
+        "too long: the database would truncate its alias",
+        lambda m, ctx: definitions.alias_fits("c_00000000", m.name, ctx.naming.driver),
     ),
     MeasureRule(
         "duplicate",
@@ -259,22 +286,27 @@ MEASURE_RULES: tuple[MeasureRule, ...] = (
     MeasureRule(
         "shadowing",
         "name belongs to a different dimension",
-        lambda m, ctx: m.name not in ctx.members or m.name == m.column,
+        lambda m, ctx: m.name not in ctx.members or m.name == ctx.naming.member(m.column),
     ),
 )
 
 
 def validate_cube(
-    decision: CubeDecision, table: Table, menu: Menu
+    decision: CubeDecision, table: Table, menu: Menu, naming: Naming
 ) -> tuple[CubeDecision, list[str]]:
-    """Drop anything the table does not support. Returns the decision and the refusals."""
+    """Drop anything the table does not support. Returns the decision and the refusals.
+
+    Documentation is keyed by column, as the prompt shows them; `publish.apply_cube` finds the
+    member each column became."""
+    documentable = {column.name for column in table.columns if column.name not in table.key_columns}
     context = MeasureContext(
         columns={column.name for column in table.columns},
-        members={column.name for column in table.columns if column.name not in table.key_columns},
+        members={naming.member(name) for name in documentable},
         candidates={entry.column for entry in menu.for_cube(table.name)},
         seen=set(),
+        naming=naming,
     )
-    decision.members = [member for member in decision.members if member.name in context.members]
+    decision.members = [member for member in decision.members if member.name in documentable]
 
     rejected: list[str] = []
     kept = []
@@ -285,7 +317,9 @@ def validate_cube(
             continue
         context.seen.add(measure.name)
         if measure.expression:
-            measure.expression = qualify_expression(measure.expression, context.columns)
+            measure.expression = qualify_expression(
+                measure.expression, context.columns, naming.driver
+            )
         kept.append(measure)
     decision.measures = kept
     return decision, rejected
@@ -317,8 +351,6 @@ def validate_paths(
         if terminal in reached:
             rejected.append(f"view {view.name}: {terminal} already reached by another path")
             continue
-        # Joined cubes must be prefixed, or their members collide with the root's.
-        entry.prefix = entry.join_path != root
         entry.includes = [name for name in entry.includes if name in available[entry.join_path]]
         if not entry.includes:
             continue
@@ -328,50 +360,96 @@ def validate_paths(
 
 
 def exposed_members(view: ViewDecision) -> list[tuple[str, str, str, str]]:
-    """(join_path, member, exposed name, alias) for every member a view publishes."""
+    """(join_path, member, exposed name, alias) for every member a view publishes, read off a
+    view as `validate_views` emitted it: entity names in the path, member names in `includes`.
+
+    A view never uses `prefix`. A member that would clash with one already exposed is aliased
+    `<table>_<member>`; one whose alias would still clash, or would not fit, is not published."""
     out: list[tuple[str, str, str, str]] = []
     taken: set[str] = set()
+    alias_entity = definitions.sql_alias_of(view.name, "view")
     for entry in view.cubes:
-        cube = entry.join_path.split(".")[-1]
+        entity = entry.join_path.split(".")[-1]
+        table = entity.split("_", 1)[-1]
         for member in entry.includes:
-            name = f"{cube}_{member}" if entry.prefix else member
-            alias = ""
+            name, alias = member, ""
             if name in taken:
-                candidate = f"{cube}_{member}"
-                suffix = 2
-                while candidate in taken:
-                    candidate = f"{cube}_{member}_{suffix}"
-                    suffix += 1
-                alias = name = candidate
+                alias = name = f"{table}_{member}"
+                if name in taken or not definitions.alias_fits(alias_entity, name):
+                    continue
             taken.add(name)
             out.append((entry.join_path, member, name, alias))
     return out
 
 
 def validate_views(
-    views: list[ViewDecision], roots: list[ViewRoot], enriched: dict[str, CubeDecision]
+    views: list[ViewDecision],
+    roots: list[ViewRoot],
+    enriched: dict[str, CubeDecision],
+    naming: Naming,
+    taken: set[str],
 ) -> tuple[list[ViewDecision], list[str]]:
+    """Keep what is sound, and emit it: the key added to the name, entity names in each path,
+    member names in each `includes`.
+
+    `taken` is every entity name the view may not take — the cubes this build emits, and the
+    target ref's entities outside this warehouse."""
     available = available_members(roots, enriched)
     rejected: list[str] = []
     kept = []
+    names = set(taken)
     for view in views:
-        if not view.name.replace("_", "").isalnum():
+        if not view.name or not view.name.replace("_", "").isalnum():
             rejected.append(f"view {view.name!r}: not a usable name")
             continue
+        emitted = f"{naming.key}_{view.name.lower()}"
         # Cubes and views share one namespace, and Cube's refusal of the clash does not name it —
         # it fails the whole model with "Cannot read properties of undefined".
-        if view.name in enriched:
-            rejected.append(f"view {view.name}: a cube already has that name")
+        if emitted in names:
+            rejected.append(f"view {view.name}: {emitted!r} is already taken")
             continue
         view.cubes, refused = validate_paths(view, available)
         rejected += refused
         if not view.cubes:
             rejected.append(f"view {view.name}: nothing valid to include")
             continue
-        exposed = {name for _, _, name, _ in exposed_members(view)}
+
+        # What the model wrote, by the names it saw: the member, or `<table>_<member>`.
+        said: dict[tuple[str, str], str] = {}
+        view.name = emitted
+        for entry in view.cubes:
+            path = entry.join_path
+            entry.join_path = ".".join(naming.entity(table) for table in path.split("."))
+            members = []
+            for member in entry.includes:
+                members.append(naming.member(member))
+                said[(path.split(".")[-1], member)] = naming.member(member)
+            entry.includes = members
+
+        exposed = exposed_members(view)
+        published = {(path, member) for path, member, _, _ in exposed}
+        for entry in view.cubes:
+            dropped = [m for m in entry.includes if (entry.join_path, m) not in published]
+            if dropped:
+                rejected.append(
+                    f"view {view.name}: {', '.join(dropped)} from {entry.join_path} left out — "
+                    "its name clashes and the alias would too"
+                )
+                entry.includes = [m for m in entry.includes if m not in dropped]
+
+        # A folder names members as the model saw them: the member, or `<table>_<member>`.
+        names_of = {(path.split(".")[-1], member): name for path, member, name, _ in exposed}
+        by_said = {name: name for _, _, name, _ in exposed}
+        for (table, raw), member in said.items():
+            if name := names_of.get((naming.entity(table), member)):
+                by_said.setdefault(raw, name)
+                by_said.setdefault(f"{table}_{raw}", name)
         for folder in view.folders:
-            folder.includes = [name for name in folder.includes if name in exposed]
+            folder.includes = list(
+                dict.fromkeys(by_said[name] for name in folder.includes if name in by_said)
+            )
         view.folders = [folder for folder in view.folders if folder.includes]
+        names.add(emitted)
         kept.append(view)
     return kept, rejected
 
@@ -393,29 +471,38 @@ def _view_model():
     return build_model("modelgen").with_structured_output(ViewSet, method="json_schema")
 
 
-async def describe_table(table: Table, menu: Menu, enrichment: Enrichment) -> None:
+async def describe_table(table: Table, menu: Menu, enrichment: Enrichment, naming: Naming) -> None:
     """One table's descriptions and measures, recorded on `enrichment`."""
     decision = await _cube_model().ainvoke(cube_prompt(table, menu))
-    enrichment.cubes[table.name], rejected = validate_cube(decision, table, menu)
+    enrichment.cubes[table.name], rejected = validate_cube(decision, table, menu, naming)
     enrichment.rejected += rejected
 
 
-async def propose_views(roots: list[ViewRoot], enrichment: Enrichment) -> None:
+async def propose_views(
+    roots: list[ViewRoot], enrichment: Enrichment, naming: Naming, taken: set[str]
+) -> None:
     """Choose views over the offered join paths, recorded on `enrichment`."""
     proposed = await _view_model().ainvoke(views_prompt(roots, enrichment.cubes))
-    enrichment.views, rejected = validate_views(proposed.views, roots, enrichment.cubes)
+    enrichment.views, rejected = validate_views(
+        proposed.views, roots, enrichment.cubes, naming, taken
+    )
     enrichment.rejected += rejected
 
 
-async def repair(enrichment: Enrichment, schema: Schema, errors: dict[str, str]) -> None:
+async def repair(
+    enrichment: Enrichment, schema: Schema, errors: dict[str, str], naming: Naming
+) -> None:
     """One bounded round per failing measure, using Cube's own error text."""
     if not errors:
         return
 
     model = build_model("modelgen").with_structured_output(Fix, method="json_schema")
+    # Cube reports members by the names it was given; decisions are kept by table.
+    tables = {naming.entity(table.name): table.name for table in schema.tables}
 
     for member, error in errors.items():
-        cube_name, _, measure_name = member.partition(".")
+        entity, _, measure_name = member.partition(".")
+        cube_name = tables.get(entity, entity)
         decision = enrichment.cubes.get(cube_name)
         table = schema.table(cube_name)
         if decision is None or table is None or measure_name == "count":
@@ -439,7 +526,9 @@ async def repair(enrichment: Enrichment, schema: Schema, errors: dict[str, str])
             "or set give_up if the measure is not sound."
         )
 
-        qualified = qualify_expression(fix.expression, columns) if fix.expression else ""
+        qualified = (
+            qualify_expression(fix.expression, columns, naming.driver) if fix.expression else ""
+        )
         if fix.give_up or fix.aggregation not in AGGREGATIONS or qualified is None:
             decision.measures = [
                 measure for measure in decision.measures if measure.name != target.name

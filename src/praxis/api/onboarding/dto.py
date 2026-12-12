@@ -17,10 +17,13 @@ from pydantic import BaseModel, Field
 
 
 class StageRequest(BaseModel):
-    """Which schema, and which of its tables. `None` tables means every table in the schema."""
+    """Which schema, which of its tables, and which ref to build on. `None` tables means every
+    table in the schema; a blank schema is the driver's default one; a blank ref is the default
+    ref."""
 
-    schema_name: str = "public"
+    schema_name: str = ""
     tables: list[str] | None = None
+    ref: str = ""
 
 
 class TableRow(BaseModel):
@@ -89,6 +92,8 @@ class JobSnapshot(BaseModel):
     id: str | None = None
     steps: list[str] = Field(default_factory=list)
     current: str = ""
+    key: str = ""
+    ref: str = ""
     started_at: float = 0.0
     done: bool = False
     error: str = ""
@@ -101,23 +106,28 @@ class Cancelled(BaseModel):
     cancelled: bool
 
 
-# --- connecting --------------------------------------------------------------
+# --- the deployment and its warehouses -----------------------------------------
 
 
-class NewConnection(BaseModel):
+class NewWarehouse(BaseModel):
+    key: str
+    label: str = ""
     description: str = ""
     driver: str
     values: dict[str, str] = Field(default_factory=dict)
 
 
-class EditConnection(BaseModel):
+class EditWarehouse(BaseModel):
+    """Every field optional. `values` merge into what is stored, a blank one meaning "keep";
+    a new `driver` replaces the credentials with `values` alone, and is refused once the
+    warehouse is modelled."""
+
+    label: str | None = None
     description: str | None = None
+    driver: str | None = None
     values: dict[str, str] = Field(default_factory=dict)
 
 
 class Addresses(BaseModel):
     store_url: str = ""
     sandbox_url: str = ""
-
-
-# --- the body every route here answers with ----------------------------------

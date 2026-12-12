@@ -1,27 +1,28 @@
 import { Layout, Tab, Tabs } from "@cube-dev/ui-kit";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
-import * as api from "../sources";
-import type { CheckResult, ModelFiles, RefDiff, Refs, ServedModel } from "../sources";
+import { HttpError } from "../api";
+import * as api from "../refs";
+import type { CheckResult, ModelFiles, Refs, SaveResult, ServedModel } from "../refs";
 import { Button } from "./Button";
-import { BranchPicker } from "./BranchPicker";
 import { Changes } from "./Changes";
-import { Ask, Confirm } from "./Confirm";
+import { Ask } from "./Confirm";
 import { Empty } from "./Empty";
 import { Icon } from "./Icon";
 import { EditorChat } from "./EditorChat";
 import { FileTree } from "./FileTree";
 import { Info } from "./Info";
 import { Kit } from "./Kit";
-import { MergeDialog } from "./MergeDialog";
 import { Problems } from "./Problems";
+import { labelOf, RefPicker } from "./RefPicker";
+import { DefaultSheet, DeleteRefSheet, NewRefDialog, RejectedSheet } from "./RefSheets";
 import { ServedModel as ModelList } from "./ServedModel";
 import { lazyPart } from "./Stale";
 
 /** Loaded when a file is first opened: CodeMirror is a quarter of the bundle. */
 const CodeEditor = lazyPart(() => import("./CodeEditor").then((m) => m.default));
 
-/** `saved` is the server draft's text ("" if not on the branch yet); `text` is the editor's,
+/** `saved` is the server draft's text ("" if not on the ref yet); `text` is the editor's,
  *  or null for a pending deletion. */
 interface Buffered {
   saved: string;
@@ -30,29 +31,35 @@ interface Buffered {
 
 const typed = (entry: Buffered) => entry.text !== entry.saved;
 
-const NEW_VIEW = `views:
-- name: new_view
+/** A new view of warehouse `key`: one entity, named for its warehouse, in its folder. */
+const newView = (name: string) => `views:
+- name: ${name}
   cubes:
   - join_path:
     includes: []
 `;
 
 /**
- * The model Cube serves for a branch and, off main, how to change it. The draft lives on the
- * server; this holds only what was typed since. Save writes the draft, Validate compiles all of
- * it, Publish lands it as one commit. Main is generated, so never editable.
+ * The model Cube serves for a ref, and how to change it. Every ref is edited the same way, `main`
+ * included. The draft lives on the server; this holds only what was typed since. Validate asks
+ * Cube about the whole draft; Save stores it as the ref's next revision, which is the deploy.
+ * Both write what was typed into the draft first.
  */
 export function ModelEditor({
   deployed,
+  warehouse,
   onChanged,
 }: {
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
-  /** The page's header shows the model's size, which a commit changes. */
+  /** The key a new view is made for. */
+  warehouse: string;
+  /** The page's header shows the model's size, which a save changes. */
   onChanged: () => void;
 }) {
   const [refs, setRefs] = useState<Refs | null>(null);
-  const [on, setOn] = useState("main");
+  // Blank until the list arrives, then the default: that is what a chat would be reading.
+  const [on, setOn] = useState("");
   const [tab, setTab] = useState<"files" | "model">("files");
 
   const [listing, setListing] = useState<ModelFiles | null>(null);
@@ -66,35 +73,34 @@ export function ModelEditor({
 
   const [model, setModel] = useState<ServedModel | null>(null);
   const [loading, setLoading] = useState(false);
-  const [check, setCheck] = useState<CheckResult | null>(null);
+  const [check, setCheck] = useState<CheckResult | SaveResult | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "bad"; lines: string[] } | null>(null);
   const [busy, setBusy] = useState("");
   const [naming, setNaming] = useState(false);
   // What would be lost, and what happens once someone agrees to lose it.
   const [discarding, setDiscarding] = useState<{ what: string; then: () => void } | null>(null);
-  const [newName, setNewName] = useState("");
-  // A new branch's base: not just `on`, since it can change without leaving the shown branch.
-  const [newFrom, setNewFrom] = useState("main");
-  const [merging, setMerging] = useState(false);
-  const [diff, setDiff] = useState<RefDiff | null>(null);
-  // A name, not a boolean: the branch being deleted need not be the one shown.
+  // Names, not booleans: the ref acted on need not be the one shown.
+  const [defaulting, setDefaulting] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [rejected, setRejected] = useState("");
   // Held here, not in the panel, so the bar can offer the toggle.
   const [chatOpen, setChatOpen] = useState(true);
 
-  const main = refs?.main ?? "main";
-  const editable = on !== main;
+  const info = refs?.refs.find((r) => r.name === on);
+  const label = labelOf(info, on);
+  const editable = listing?.editable ?? true;
   const files = listing?.files ?? [];
-  // Unsaved is typed but not in the draft (local); dirty is in the draft but unpublished (server).
+  // Unsaved is typed but not in the draft (local); dirty is in the draft but not saved (server).
   const unsaved = new Set(
     Object.entries(buffer)
       .filter(([, entry]) => typed(entry))
       .map(([path]) => path),
   );
   const dirty = new Set([...(listing?.dirty ?? []), ...(listing?.deleted ?? [])]);
-  // Derived, never stored: every input is already state.
-  const stage =
-    unsaved.size > 0 ? "save" : dirty.size === 0 ? "none" : check?.ok ? "publish" : "validate";
+  const pending = new Set([...unsaved, ...dirty]).size;
+  // Save was refused only for what it breaks: the override is a differently worded button.
+  const breaking =
+    check && "kind" in check && check.kind === "broken" ? (check.impact?.broken.length ?? 0) : 0;
 
   /** Every action reports the same way, so the panel has one place errors can appear. */
   const guard = async (label: string, work: () => Promise<void>) => {
@@ -104,15 +110,25 @@ export function ModelEditor({
       await work();
     } catch (e) {
       setNote({ tone: "bad", lines: (e as Error).message.split("\n") });
+      const status = e instanceof HttpError ? e.status : 0;
+      // Gone: deleted elsewhere. Back to the default, whose list no longer has it.
+      if (status === 410 || status === 404) await recover();
+      // Stale: the listing says so, and the banner offers the way out.
+      else if (status === 409) await api.modelFiles(on).then(setListing, () => {});
     } finally {
       setBusy("");
     }
   };
 
-  const loadRefs = useCallback(async () => setRefs(await api.refs()), []);
+  const loadRefs = useCallback(async () => {
+    const found = await api.refs();
+    setRefs(found);
+    setOn((shown) => shown || found.default);
+    return found;
+  }, []);
 
-  // On failure, re-read the branch list: the likeliest cause is a branch deleted elsewhere.
-  const loadBranch = useCallback(
+  // On failure, re-read the ref list: the likeliest cause is a ref deleted elsewhere.
+  const loadRef = useCallback(
     async (ref: string) => {
       setLoading(true);
       try {
@@ -122,7 +138,7 @@ export function ModelEditor({
         setNote({ tone: "bad", lines: [(e as Error).message] });
         await loadRefs().catch(() => {});
       }
-      // This branch's compiled model, not main's, so a saved view can be checked before merging.
+      // This ref's compiled model, which is what a chat on it can reach.
       try {
         setModel(await api.model(ref));
       } catch (err) {
@@ -138,8 +154,8 @@ export function ModelEditor({
   }, [loadRefs]);
 
   useEffect(() => {
-    if (deployed) void loadBranch(on);
-  }, [deployed, on, loadBranch]);
+    if (deployed && on) void loadRef(on);
+  }, [deployed, on, loadRef]);
 
   /** Read a file into the buffer if it is not there, and return what the draft holds. */
   const load = async (path: string): Promise<string> => {
@@ -203,7 +219,7 @@ export function ModelEditor({
   const revert = (path: string) =>
     setBuffer((prev) => ({ ...prev, [path]: { ...prev[path], text: prev[path].saved } }));
 
-  /** Undo the draft's change to one file, back to what the store handed over. */
+  /** Undo the draft's change to one file, back to what was saved when it was opened. */
   const discard = (path: string) =>
     void guard("discard", async () => {
       setListing(await api.discardDraft(on, path));
@@ -224,74 +240,93 @@ export function ModelEditor({
 
   const create = () => {
     // A name nothing has taken, so creating two in a row does not silently reopen the first.
-    let path = "views/new_view.yml";
-    for (let n = 2; files.includes(path) || buffer[path]; n += 1) {
-      path = `views/new_view-${n}.yml`;
+    // The file is named after its entity, so the name moves with the number.
+    let name = `${warehouse}_new_view`;
+    for (let n = 2; files.includes(`views/${warehouse}/${name}.yml`) || buffer[`views/${warehouse}/${name}.yml`]; n += 1) {
+      name = `${warehouse}_new_view${n}`;
     }
+    const path = `views/${warehouse}/${name}.yml`;
     // `saved: ""` means the file is not in the draft yet, so it reads as unsaved at once.
-    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: NEW_VIEW } }));
+    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name) } }));
     focus(path);
     setReviewing(null);
     setTab("files");
   };
 
-  /** Save: write everything typed into the branch's draft. Compiles nothing, deploys nothing. */
-  const save = () =>
-    void guard("save", async () => {
+  /** Write everything typed into the ref's draft. Compiles nothing and saves nothing: Ctrl-S,
+   *  and the first half of Validate and Save, so neither acts on a draft missing what is on
+   *  screen. */
+  const write = async () => {
+    if (!unsaved.size) return;
+    for (const path of unsaved) {
+      const entry = buffer[path];
+      if (entry.text === null) await api.deleteFile(path, on);
+      else await api.saveFile(path, on, entry.text);
+    }
+    setBuffer((prev) => {
+      const next = { ...prev };
       for (const path of unsaved) {
-        const entry = buffer[path];
-        if (entry.text === null) await api.deleteFile(path, on);
-        else await api.saveFile(path, on, entry.text);
+        const entry = next[path];
+        if (entry.text === null) delete next[path];
+        else next[path] = { saved: entry.text, text: entry.text };
       }
-      setBuffer((prev) => {
-        const next = { ...prev };
-        for (const path of unsaved) {
-          const entry = next[path];
-          if (entry.text === null) delete next[path];
-          else next[path] = { saved: entry.text, text: entry.text };
-        }
-        return next;
-      });
-      // A save invalidates the last verdict: it was about a draft that has since moved.
-      setCheck(null);
-      setListing(await api.modelFiles(on));
-      const gone = [...unsaved].filter((path) => buffer[path].text === null);
-      if (gone.length) {
-        setOrder((prev) => prev.filter((path) => !gone.includes(path)));
-        if (gone.includes(openPath)) setOpenPath("");
-      }
-      setNote({
-        tone: "ok",
-        lines: [`Saved ${unsaved.size} file${unsaved.size === 1 ? "" : "s"}.`],
-      });
+      return next;
     });
+    // The last verdict was about a draft that has since moved.
+    setCheck(null);
+    setListing(await api.modelFiles(on));
+    const gone = [...unsaved].filter((path) => buffer[path].text === null);
+    if (gone.length) {
+      setOrder((prev) => prev.filter((path) => !gone.includes(path)));
+      if (gone.includes(openPath)) setOpenPath("");
+    }
+  };
 
-  /** Validate: would Cube accept the draft as it stands? Nothing is published. */
+  /** Validate: would Cube accept the draft as it stands, and what would it newly break? */
   const validate = () =>
     void guard("validate", async () => {
+      await write();
       const result = await api.checkChanges(on);
       setCheck(result);
       // Failures are rendered once, by `Problems`.
-      if (!result.ok) return;
-      setNote({ tone: "ok", lines: ["Cube compiled it. Ready to publish.", ...result.warnings] });
+      if (!result.ok || result.impact?.broken.length) return;
+      setNote({ tone: "ok", lines: ["Cube compiled it. Nothing is saved yet.", ...result.warnings] });
     });
 
-  /** Publish: land the draft on the branch as one commit. This is the deploy. */
-  const publish = () =>
-    void guard("publish", async () => {
-      const touched = dirty.size;
-      const result = await api.commitChanges({
-        ref: on,
-        message: touched === 1 ? `edit ${[...dirty][0]}` : `edit ${touched} model files`,
-      });
+  /** Save: the whole draft as the ref's next revision. This is the deploy. */
+  const save = (force = false) =>
+    void guard("save", async () => {
+      await write();
+      const result = await api.saveRef(on, force);
+      if (!result.saved) {
+        // Rejected or breaking: `Problems` says why, and a breaking save offers the override.
+        setCheck(result);
+        return;
+      }
       setCheck(null);
       setNote({
         tone: "ok",
-        lines: [`Published to ${on} — Cube is serving it within seconds.`, ...result.warnings],
+        lines: [
+          `Saved ${label} — revision ${result.rev}. Cube is serving it within seconds.`,
+          ...result.warnings,
+        ],
       });
       await loadRefs();
-      await loadBranch(on);
+      await loadRef(on);
       onChanged();
+    });
+
+  /** Put the whole draft back to what is saved now. The way out of a stale draft. */
+  const discardAll = () =>
+    void guard("discard", async () => {
+      setListing(await api.discardDraft(on));
+      setBuffer({});
+      setOrder([]);
+      setOpenPath("");
+      setReviewing(null);
+      setCheck(null);
+      await loadRefs();
+      await loadRef(on);
     });
 
   const moveTo = (ref: string) => {
@@ -306,21 +341,29 @@ export function ModelEditor({
   };
 
   const switchTo = (ref: string) => {
-    // Separate from `moveTo`: leaving a deleted branch has nothing to ask about.
+    // Separate from `moveTo`: leaving a deleted ref has nothing to ask about.
     if (unsaved.size) {
-      const edits = unsaved.size === 1 ? "1 unsaved edit" : `${unsaved.size} unsaved edits`;
-      setDiscarding({ what: `${edits} on ${on}`, then: () => moveTo(ref) });
+      const edits = unsaved.size === 1 ? "1 edit not yet written" : `${unsaved.size} edits not yet written`;
+      setDiscarding({ what: `${edits} on ${label}`, then: () => moveTo(ref) });
       return;
     }
     moveTo(ref);
   };
 
-  // Drops the ref at the store and its working copy; unmerged commits go too.
+  /** The ref shown went away under us: re-read the list and show the default. */
+  async function recover() {
+    const found = await api.refs().catch(() => null);
+    if (!found) return;
+    setRefs(found);
+    if (!found.refs.some((r) => r.name === on)) moveTo(found.default);
+  }
+
   const remove = (ref: string) =>
-    void guard("delete-branch", async () => {
-      setRefs(await api.deleteRef(ref));
-      if (ref === on) moveTo(main);
-      setNote({ tone: "ok", lines: [`Branch ${ref} deleted.`] });
+    void guard("delete-ref", async () => {
+      await api.deleteRef(ref, true);
+      const found = await loadRefs();
+      if (ref === on) moveTo(found.default);
+      setNote({ tone: "ok", lines: [`Ref ${ref} deleted.`] });
     });
 
   const current = openPath ? buffer[openPath] : undefined;
@@ -329,71 +372,24 @@ export function ModelEditor({
     <Kit>
       <div className="editor">
         <div className="editor-bar">
-          <BranchPicker
+          <RefPicker
             refs={refs}
             on={on}
-            main={main}
             busy={Boolean(busy)}
             onSwitch={switchTo}
-            onCreate={() => {
-              setNewFrom(on);
-              setNaming(true);
-            }}
+            onCreate={() => setNaming(true)}
             onDelete={setDeleting}
+            onMakeDefault={setDefaulting}
+            onRejected={setRejected}
           />
-
-          {naming && (
-            <form
-              className="editor-name"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void guard("branch", async () => {
-                  const name = newName.trim();
-                  setRefs(await api.createRef(name, newFrom));
-                  setNaming(false);
-                  setNewName("");
-                  switchTo(name);
-                });
-              }}
-            >
-              <input
-                autoFocus
-                value={newName}
-                placeholder="add-margin"
-                onChange={(e) => setNewName(e.target.value)}
-              />
-              <label className="editor-from">
-                from
-                <select value={newFrom} onChange={(e) => setNewFrom(e.target.value)}>
-                  {(refs?.refs ?? [{ name: main, changed: 0 }]).map((r) => (
-                    <option key={r.name} value={r.name}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button type="submit" variant="primary" disabled={!newName.trim()}>
-                Create
-              </Button>
-              <Button type="button" variant="subtle" onClick={() => setNaming(false)}>
-                Cancel
-              </Button>
-              {/* Branches only merge into main, so this carries its base's commits too. */}
-              {newFrom !== main && (
-                <small className="editor-from-note">
-                  carries {newFrom}'s commits into {main} when it merges
-                </small>
-              )}
-            </form>
-          )}
 
           <Info label="About the model">
             Everything the agent brings to a question, and where you change it. The file tree is what
-            the model store holds for the branch you are on; the Served model tab is read live from
-            Cube's <code>/v1/meta</code> and parsed by the same code the agent queries through, so it
-            is what a question can actually reach rather than what the YAML says. Main is generated
-            and read-only — edits go on a branch, and Cube serves every branch at once, so a commit is
-            live on that branch immediately and main is untouched until you merge.
+            the model store holds for the ref you are on; the Served model tab is read live from
+            Cube and parsed by the same code the agent queries through, so it is what a question can
+            actually reach rather than what the YAML says. Every ref is a whole copy of the model,
+            edited and saved on its own; Cube serves each at once, so a save is live on that ref
+            within seconds. Chats, dashboards and builds that name no ref use the default.
           </Info>
 
           <div className="segmented" role="group" aria-label="What to show">
@@ -407,51 +403,35 @@ export function ModelEditor({
 
           <span className="editor-spacer" />
 
-          {/* All three steps always shown, later ones dimmed, so the path is visible up front. */}
-          {editable && stage !== "none" && (
-            <div className="segmented pipeline" role="group" aria-label="Publishing a change">
-              <button
-                className={stage === "save" ? "on" : undefined}
-                disabled={stage !== "save" || Boolean(busy)}
-                onClick={save}
-              >
-                {busy === "save" ? "Saving…" : `Save${unsaved.size ? ` ${unsaved.size}` : ""}`}
-              </button>
-              <span aria-hidden>›</span>
-              <button
-                className={stage === "validate" ? "on" : undefined}
-                disabled={stage !== "validate" || Boolean(busy)}
-                onClick={validate}
-              >
-                {busy === "validate" ? "Compiling…" : "Validate"}
-              </button>
-              <span aria-hidden>›</span>
-              <button
-                className={stage === "publish" ? "on" : undefined}
-                disabled={stage !== "publish" || Boolean(busy)}
-                onClick={publish}
-              >
-                {busy === "publish" ? "Publishing…" : `Publish${dirty.size ? ` ${dirty.size}` : ""}`}
-              </button>
-            </div>
-          )}
           {editable && (
-            <Button
-              disabled={Boolean(busy)}
-              onClick={() =>
-                void guard("merge", async () => {
-                  setMerging(true);
-                  setDiff(null);
-                  setDiff(await api.refDiff(on));
-                })
-              }
-            >
-              Merge…
-            </Button>
+            <>
+              <Button disabled={Boolean(busy) || !on} onClick={validate}>
+                {busy === "validate" ? "Compiling…" : "Validate"}
+              </Button>
+              {breaking ? (
+                <Button variant="danger" disabled={Boolean(busy)} onClick={() => save(true)}>
+                  {busy === "save" ? "Saving…" : `Save anyway, breaking ${breaking}`}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
+                  title={
+                    listing?.stale
+                      ? `${label} was saved elsewhere since you opened it`
+                      : pending === 0
+                        ? "Nothing to save"
+                        : `Compile and save to ${label}`
+                  }
+                  onClick={() => save()}
+                >
+                  {busy === "save" ? "Saving…" : `Save${pending ? ` ${pending}` : ""}`}
+                </Button>
+              )}
+            </>
           )}
 
-          {/* Only where there is a pane to toggle: on main the chat is not rendered at all. */}
-          {editable && tab === "files" && (
+          {tab === "files" && (
             <Button
               onClick={() => setChatOpen((open) => !open)}
               aria-pressed={chatOpen}
@@ -461,6 +441,35 @@ export function ModelEditor({
             </Button>
           )}
         </div>
+
+        {listing?.stale && (
+          <div className="editor-note bad">
+            <p>
+              {label} was saved elsewhere after you opened it — by someone else, or by a build. Saving
+              now would overwrite that, so Save is off. Your edits are still here: copy what you need,
+              then discard the draft to take the saved version.
+            </p>
+            <p>
+              <Button size="sm" disabled={Boolean(busy)} onClick={() =>
+                setDiscarding({ what: `every change in the draft of ${label}`, then: discardAll })
+              }>
+                Discard draft
+              </Button>
+            </p>
+          </div>
+        )}
+
+        {info && info.stray.length > 0 && (
+          <div className="editor-note warn">
+            <p>
+              {info.stray.length === 1 ? "One file" : `${info.stray.length} files`} on {label} {info.stray.length === 1 ? "is" : "are"}{" "}
+              outside every warehouse's folder, and Cube still compiles{" "}
+              {info.stray.length === 1 ? "it" : "them"}: {info.stray.join(", ")}. Each model file
+              belongs at <code>cubes/&lt;key&gt;/</code> or <code>views/&lt;key&gt;/</code>; delete
+              these, or move what they define into a warehouse's folder.
+            </p>
+          </div>
+        )}
 
         {note && (
           <div className={`editor-note ${note.tone}`}>
@@ -545,28 +554,7 @@ export function ModelEditor({
               )}
 
               {!openPath || !current ? (
-                editable ? (
-                  <Empty tight>Pick a file, or ask the assistant on the right for a change.</Empty>
-                ) : (
-                  <Empty
-                    title={`${main} is read-only`}
-                    action={
-                      <Button
-                        variant="primary"
-                        disabled={Boolean(busy)}
-                        onClick={() => {
-                          setNewFrom(on);
-                          setNaming(true);
-                        }}
-                      >
-                        Create a branch
-                      </Button>
-                    }
-                  >
-                    Pick a file to read it. The pipeline generates {main}, so a change is made on a
-                    branch of its own and merged.
-                  </Empty>
-                )
+                <Empty tight>Pick a file, or ask the assistant on the right for a change.</Empty>
               ) : (
                 <>
                   {(editable || reviewing !== null) && (
@@ -609,7 +597,7 @@ export function ModelEditor({
                         onChange={edit}
                         onReviewed={() => setReviewing(null)}
                         onSave={() => {
-                          if (stage === "save" && !busy) save();
+                          if (unsaved.size && !busy) void guard("write", write);
                         }}
                       />
                     </Suspense>
@@ -620,8 +608,7 @@ export function ModelEditor({
               {check && <Problems check={check} />}
             </div>
 
-            {/* Only on a branch: on main nothing it proposes could be saved. */}
-            {editable && (
+            {editable && on && (
               <Layout.Panel
                 side="right"
                 isResizable
@@ -659,7 +646,7 @@ export function ModelEditor({
             <ModelList
               model={model}
               loading={loading}
-              onRefresh={() => void loadBranch(on)}
+              onRefresh={() => void loadRef(on)}
               unavailable={
                 deployed
                   ? undefined
@@ -670,38 +657,9 @@ export function ModelEditor({
           </div>
         )}
 
-        {merging && (
-          <MergeDialog
-            branch={on}
-            main={main}
-            diff={diff}
-            busy={busy === "merge-now"}
-            onCancel={() => setMerging(false)}
-            onMerge={(force, deleteAfter) =>
-              void guard("merge-now", async () => {
-                const result = await api.mergeRef(on, force, deleteAfter);
-                setMerging(false);
-                setNote({
-                  tone: result.compiled ? "ok" : "bad",
-                  lines: [
-                    result.compiled
-                      ? `Merged into ${main} — ${result.entities.length} entities serving.`
-                      : `Merged into ${main}, but it does not compile: ${result.compile_error}`,
-                    ...(result.deleted ? [`Branch ${on} deleted.`] : []),
-                  ],
-                });
-                await loadRefs();
-                // Onto main either way: the branch may be gone, and if it is not, it is now empty.
-                switchTo(main);
-                onChanged();
-              })
-            }
-          />
-        )}
-
         {discarding && (
           <Ask
-            title="Discard unsaved edits?"
+            title="Discard changes?"
             confirmLabel="Discard"
             onCancel={() => setDiscarding(null)}
             onConfirm={() => {
@@ -710,36 +668,52 @@ export function ModelEditor({
               then();
             }}
           >
-            <p>
-              This drops {discarding.what}. Only what was typed since the last save goes; the
-              saved draft is untouched.
-            </p>
+            <p>This drops {discarding.what}. Nothing that is saved changes.</p>
           </Ask>
         )}
 
-        {deleting && (
-          <Confirm
-            word={deleting}
-            title={`Delete branch ${deleting}?`}
-            confirmLabel="Delete branch"
+        {naming && refs && (
+          <NewRefDialog
+            refs={refs}
+            from={on}
+            onCancel={() => setNaming(false)}
+            onCreate={async (body) => {
+              setRefs(await api.createRef(body));
+              setNaming(false);
+              switchTo(body.name);
+            }}
+          />
+        )}
+
+        {defaulting && refs && (
+          <DefaultSheet
+            target={refs.refs.find((r) => r.name === defaulting) ?? info!}
+            current={refs.refs.find((r) => r.default)}
+            onCancel={() => setDefaulting("")}
+            onMoved={(move) => {
+              setDefaulting("");
+              const moved = refs.refs.find((r) => r.name === move.default);
+              setNote({ tone: "ok", lines: [`${labelOf(moved, move.default)} is the default now.`] });
+              void loadRefs();
+              onChanged();
+            }}
+          />
+        )}
+
+        {deleting && refs && (
+          <DeleteRefSheet
+            target={refs.refs.find((r) => r.name === deleting)!}
+            fallback={labelOf(refs.refs.find((r) => r.default), refs.default)}
             onCancel={() => setDeleting("")}
             onConfirm={() => {
               const ref = deleting;
               setDeleting("");
               remove(ref);
             }}
-          >
-            <p>
-              The branch and this machine's working copy of it both go. Anything committed to{" "}
-              <code>{deleting}</code> and never merged into <code>{main}</code> is gone with it, and
-              Cube stops serving it.
-            </p>
-            <p>
-              {main} is untouched — a branch is only ever a copy of it until you merge. Nothing else
-              reads a branch, so no dashboard or chat is affected.
-            </p>
-          </Confirm>
+          />
         )}
+
+        {rejected && <RejectedSheet name={rejected} onClose={() => setRejected("")} />}
       </div>
     </Kit>
   );

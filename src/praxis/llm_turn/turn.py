@@ -131,10 +131,11 @@ async def stream_turn(
     # `cube` is the app's session: borrowed, never closed here.
 
     async def build(turn_id: str):
+        chat = await transcript.get(chat_id)
         session = Session(
             catalog=await cube.catalog(),
+            # Bound by the caller to the chat's own ref, once for the whole turn.
             client=cube,
-            # Pinned to main: a question chat and a dashboard must never silently read an edit ref.
             max_rows=settings.max_rows,
             chat_id=chat_id,
             turn_id=turn_id,
@@ -147,7 +148,7 @@ async def stream_turn(
         return await build_agent(
             session,
             checkpointer=saver,
-            dashboards=DashboardContext(catalog=session.catalog),
+            dashboards=DashboardContext(catalog=session.catalog, ref=chat.ref if chat else ""),
         )
 
     async for event in run_turn(build, sink(chat_id), chat_id, question, cancel, files):
@@ -159,8 +160,11 @@ async def stream_edit_turn(
     question: str,
     saver,
     cancel: asyncio.Event | None = None,
+    *,
+    prepared: list[dict] | None = None,
 ) -> AsyncIterator[Event]:
-    """One editor turn.
+    """One editor turn. `prepared` is every Agent's prepared queries, handed in because Agents
+    sit a tier above this one, so `validate_model` can say which it breaks.
 
     Nothing about the model is passed in: the agent reads the ref's draft, which is where every
     unpublished edit lives. `EditContext.staged` carries only this turn's own proposals, which
@@ -172,13 +176,13 @@ async def stream_edit_turn(
     chat = await transcript.get(chat_id)
     ref = (chat and chat.ref) or MAIN
     # The store and nothing else. There is no Cube session here any more: the one tool that needs
-    # Cube is `validate_model`, and it goes through `workspace.verify`, which opens a client on
+    # Cube is `validate_model`, and it goes through `workspace.validate`, which compiles on
     # the throwaway ref it compiles — a session pinned to this ref would be the wrong one.
     async with await open_store() as model_store:
 
         async def build(_turn_id: str):
             return build_editor_agent(
-                EditContext(store=model_store, ref=ref),
+                EditContext(store=model_store, ref=ref, prepared=prepared or []),
                 ref,
                 checkpointer=saver,
             )

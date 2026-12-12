@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from . import definitions
 from .catalog import Catalog
 from .client import Bound, StoreError
 from .schema import CubeQuery, Filter, FilterGroup, FilterNode
@@ -103,10 +104,24 @@ def semantic_check(query: CubeQuery, catalog: Catalog) -> GateResult:
                     f"{time_dimension.dimension}. Available: {', '.join(doc.granularities)}"
                 )
 
-    # Reaching across entities with no view covering them may not be joinable.
     known = [member_id for member_id in referenced if catalog.get(member_id)]
     cubes = {catalog.get(member_id).cube for member_id in known}
-    if len(cubes) > 1 and not catalog.views_containing(known):
+
+    # Cube runs one query against one data source, and no join or view crosses warehouses, so a
+    # query reaching two of them cannot be answered by any model. Keys, not labels: the prompt
+    # maps each key to its label.
+    keys: dict[str, list[str]] = {}
+    for member_id in known:
+        keys.setdefault(definitions.warehouse_of(catalog.get(member_id).cube), []).append(member_id)
+    if len(keys) > 1:
+        named = "; ".join(f"{key}: {', '.join(members)}" for key, members in sorted(keys.items()))
+        errors.append(
+            f"members come from {len(keys)} warehouses ({named}), and one query reads one "
+            "warehouse. Query each warehouse separately, then combine the results in Python: "
+            "export_result each, then run_python (in an Agent's Phase, extract each instead)."
+        )
+    # Reaching across entities of one warehouse with no view covering them may not be joinable.
+    elif len(cubes) > 1 and not catalog.views_containing(known):
         warnings.append(
             f"members span {len(cubes)} entities ({', '.join(sorted(cubes))}) with no single "
             "view containing them all — verify they are joinable before trusting the result."

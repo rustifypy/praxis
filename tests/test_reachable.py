@@ -22,6 +22,18 @@ META = {"cubes": [{"name": "orders"}]}
 HEALTHY_SANDBOX = {"ok": True, "contract": CONTRACT, "root": "/data", "running": 0}
 
 
+@pytest.fixture(autouse=True)
+def pointer(monkeypatch):
+    """The default ref, which `querying` asks about. `main` unless a test moves it."""
+    at = {"ref": "main"}
+
+    async def default():
+        return at["ref"]
+
+    monkeypatch.setattr(reachable.refs, "default", default)
+    return at
+
+
 def sandboxed(**over) -> Deployment:
     return Deployment(sandbox_url=SANDBOX, sandbox_token=TOKEN, **over)
 
@@ -152,6 +164,23 @@ async def test_querying_passes_when_cube_answers_for_main(deployment):
 
 
 @respx.mock
+async def test_querying_asks_the_default_ref(deployment, pointer):
+    pointer["ref"] = "sales"
+    sales = respx.get(f"{STORE}/refs/sales/meta").mock(return_value=httpx.Response(200, json=META))
+    assert (await reachable.querying(deployment)).ok
+    assert sales.called
+
+
+@respx.mock
+async def test_a_default_the_store_no_longer_has_falls_back_to_main(deployment, pointer):
+    pointer["ref"] = "gone"
+    respx.get(f"{STORE}/refs/gone/meta").mock(return_value=httpx.Response(404))
+    main = respx.get(SERVING).mock(return_value=httpx.Response(200, json=META))
+    assert (await reachable.querying(deployment)).ok
+    assert main.called
+
+
+@respx.mock
 async def test_querying_reports_down_with_detail(deployment):
     respx.get(SERVING).mock(return_value=httpx.Response(502, json={"error": "cube unreachable"}))
     found = await reachable.querying(deployment)
@@ -189,7 +218,7 @@ async def test_an_unconfigured_deployment_is_its_own_state():
 @respx.mock
 async def test_the_recurring_probe_asks_once(deployment):
     """It is answered on every page build, so a second leg is a cost paid forever. Asking the
-    store for main's metadata is what makes one request prove three things."""
+    store for the default ref's metadata is what makes one request prove three things."""
     store = respx.get(f"{STORE}/healthz").mock(return_value=httpx.Response(200))
     cube = respx.get(SERVING).mock(return_value=httpx.Response(200, json=META))
     await reachable.querying(deployment)

@@ -1,5 +1,9 @@
 """A ref's model files while they are edited: `<DATA_DIR>/drafts/<ref>/{origin,model}/` and
-`origin.json`. The store owns every commit; this is a working copy, and there is no git here."""
+`origin.json`, which records the store rev they were read at.
+
+A working copy, never a second source of truth: the store holds the ref, and a save replaces it
+whole. "What have I changed" and "put it back" are `model/` against `origin/`, and whether the
+ref moved underneath is one rev comparison."""
 
 import json
 import os
@@ -17,7 +21,6 @@ MARKER = "origin.json"
 class Origin:
     ref: str
     rev: int
-    sha: str
     synced_at: float
 
 
@@ -84,27 +87,58 @@ def origin_at(ref: str) -> Origin | None:
         stored = json.loads((_dir(ref) / MARKER).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    return Origin(
-        str(stored["ref"]),
-        int(stored["rev"]),
-        str(stored.get("sha") or ""),
-        float(stored.get("synced_at") or 0.0),
-    )
+    return Origin(str(stored["ref"]), int(stored["rev"]), float(stored.get("synced_at") or 0.0))
 
 
-def sync(ref: str, content: dict[str, str], rev: int, sha: str = "") -> Origin:
-    # Checkout and re-checkout, so it discards local edits. A store that moved under a dirty
-    # draft is the staleness case and is not this.
+def sync(ref: str, content: dict[str, str], rev: int) -> Origin:
+    # Read and re-read, so it discards local edits. A store that moved under a dirty draft is
+    # the staleness case and is not this.
     root = _dir(ref)
     _replace(root / "origin", content)
     _replace(root / "model", content)
-    stamped = Origin(ref, rev, sha, time.time())
+    stamped = Origin(ref, rev, time.time())
     _write(root / MARKER, json.dumps(stamped.__dict__, indent=2) + "\n")
     return stamped
 
 
+def adopt(ref: str, content: dict[str, str], rev: int) -> Origin:
+    """After our own save: the origin becomes what was saved, at the rev the store answered.
+    `model/` is left alone, so an edit made while the save compiled shows as a change against
+    the new origin instead of being overwritten."""
+    root = _dir(ref)
+    _replace(root / "origin", content)
+    stamped = Origin(ref, rev, time.time())
+    _write(root / MARKER, json.dumps(stamped.__dict__, indent=2) + "\n")
+    return stamped
+
+
+def replace_scope(ref: str, key: str, content: dict[str, str], rev: int, *, was: int) -> None:
+    """After a save that replaced warehouse `key`'s folders on the ref (a build, or a removal):
+    the draft's copies of those folders, in `origin/` and `model/`, become `content`; every
+    other path, unsaved edits included, is kept.
+
+    The rev is re-stamped only if the draft was at `was`, the ref's rev just before that save.
+    A draft that had already fallen behind stays stale, so its edits are refused at Save rather
+    than written over what this save installed."""
+    root = _dir(ref)
+    folders = (f"cubes/{key}/", f"views/{key}/")
+    for tree in ("origin", "model"):
+        current = _tree(root / tree)
+        kept = {path: text for path, text in current.items() if not path.startswith(folders)}
+        _replace(root / tree, {**kept, **content})
+    found = origin_at(ref)
+    if found is not None and found.rev == was:
+        stamped = Origin(ref, rev, time.time())
+        _write(root / MARKER, json.dumps(stamped.__dict__, indent=2) + "\n")
+
+
 def files(ref: str) -> dict[str, str]:
     return _tree(_dir(ref) / "model")
+
+
+def origin_files(ref: str) -> dict[str, str]:
+    """The ref's model as the draft read it: what an edit is checked against."""
+    return _tree(_dir(ref) / "origin")
 
 
 def read(ref: str, path: str) -> str | None:

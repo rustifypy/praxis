@@ -1187,6 +1187,22 @@ textarea {
   white-space: nowrap;
 }
 
+/* Which ref a chat or board asks: a choice while it is empty, a quiet label after. */
+.ref-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.ref-choice .dash-select {
+  min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
 .transcript {
   flex: 1;
   overflow-y: auto;
@@ -3814,6 +3830,68 @@ textarea {
   font-weight: 600;
 }
 
+.panel-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.panel-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* ---------- warehouses ---------- */
+
+.warehouse-cards {
+  margin-top: var(--space-5);
+}
+
+.warehouse-cards .grid-card {
+  min-height: 112px;
+}
+
+/* The open warehouse, which the panel below is about. */
+.grid-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.apply-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.apply-banner p {
+  margin: 0;
+}
+
+.rebuild {
+  margin-top: var(--space-5);
+}
+
+.rebuild h4 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.rebuild-ref {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.removal ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+
 /* ============================= the served model ============================= */
 
 /* ---------- what Cube is serving ---------- */
@@ -4586,7 +4664,7 @@ textarea {
   color: var(--faint);
 }
 
-/* ============ the ide — the model, its branches and what changed ============
+/* ============ the ide — the model, its refs and what changed ============
    Not contiguous, but source order decides ties at equal specificity, so it stays put. */
 
 /* ---------- the model editor ---------- */
@@ -4605,38 +4683,6 @@ textarea {
 .editor-actions button {
   min-height: var(--control);
   line-height: 1.2;
-}
-
-.editor-name {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Label and select sit together: "from <branch>" reads as one phrase. */
-.editor-from {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.editor-from select {
-  height: var(--control-md);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--raised);
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: var(--text-sm);
-}
-
-.editor-from-note {
-  color: var(--warn);
-  font-size: var(--text-2xs);
 }
 
 .editor-spacer {
@@ -4685,19 +4731,6 @@ textarea {
   color: var(--ink);
 }
 
-/* A path, not a choice: later steps are ahead, not merely unselected. */
-.pipeline button {
-  color: var(--faint);
-  cursor: default;
-}
-
-.pipeline button.on {
-  background: var(--accent);
-  color: var(--on-fill);
-  font-weight: 500;
-  cursor: pointer;
-}
-
 .editor-actions {
   display: flex;
   align-items: center;
@@ -4728,6 +4761,10 @@ textarea {
 .editor-note.bad {
   border-color: var(--bad);
   color: var(--bad);
+}
+
+.editor-note.warn {
+  border-color: var(--warn);
 }
 
 /* No flex-basis: in a column it would set the height. */
@@ -5165,37 +5202,36 @@ textarea {
   margin-top: var(--space-05);
 }
 
-/* A grid: `1fr` on the row and `min-height: 0` on the panes stop CodeMirror pushing the branch
+/* A grid: `1fr` on the row and `min-height: 0` on the panes stop CodeMirror pushing the ref
    bar off screen. Check markup too before naming: `.dot`/`.panel` are claimed there. */
 
-/* ---------- the branch picker ---------- */
+/* ---------- the ref picker ---------- */
 
-.branch {
+.ref {
   position: relative;
 }
 
-.branch-button {
+.ref-button {
   max-width: 260px;
   padding: 0 var(--space-2) 0 var(--space-3);
 }
 
-.branch-button:hover:not(:disabled) {
+.ref-button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-.branch-glyph,
-.branch-caret {
+.ref-caret {
   color: var(--faint);
   font-size: var(--text-xs);
 }
 
-.branch-name {
+.ref-name {
   font-family: var(--mono);
   font-size: var(--text-sm);
 }
 
-/* What a `<select>` cannot say: the branch refuses edits, or carries work (never both). */
-.branch-panel {
+/* What a `<select>` cannot say: which ref is the default, and which carries unsaved work. */
+.ref-panel {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -5208,7 +5244,7 @@ textarea {
   box-shadow: var(--shadow-md);
 }
 
-.branch-panel button {
+.ref-panel button {
   width: 100%;
   border: none;
   background: none;
@@ -5218,58 +5254,62 @@ textarea {
 }
 
 /* The delete opts out of the full-width rule above; every other button here wants the row. */
-.branch-row {
+.ref-row {
   display: flex;
   align-items: center;
   gap: var(--space-05);
 }
 
-.branch-row > button:first-child {
+.ref-row > button:first-child {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Faint until pointed at: a column of red bins reads as a list of problems. */
-.branch-panel .branch-delete {
+.ref-panel .ref-delete {
   flex: 0 0 auto;
   width: var(--control-sm);
   color: var(--faint);
 }
 
-.branch-panel .branch-delete:hover:not(:disabled) {
+.ref-panel .ref-delete:hover:not(:disabled) {
   color: var(--bad);
   background: color-mix(in srgb, var(--bad) 10%, transparent);
 }
 
-.branch-delete svg {
+.ref-delete svg {
   width: 15px;
   height: 15px;
 }
 
-.branch-panel button:hover {
+.ref-panel button:hover {
   background: var(--panel);
 }
 
-.branch-panel button.on {
+.ref-panel button.on {
   background: var(--accent-soft);
 }
 
-.branch-panel small {
+.ref-panel small {
   color: var(--faint);
   font-size: var(--text-2xs);
 }
 
-.branch-sep {
+.ref-sep {
   margin: var(--space-1) var(--space-05);
   border-top: 1px solid var(--line);
 }
 
-/* ---------- the publish path ---------- */
-
-/* Later steps dimmed, not absent, so the whole path is legible up front. */
-.pipeline > span {
+.ref-heading {
+  margin: var(--space-1) var(--space-2) var(--space-05);
   color: var(--faint);
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ref-panel button:disabled {
+  opacity: 0.55;
 }
 
 /* ---------- the open files ---------- */
@@ -5291,7 +5331,7 @@ textarea {
 
 /* ============================ the ide, continued ============================ */
 
-/* `min-height: 0` is load-bearing: without it CodeMirror grows unbounded and the branch bar
+/* `min-height: 0` is load-bearing: without it CodeMirror grows unbounded and the ref bar
    leaves the screen. */
 .editor {
   display: flex;
@@ -5443,6 +5483,14 @@ textarea {
   list-style: none;
 }
 
+/* A warehouse's folder, shown once a group spans more than one, or holds a stray flat file. */
+.tree-folder {
+  padding: var(--space-1) var(--space-2) 0;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
 /* Styled by name, not container, so a button added to a tree row later does not inherit it. */
 .tree-file {
   display: flex;
@@ -5481,7 +5529,7 @@ textarea {
   color: var(--ink);
 }
 
-/* Filled means unsaved, hollow means saved but uncommitted. */
+/* Filled means not yet in the draft, hollow means in the draft but not saved to the ref. */
 .tree-mark {
   flex: none;
   width: 6px;
@@ -5605,67 +5653,108 @@ textarea {
 
 
 
-/* ---------- the merge dialog ----------
-   `.modal` gives the scrim, box and footer; only the width and scrolling body are its own. */
+/* ---------- the ref sheets ----------
+   `.modal` gives the scrim, box and footer; only the width and scrolling body are their own. */
 
-.merge-modal {
-  width: min(760px, calc(100vw - 40px));
+.ref-sheet {
+  width: min(640px, calc(100vw - 40px));
 }
 
-.merge-body {
+.ref-sheet code {
+  font-family: var(--mono);
+}
+
+.ref-sheet-body {
   max-height: 60vh;
   overflow: auto;
 }
 
-.merge-files {
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
+.ref-error {
+  white-space: pre-wrap;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.ref-file summary {
+  cursor: pointer;
+  padding: var(--space-1) 0;
   font-size: var(--text-sm);
 }
 
-.merge-files li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-05) 0;
-}
-
-.merge-files code {
+.ref-file pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
   font-family: var(--mono);
   font-size: var(--text-xs);
 }
 
-.merge-status {
-  flex: none;
-  width: 16px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  text-align: center;
+.modal select {
+  display: block;
+  width: 100%;
+  height: var(--control-md);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  color: var(--ink);
+  font-size: var(--text-sm);
 }
 
-.merge-status.s-A {
-  color: var(--ok);
-}
-
-.merge-status.s-D {
+.ref-hint {
+  margin: var(--space-1) 0 0;
   color: var(--bad);
+  font-size: var(--text-xs);
 }
 
-/* `.editor-spacer` in the markup keeps the two buttons together at the right-hand end. */
-.merge-drop {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.ref-optional {
+  color: var(--faint);
+}
+
+.ref-note {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
 }
 
-.merge-drop code {
-  font-family: var(--mono);
+/* The new-ref picker's ticks: a short scrolling list inside the sheet. */
+.ref-choose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 220px;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.ref-choose .ref-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
   color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+/* `.modal input` sizes text boxes; a tick is not one. */
+.ref-choose .ref-check input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.ref-choose .ref-check code {
+  font-style: normal;
 }
 
 /* ---------- building the model ---------- */

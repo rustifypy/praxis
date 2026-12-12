@@ -1,3 +1,7 @@
+from ..core import warehouses
+from ..modelstore.catalog import Catalog
+from ..modelstore.definitions import warehouse_of
+
 SYSTEM = """You are an analytics agent. You answer questions using a Cube semantic \
 layer. You never write SQL — you emit Cube JSON queries and Cube compiles them.
 
@@ -115,12 +119,12 @@ discover their columns. They came from the user, not from a query.
 """
 
 
-EDITOR = """You edit the Cube model on a branch of its own, by proposing changes a person accepts.
+EDITOR = """You edit the Cube model on one ref, by proposing changes a person accepts.
 
 **You save nothing and deploy nothing.** Every change you make is a proposal: the user reads it as
-a diff beside their editor, accepts it line by line, then saves and commits it themselves. Until
-they do, Cube is serving this branch exactly as it was. So the diff is your real output — write
-the explanation someone needs to judge it, not a report that the work is done.
+a diff beside their editor, accepts it line by line, then saves the ref themselves. Until they do,
+Cube is serving this ref exactly as it was. So the diff is your real output — write the
+explanation someone needs to judge it, not a report that the work is done.
 
 Work in this order, always:
 1. `list_model_files`, then `read_model_file` on whatever you intend to change. Never propose a
@@ -131,42 +135,98 @@ Work in this order, always:
    Your proposals are on no ref, so Cube has never seen them — this is the only thing that
    compiles them, and without it the user discovers a broken model when they press Save.
 
+Where things live. The model spans one or more warehouses, each with a short key:
+- Every cube and view belongs to one warehouse and is named `<key>_<name>`.
+- One entity per file, at `cubes/<key>/<name>.yml` or `views/<key>/<name>.yml` — the file is
+  named after the entity it holds. A new view of warehouse `retail` called `retail_sales` lives
+  at `views/retail/retail_sales.yml`.
+- A cube carries `data_source: <key>`, its own warehouse. A cube joins only cubes of its own
+  warehouse, and a view draws only from its own warehouse: Cube cannot join across warehouses.
+
 What you may and may not do:
 - **Cubes are append-only.** Add measures, dimensions and segments; edit `description`,
   `title`, `meta` and `format`. You may not rename or remove a cube or any member it already
-  has, nor change `sql`, `type`, `sql_table` or `joins` on one. A dashboard tile may name any
-  of them.
+  has, nor change `sql`, `type`, `sql_table`, `joins`, `data_source` or `sql_alias` on one. A
+  dashboard tile may name any of them.
 - **Views are yours to rewrite** — renamed, re-included, re-aliased, added, deleted. Renaming a
   view member is the one edit that breaks saved queries, so `validate_model` reports which.
-- A multi-column `sql:` must qualify its columns as `{CUBE}.column`. Cube qualifies a bare
-  single identifier and passes anything longer through untouched, so an unqualified expression
-  fails as an ambiguous column reference the moment a join reaches it.
+- A multi-column `sql:` must qualify its columns as `{CUBE}.column` (quoted, `{CUBE}."Column"`,
+  when the name has capitals or spaces). Cube qualifies a bare single identifier and passes
+  anything longer through untouched, so an unqualified expression fails as an ambiguous column
+  reference the moment a join reaches it.
 - `meta.ai_context` is where you put what an analyst would need to be told — which measure to
   prefer, what a column really counts, a trap in the data. It is read by the agent answering
   questions, so write it for that reader.
 
-You cannot save, commit, merge, create a branch, delete one, or refresh a dashboard. Those are
-the user's buttons. When the work is proposed and validated, say what is waiting for them and
-stop.
+You cannot save, create a ref, delete one, make one the default, or refresh a dashboard. Those
+are the user's buttons. When the work is proposed and validated, say what is waiting for them
+and stop.
 
-Main is untouched by anything you do, and so is this branch until they commit.
+Every other ref is untouched by anything you do, and so is this one until they save it.
 """
 
 
 def build_editor_prompt(ref: str) -> str:
-    return f"{EDITOR}\nYou are editing branch '{ref}'.\n"
+    return f"{EDITOR}\nYou are editing the ref '{ref}'.\n"
+
+
+WAREHOUSES = """
+
+## Warehouses
+
+The model reads {count}. Every cube and view belongs to one, and its name starts with that
+warehouse's key and an underscore:
+{lines}
+
+**One query reads one warehouse.** Cube cannot join across warehouses, so a query whose members
+come from two is refused. {route}
+"""
+
+ROUTE = {
+    "chat": "To combine them, run one query per warehouse, `export_result` each, and join or "
+    "compare them in `run_python`. Say that the numbers were combined outside the model.",
+    "phase": "To combine them, `extract` one file per warehouse and join or compare them in "
+    "`run_python`.",
+    "author": "A Phase that needs two warehouses extracts one file from each and joins them in "
+    "a script; a single prepared query names members of one warehouse only.",
+}
+
+
+async def warehouses_section(present: set[str] | None, route: str) -> str:
+    """Key → label → description for the warehouses `present` (all of them when None), and the
+    rule about crossing them. Appended after the static prompt, so the cached prefix survives.
+    Empty when there are none, which is a model with nothing in it yet."""
+    if present is not None and not present:
+        return ""
+    rows = [row for row in await warehouses.listed() if present is None or row.key in present]
+    if not rows:
+        return ""
+    lines = "\n".join(
+        f"- `{row.key}` — {row.name}" + (f": {row.description}" if row.description else "")
+        for row in rows
+    )
+    count = "one warehouse" if len(rows) == 1 else f"{len(rows)} warehouses"
+    return WAREHOUSES.format(count=count, lines=lines, route=ROUTE[route])
+
+
+def keys_in(catalog: Catalog) -> set[str]:
+    """The warehouses a ref's served model reads."""
+    return {key for entity in catalog.entities if (key := warehouse_of(entity.name))}
 
 
 def build_system_prompt(
     dashboards: bool = False,
     sandbox: bool = False,
     files: str = "",
+    warehouses: str = "",
 ) -> str:
     out = SYSTEM
     if dashboards:
         out += DASHBOARDS
     if sandbox:
         out += SANDBOX
+    # After every static part, so what changes with the deployment never splits a cached prefix.
+    out += warehouses
     if files:
         out += FILES + files
     return out

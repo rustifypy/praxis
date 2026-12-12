@@ -25,7 +25,7 @@ def fake_model(monkeypatch):
 
 
 def test_editor_agent_builds():
-    assert agent_build.build_editor_agent(EditContext(store=None, ref="branch"), "branch")
+    assert agent_build.build_editor_agent(EditContext(store=None, ref="sales"), "sales")
 
 
 async def test_query_agent_builds(catalog):
@@ -33,3 +33,24 @@ async def test_query_agent_builds(catalog):
         Session(catalog=catalog, client=None),
         DashboardContext(catalog=catalog),
     )
+
+
+async def test_the_warehouses_section_names_each_key_and_the_rule(monkeypatch):
+    from praxis.core.warehouses import Warehouse
+    from praxis.llm_turn import prompts
+
+    async def listed():
+        return [
+            Warehouse(key="retail", driver="postgres", label="Retail", description="Stores"),
+            Warehouse(key="crm", driver="postgres"),
+        ]
+
+    monkeypatch.setattr(prompts.warehouses, "listed", listed)
+    section = await prompts.warehouses_section({"retail", "crm"}, "chat")
+    assert "2 warehouses" in section
+    assert "- `retail` — Retail: Stores" in section and "- `crm` — crm" in section
+    assert "export_result" in section
+    only = await prompts.warehouses_section({"retail"}, "phase")
+    assert "`crm`" not in only and "extract" in only
+    assert await prompts.warehouses_section(set(), "chat") == ""
+    assert prompts.build_system_prompt(warehouses=section).index("## Warehouses") > 0

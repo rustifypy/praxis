@@ -14,9 +14,12 @@ than a chain nobody else will ever run.
 """
 
 import json
+import sqlite3
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import sqlalchemy as sa
 from sqlalchemy import (
     JSON,
     CheckConstraint,
@@ -84,6 +87,8 @@ dashboards = Table(
     metadata,
     Column("id", String, primary_key=True),
     Column("title", String, nullable=False),
+    # The ref its tiles are asked of, fixed at creation; `''` is the default, resolved per request.
+    Column("ref", String, nullable=False, default=""),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
 )
@@ -149,15 +154,31 @@ Index("results_by_tile", tile_results.c.tile_id, tile_results.c.created_at.desc(
 
 # --- agent access ------------------------------------------------------------
 
+# One connection per ref an outside client may query; `''` is the default's, which always exists.
 mcp = Table(
     "mcp",
     metadata,
-    Column("id", Integer, primary_key=True),
+    Column("ref", String, primary_key=True),
     Column("enabled", Integer, nullable=False, default=1),
-    Column("token", String, nullable=False),
+    Column("token", String, nullable=False, unique=True),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
-    CheckConstraint("id = 1"),
+)
+
+# --- refs --------------------------------------------------------------------
+
+# Labels only. The store is the list of refs; a ref with no row here is shown under its name, so
+# a database deleted without the store's volume loses labels and never a ref.
+refs = Table(
+    "refs",
+    metadata,
+    Column("name", String, primary_key=True),
+    Column("label", String, nullable=False, default=""),
+    Column("description", String, nullable=False, default=""),
+    # The ref it was copied from, for display only: no ref follows another.
+    Column("created_from", String, nullable=False, default=""),
+    Column("created_at", Float, nullable=False),
+    Column("updated_at", Float, nullable=False),
 )
 
 # --- the deployment ----------------------------------------------------------
@@ -171,15 +192,70 @@ deployment = Table(
     Column("api_secret", String, nullable=False, default=""),
     Column("sandbox_url", String, nullable=False, default=""),
     Column("sandbox_token", String, nullable=False, default=""),
-    Column("driver", String, nullable=False),
-    Column("description", String, nullable=False, default=""),
-    Column("credentials", JSON, nullable=False, default=dict),
-    Column("steps", JSON, nullable=False, default=dict),
+    # `pending_apply` and `default_ref`: what the deployment owes and which ref `''` means.
     Column("state", JSON, nullable=False, default=dict),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
     CheckConstraint("id = 1"),
 )
+
+# One row per warehouse the one Cube serves, keyed by the name its cubes are prefixed with.
+# `steps`, `state` and `last_check` are separate columns, written a sub-key at a time, so a check
+# and a rebuild of one warehouse never overwrite each other.
+warehouses = Table(
+    "warehouses",
+    metadata,
+    Column("key", String, primary_key=True),
+    Column("label", String, nullable=False, default=""),
+    Column("description", String, nullable=False, default=""),
+    Column("driver", String, nullable=False),
+    # Undecorated `CUBEJS_*` names; the hand-over decorates them with the key.
+    Column("credentials", JSON, nullable=False, default=dict),
+    Column("removing", Integer, nullable=False, default=0),
+    Column("steps", JSON, nullable=False, default=dict),
+    Column("state", JSON, nullable=False, default=dict),
+    Column("last_check", JSON, nullable=False, default=dict),
+    Column("created_at", Float, nullable=False),
+    Column("updated_at", Float, nullable=False),
+)
+
+
+# --- the version -------------------------------------------------------------
+
+# Bumped by any change to the tables above. There is no migration, so a file made by another
+# version is refused at startup rather than half-working: `create_all` adds a new table and
+# silently never a new column. Recorded in `PRAGMA user_version`.
+SCHEMA_VERSION = 3
+
+
+class StaleDatabase(RuntimeError):
+    """The database was made by another version of praxis, and nothing here migrates it."""
+
+
+def stale_message(path: Path, found: int) -> str:
+    drafts = path.parent / "drafts"
+    return (
+        f"{path} was made by an older version of praxis (schema {found}, this one is "
+        f"{SCHEMA_VERSION}), and nothing migrates it. To start again:\n"
+        f"  1. stop praxis, then delete {path}, {path}-wal, {path}-shm and {drafts}/;\n"
+        "  2. run `docker compose down -v` on the semantic deployment and bring it up again on "
+        "the model store image the new hand-over names;\n"
+        "  3. start praxis, re-download and re-run both hand-overs (new secrets are minted), and "
+        "reconfigure every MCP client;\n"
+        "  4. re-author any Agent's prepared queries against the rebuilt model."
+    )
+
+
+def refusal(path: Path | None = None) -> str:
+    """Why this file cannot be opened, or "". Synchronous, for the launcher, which says so before
+    the server starts rather than as a traceback out of the lifespan."""
+    target = path or settings.db_path
+    if not target.exists():
+        return ""
+    with sqlite3.connect(target) as conn:
+        found = conn.execute("PRAGMA user_version").fetchone()[0]
+        tables = conn.execute("SELECT count(*) FROM sqlite_master WHERE type = 'table'").fetchone()
+    return stale_message(target, found) if tables[0] and found != SCHEMA_VERSION else ""
 
 
 # --- opening it --------------------------------------------------------------
@@ -226,11 +302,47 @@ async def connect(path: Path | None = None):
 
 
 async def create_tables(path: Path | None = None) -> None:
-    # Also the file mode, because the mode is a property of *the file* — it holds the warehouse
-    # password in plaintext — rather than of whichever caller happens to create it. It used to
-    # hang off `DeploymentStore.init`, which left the database 644 between being created by one
-    # module and secured by another.
+    """Create every table, or refuse a file another version made.
+
+    Decided before `create_all`: a new file and a file made before the version was recorded both
+    read `user_version` 0, so the version alone cannot tell them apart. A file with no tables is
+    new. LangGraph creates its own tables only on first use, and the lifespan does that after
+    this, so a new file has none here.
+
+    Also the file mode, because the mode is a property of *the file* -- it holds the warehouse
+    password in plaintext -- rather than of whichever caller happens to create it.
+    """
     target = path or settings.db_path
     async with engine(target).begin() as conn:
+        found = (await conn.exec_driver_sql("PRAGMA user_version")).scalar_one()
+        tables = (
+            await conn.exec_driver_sql("SELECT count(*) FROM sqlite_master WHERE type = 'table'")
+        ).scalar_one()
+        if tables and found != SCHEMA_VERSION:
+            raise StaleDatabase(stale_message(target, found))
         await conn.run_sync(metadata.create_all)
+        if not tables:
+            await conn.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
     target.chmod(0o600)
+
+
+async def set_keys(table: Table, where, column: str, patched: dict) -> None:
+    """Set each dotted key of `patched` inside the JSON `column`, in one `json_set` statement.
+
+    Never a read and a write: two writers to different sub-keys — a check of one warehouse and a
+    rebuild of it, or two warehouses marked pending at once — would otherwise lose one write."""
+    if not patched:
+        return
+    pairs: list = []
+    for dotted, value in patched.items():
+        # Every segment quoted, so a key is never read as path syntax.
+        pairs += [
+            "$." + ".".join(f'"{part}"' for part in dotted.split(".")),
+            sa.func.json(json.dumps(value, default=str)),
+        ]
+    async with connect() as conn:
+        await conn.execute(
+            sa.update(table)
+            .where(where)
+            .values({column: sa.func.json_set(table.c[column], *pairs), "updated_at": time.time()})
+        )

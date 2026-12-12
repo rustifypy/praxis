@@ -17,6 +17,13 @@ only intent, which is what makes undo come from `layouts` being append-only."""
 @dataclass
 class DashboardContext:
     catalog: Catalog
+    # The chat's ref as stored: a board it makes is bound to it, and a board on another ref is
+    # read but never given a tile, since the tile was checked against this ref's catalog.
+    ref: str = ""
+
+
+def _ref(name: str) -> str:
+    return f"ref `{name}`" if name else "the default ref"
 
 
 def build_dashboard_tools(ctx: DashboardContext) -> list:
@@ -34,7 +41,9 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
             live = await boards.tiles(board.id)
             last = await boards.latest_run(board.id)
             when = "never refreshed" if last is None else f"last refreshed {last.started_at:.0f}"
-            lines.append(f"- `{board.id}` {board.title!r} — {len(live)} tiles, {when}")
+            lines.append(
+                f"- `{board.id}` {board.title!r} on {_ref(board.ref)} — {len(live)} tiles, {when}"
+            )
         return "\n".join(lines)
 
     @tool
@@ -67,9 +76,12 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
     async def create_dashboard(title: str) -> str:
         """Create an empty dashboard. Add tiles to it with `add_tile`."""
         start("create_dashboard", f"Creating {title!r}")
-        board = await boards.create(title)
+        board = await boards.create(title, ctx.ref)
         end("create_dashboard", True, note=title)
-        return f"Created {title!r} with id `{board.id}`. It has no tiles yet."
+        return (
+            f"Created {title!r} with id `{board.id}` on {_ref(ctx.ref)}, this chat's. "
+            "It has no tiles yet."
+        )
 
     @tool
     async def add_tile(dashboard_id: str, title: str, query: dict, chart: dict) -> str:
@@ -84,6 +96,13 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         if board is None:
             end("add_tile", False)
             return f"No dashboard with id {dashboard_id!r}. Call list_dashboards."
+        if board.ref != ctx.ref:
+            end("add_tile", False, errors=["another ref"])
+            return (
+                f"{board.title!r} is on {_ref(board.ref)} and this chat reads {_ref(ctx.ref)}, "
+                "so a query checked here may not hold there. Create a dashboard for this chat's "
+                "ref instead."
+            )
 
         checked = charts.validate(query, chart, ctx.catalog)
         if not checked.ok:
@@ -116,6 +135,13 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         # and a new query has to still support the stored chart.
         time_member = None
         if query is not None or chart is not None:
+            board = await boards.get(tile.dashboard_id)
+            if board is not None and board.ref != ctx.ref:
+                end("update_tile", False, errors=["another ref"])
+                return (
+                    f"{board.title!r} is on {_ref(board.ref)} and this chat reads "
+                    f"{_ref(ctx.ref)}; its tiles' queries are changed from a chat on its ref."
+                )
             checked = charts.validate(
                 query if query is not None else tile.query,
                 chart if chart is not None else tile.chart,

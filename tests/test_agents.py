@@ -1191,7 +1191,11 @@ async def test_check_query_returns_the_header_a_prepared_script_reads(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))
@@ -1211,7 +1215,11 @@ async def test_validate_agent_checks_prepared_queries_against_the_model(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))
@@ -1292,3 +1300,57 @@ def test_prepared_work_that_cannot_see_the_brief_is_warned_about(tmp_path):
     (tmp_path / "weekly" / "phases" / "01_pull" / "phase.yml").write_text(reads)
     _, report = contract.load(tmp_path / "weekly")
     assert not any("does not read brief.md" in line for line in report.warnings)
+
+
+def test_prepared_queries_carry_and_filter_by_the_ref_an_agent_names(tmp_path, monkeypatch):
+    from praxis.agents import runner
+
+    build(
+        tmp_path,
+        {"01_pull": PREPARED},
+        agent_yml="title: Weekly\nref: sales",
+        **{
+            "phases__01_pull__CONTEXT.md": "Pull orders by status.",
+            "phases__01_pull__queries__by_status.json": BY_STATUS_JSON,
+            "phases__01_pull__shape.py": "print('shaped')\n",
+        },
+    )
+    monkeypatch.setattr(runner, "root", lambda: tmp_path)
+    assert [q["ref"] for q in runner.prepared_queries()] == ["sales"]
+    assert runner.prepared_queries(["sales"]) and not runner.prepared_queries([""])
+
+
+def test_a_run_records_the_ref_it_began_on():
+    from praxis.agents import state
+
+    assert state.begin("r1", "weekly", ["01_pull"], "sales").ref == "sales"
+    assert state.begin("r1", "weekly", ["01_pull"]).ref == ""
+
+
+async def test_validate_agent_refuses_a_ref_that_no_longer_exists(tmp_path, monkeypatch, opening):
+    from praxis.agents import authoring
+    from praxis.modelstore.client import StoreError
+
+    class Store:
+        async def resolve(self, name):
+            raise StoreError(f"unknown ref {name!r}", status=404)
+
+        def at(self, ref):
+            raise AssertionError("never bound: the ref is gone")
+
+    monkeypatch.setattr(authoring, "open_store", opening(Store()))
+    agent = build(
+        tmp_path,
+        {"01_pull": PREPARED},
+        agent_yml="title: Weekly\nref: gone",
+        **{
+            "phases__01_pull__CONTEXT.md": "Pull orders by status.",
+            "phases__01_pull__queries__by_status.json": BY_STATUS_JSON,
+            "phases__01_pull__shape.py": "print('shaped')\n",
+        },
+    )
+    context = authoring.AgentContext(root=tmp_path, name=agent.name)
+    said = await {t.name: t for t in authoring.build_agent_tools(context)}[
+        "validate_agent"
+    ].ainvoke({})
+    assert "will not run" in said and "names the ref `gone`" in said

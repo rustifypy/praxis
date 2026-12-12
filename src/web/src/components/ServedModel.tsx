@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import type { ServedEntity, ServedMember, ServedModel as Model } from "../sources";
+import type { ServedEntity, ServedMember, ServedModel as Model } from "../refs";
 import { Button } from "./Button";
 import { Empty } from "./Empty";
 import { Section } from "./Section";
 
-/** What Cube compiled for one branch — what survived compilation, not the YAML. */
+/** What Cube compiled for one ref — what survived compilation, not the YAML. */
 
 type Picked = { type: "entity"; id: string };
 
@@ -59,6 +59,9 @@ export function ServedModel({
   }, [model, needle]);
 
   const listed = useMemo(() => [...shown.views, ...shown.cubes], [shown]);
+  // Names are `<key>_<name>`, so name order is already warehouse order; a heading only when
+  // there is more than one warehouse to tell apart.
+  const grouped = new Set(listed.map((e) => e.warehouse)).size > 1;
 
   // With no filter, the first entity, which is a view when there is one. Under a filter, the
   // strongest match. The list stays in name order: re-ranking rows while someone types moves the
@@ -171,13 +174,17 @@ export function ServedModel({
               </Empty>
             }
           >
-            {shown.views.map((entity) => (
-              <Row
-                key={entity.name}
-                entity={entity}
-                on={selected?.type === "entity" && selected.id === entity.name}
-                onPick={() => setPicked({ type: "entity", id: entity.name })}
-              />
+            {shown.views.map((entity, i) => (
+              <Fragment key={entity.name}>
+                {grouped && entity.warehouse !== shown.views[i - 1]?.warehouse && (
+                  <div className="tree-folder">{entity.warehouse || "outside every warehouse"}</div>
+                )}
+                <Row
+                  entity={entity}
+                  on={selected?.type === "entity" && selected.id === entity.name}
+                  onPick={() => setPicked({ type: "entity", id: entity.name })}
+                />
+              </Fragment>
             ))}
           </Section>
 
@@ -191,13 +198,17 @@ export function ServedModel({
             info="One cube per table, with its keys and joins. Queryable directly, but a question spanning two cubes depends on the join path the gate happens to compile — which is what views exist to settle. A cube no view exposes is reachable only this way."
             empty={<Empty tight>{modelNote ?? "No cube matches."}</Empty>}
           >
-            {shown.cubes.map((entity) => (
-              <Row
-                key={entity.name}
-                entity={entity}
-                on={selected?.type === "entity" && selected.id === entity.name}
-                onPick={() => setPicked({ type: "entity", id: entity.name })}
-              />
+            {shown.cubes.map((entity, i) => (
+              <Fragment key={entity.name}>
+                {grouped && entity.warehouse !== shown.cubes[i - 1]?.warehouse && (
+                  <div className="tree-folder">{entity.warehouse || "outside every warehouse"}</div>
+                )}
+                <Row
+                  entity={entity}
+                  on={selected?.type === "entity" && selected.id === entity.name}
+                  onPick={() => setPicked({ type: "entity", id: entity.name })}
+                />
+              </Fragment>
             ))}
           </Section>
 

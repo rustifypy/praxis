@@ -153,6 +153,9 @@ class AgentSpec(BaseModel):
 
     title: str
     description: str = ""
+    # The ref every Run reads and every prepared query is checked against; blank follows the
+    # default. A Run records it when it begins, so a Phase never reads another ref than the first.
+    ref: str = ""
 
 
 @dataclass

@@ -20,8 +20,8 @@ sequenceDiagram
     actor You
     participant P as Portal
     participant D as Docker
-    You->>P: 1. POST /connection — warehouse type and settings
-    P->>P: store credentials, mint 3 secrets (no addresses yet)
+    You->>P: 1. POST /warehouses — key, label, type and settings
+    P->>P: store the warehouse, mint 3 secrets (no addresses yet)
     You->>P: download semantic + sandbox compose files
     P-->>You: two docker-compose.yml files, secrets inlined
     You->>D: 2. docker compose up -d (each file)
@@ -30,10 +30,12 @@ sequenceDiagram
     P->>P: store only the addresses that passed
 ```
 
-1. **Setup step 1** (or **Data → … → Edit connection** later). Pick the warehouse type and fill in
-   the form. The portal stores
-   the settings and mints three secrets: Cube's API secret, the model store token and the sandbox
-   token.
+1. **Setup step 1** (or **Data → … → Edit the warehouse** later). Give the warehouse a label and a
+   **key** — a lowercase letter then up to nine letters or digits, such as `retail`. The key is
+   permanent: the warehouse's model lives in `cubes/<key>/` and `views/<key>/`, and every cube
+   and view of it is named `<key>_…`. Pick the type and fill in the form. The portal stores the
+   settings and, the first time, mints three secrets: Cube's API secret, the model store token
+   and the sandbox token.
 2. **Download both compose files**, put each in its own folder, and run `docker compose up -d`
    next to each. The files are generated each time you download them; nothing is written to disk
    by the portal.
@@ -42,6 +44,17 @@ sequenceDiagram
    [Troubleshooting](troubleshooting.md#connecting)).
 
 The same address step is used again if a deployment moves.
+
+### Changing a warehouse's settings
+
+The running Cube read its settings from the file it was started with, so a change in the portal
+does nothing until that file is run again. The warehouse is marked **pending** on the data page
+until then:
+
+1. Download the semantic compose file again — it declares every warehouse, each as a Cube data
+   source (`CUBEJS_DATASOURCES`, then `CUBEJS_DS_<KEY>_…` settings).
+2. `docker compose up -d` beside it.
+3. **Test connection** on the data page. A test that passes settles the pending warehouse.
 
 ### Four conditions, not one
 
@@ -52,8 +65,8 @@ The same address step is used again if a deployment moves.
 | **reachable** | something answers at the address, and it is the right service | yes |
 | **serving** | Cube is compiling a model | yes |
 
-None of the checks proves the *warehouse password* is right. The first thing that connects to the
-warehouse is the **Read tables** step.
+None of the address checks proves the *warehouse password* is right. **Test connection** does: it
+asks the running Cube to run `SELECT 1` against the warehouse, on a throwaway ref it then deletes.
 
 ## Warehouses
 
@@ -70,13 +83,17 @@ warehouse is the **Read tables** step.
 
 A password is never *required* (some warehouses authenticate otherwise), and a type not in this
 table is accepted with whatever `CUBEJS_DB_*` / `CUBEJS_AWS_*` settings you type. Settings with any
-other prefix are refused.
+other prefix are refused, and so are four Cube reads only once for the whole deployment
+(`CUBEJS_DB_QUERY_LIMIT`, `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
+`CUBEJS_DB_QUERY_STREAM_HIGH_WATER_MARK`, `CUBEJS_DB_FETCH_COLUMNS_BY_ORDINAL_POSITION`). JDBC
+and Materialize are not offered.
 
 !!! tip "A database on your own machine"
     From inside a container, your machine is `host.docker.internal`, not `localhost`.
 
-Databricks needs Cube's JDK image: change the `cube-api` image to `cubejs/cube:<version>-jdk`
-with `platform: linux/amd64`. The rendered file's comment says so.
+Databricks needs Cube's JDK image, which is published for amd64 only: with a Databricks warehouse
+the rendered file uses `cubejs/cube:<version>-jdk` and `platform: linux/amd64` for `cube-api`
+itself.
 
 ## Inside the semantic deployment
 

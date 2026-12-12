@@ -18,20 +18,36 @@ import yaml
 
 from praxis.core import deployenv
 from praxis.core.deployment import Deployment
+from praxis.core.warehouses import Warehouse
 
 SHOP = Deployment(
     api_secret="secret-" + "s" * 33,
     store_token="write-tok",
     sandbox_token="sandbox-tok",
+)
+
+RETAIL = Warehouse(
+    key="retail",
     driver="postgres",
     credentials={
-        "CUBEJS_DB_TYPE": "postgres",
         "CUBEJS_DB_HOST": "warehouse.internal",
         "CUBEJS_DB_NAME": "shop",
         "CUBEJS_DB_USER": "praxis",
         "CUBEJS_DB_PASS": "hunter2",
     },
 )
+
+
+def semantic(*rows: Warehouse, deployment: Deployment = SHOP) -> str:
+    return deployenv.semantic(deployment, list(rows) or [RETAIL])
+
+
+def one(driver: str, **credentials: str) -> Warehouse:
+    return Warehouse(key="wh", driver=driver, credentials=credentials)
+
+
+def cube_env(text: str) -> dict:
+    return yaml.safe_load(text)["services"]["cube-api"]["environment"]
 
 
 def settings_in(text: str) -> dict[str, str]:
@@ -58,7 +74,7 @@ def test_no_variable_survives_the_render():
 
     A literal `$` may appear, but only doubled — compose interpolates the whole file after
     parsing it, config content included, so a single one is a variable nobody set."""
-    for text in (deployenv.semantic(SHOP), deployenv.sandbox(SHOP)):
+    for text in (semantic(), deployenv.sandbox(SHOP)):
         assert "${" not in text
         assert "$" not in text.replace("$$", "")
 
@@ -66,7 +82,7 @@ def test_no_variable_survives_the_render():
 def test_the_file_is_self_contained():
     """It is run in whatever directory it was downloaded to, so anything relative to the source
     tree — a build context, a mounted config, an env_file — is a file the user does not have."""
-    text = deployenv.semantic(SHOP)
+    text = semantic()
     assert "build:" not in text
     assert "env_file" not in text
     assert "./" not in text, "a relative path cannot resolve where this file is run"
@@ -75,37 +91,71 @@ def test_the_file_is_self_contained():
 def test_every_secret_the_semantic_layer_needs_is_there():
     """Cube signs with the first and the store checks the other two — one missing is a
     deployment that runs and then refuses everything."""
-    env = settings_in(deployenv.semantic(SHOP))
+    env = settings_in(semantic())
     assert env["CUBEJS_API_SECRET"] == SHOP.api_secret
     assert env["MODELSTORE_SERVICE_TOKEN"] == "write-tok"
 
 
-def test_the_warehouse_credentials_are_passed_through_whole():
+def test_each_warehouse_is_passed_through_whole_under_its_key():
     """Including the password — this is the one place values leave the process, because nothing
-    can start the deployment without them."""
-    env = settings_in(deployenv.semantic(SHOP))
+    can start the deployment without them. Every variable carries the key, which is Cube's own
+    rule for a data source's settings."""
+    env = settings_in(semantic())
+    assert env["CUBEJS_DS_RETAIL_DB_TYPE"] == "postgres"
+    assert env["CUBEJS_DS_RETAIL_DB_PASS"] == "hunter2"
+    assert env["CUBEJS_DS_RETAIL_DB_NAME"] == "shop"
+    assert "CUBEJS_DB_PASS" not in env, "an undecorated password reaches no data source"
+
+
+def test_default_is_declared_by_type_alone():
+    """Cube refuses to boot without an undecorated type (F3), and no cube names `default`, so a
+    type and nothing else: no host, so nothing is ever connected to."""
+    env = settings_in(semantic())
+    assert env["CUBEJS_DATASOURCES"] == "default,retail"
     assert env["CUBEJS_DB_TYPE"] == "postgres"
-    assert env["CUBEJS_DB_PASS"] == "hunter2"
-    assert env["CUBEJS_DB_NAME"] == "shop"
+    assert not [name for name in env if name.startswith("CUBEJS_DB_") and name != "CUBEJS_DB_TYPE"]
+
+
+def test_with_no_warehouse_the_file_still_renders():
+    env = settings_in(deployenv.semantic(SHOP, []))
+    assert env["CUBEJS_DATASOURCES"] == "default"
+
+
+def test_two_warehouses_are_two_data_sources():
+    crm = Warehouse(key="crm", driver="mysql", credentials={"CUBEJS_DB_HOST": "crm.internal"})
+    env = settings_in(semantic(RETAIL, crm))
+    assert env["CUBEJS_DATASOURCES"] == "default,retail,crm"
+    assert env["CUBEJS_DS_CRM_DB_TYPE"] == "mysql"
+    assert env["CUBEJS_DS_CRM_DB_HOST"] == "crm.internal"
+    assert env["CUBEJS_DS_RETAIL_DB_HOST"] == "warehouse.internal"
+
+
+def test_decorate_is_cubes_rule_for_any_variable():
+    assert deployenv.decorate("retail", "CUBEJS_DB_HOST") == "CUBEJS_DS_RETAIL_DB_HOST"
+    assert deployenv.decorate("lake", "CUBEJS_AWS_KEY") == "CUBEJS_DS_LAKE_AWS_KEY"
 
 
 def test_whatever_keys_were_configured_are_what_the_file_carries():
     """The marker exists because the key names are the connection's, not this file's: postgres
     has host/user/pass where Databricks has a URL and a token, and a warehouse nothing here has
     heard of has its own. A fixed list in the template could only ever serve one of them."""
-    databricks = Deployment(
-        driver="databricks-jdbc",
-        api_secret="s" * 40,
-        store_token="w",
-        credentials={
-            "CUBEJS_DB_TYPE": "databricks-jdbc",
-            "CUBEJS_DB_DATABRICKS_URL": "jdbc://host",
-            "CUBEJS_DB_DATABRICKS_TOKEN": "dapi-tok",
-        },
+    databricks = one(
+        "databricks-jdbc",
+        CUBEJS_DB_DATABRICKS_URL="jdbc://host",
+        CUBEJS_DB_DATABRICKS_TOKEN="dapi-tok",
     )
-    env = settings_in(deployenv.semantic(databricks))
-    assert env["CUBEJS_DB_DATABRICKS_URL"] == "jdbc://host"
-    assert "CUBEJS_DB_HOST" not in env, "postgres's keys leaked into a driver without them"
+    env = settings_in(semantic(databricks))
+    assert env["CUBEJS_DS_WH_DB_DATABRICKS_URL"] == "jdbc://host"
+    assert "CUBEJS_DS_WH_DB_HOST" not in env, "postgres's keys leaked into a driver without them"
+
+
+def test_only_a_jdbc_warehouse_moves_cube_to_the_jdk_image():
+    plain = yaml.safe_load(semantic())["services"]["cube-api"]
+    assert plain["image"] == deployenv.CUBE_IMAGE
+    assert "platform" not in plain
+    jdk = yaml.safe_load(semantic(RETAIL, one("databricks-jdbc")))["services"]["cube-api"]
+    assert jdk["image"] == deployenv.CUBE_JDK_IMAGE
+    assert jdk["platform"] == "linux/amd64"
 
 
 def test_the_sandbox_is_its_own_file_and_the_two_share_nothing():
@@ -114,16 +164,16 @@ def test_the_sandbox_is_its_own_file_and_the_two_share_nothing():
     sandbox = settings_in(deployenv.sandbox(SHOP))
     assert sandbox["SANDBOX_TOKEN"] == "sandbox-tok"
 
-    semantic = settings_in(deployenv.semantic(SHOP))
-    assert "SANDBOX_TOKEN" not in semantic
-    assert not set(sandbox) & set(semantic), "a secret or a port is in both files"
+    layer = settings_in(semantic())
+    assert "SANDBOX_TOKEN" not in layer
+    assert not set(sandbox) & set(layer), "a secret or a port is in both files"
 
 
 def test_no_image_tracks_a_moving_tag():
     """The store reports no contract, so which build a hand-over names is the only compatibility
     control there is — and `latest` means "whatever was newest on the machine that pulled it",
     which is how a file that worked yesterday starts refusing every query."""
-    text = deployenv.semantic(SHOP)
+    text = semantic()
     images = [line.split("image:")[1].strip() for line in text.splitlines() if "image:" in line]
     assert len(images) == 3
     for image in images:
@@ -139,7 +189,7 @@ def test_the_cubestore_image_can_be_pulled_where_the_file_was_generated():
     a generated file is not something anyone should have to know to do."""
     image = next(
         line.split("image:")[1].strip()
-        for line in deployenv.semantic(SHOP).splitlines()
+        for line in semantic().splitlines()
         if "image:" in line and "cubestore" in line
     )
     arm = platform.machine() in ("arm64", "aarch64")
@@ -149,7 +199,7 @@ def test_the_cubestore_image_can_be_pulled_where_the_file_was_generated():
 def test_production_mode_by_default():
     """Dev mode disables JWT verification entirely, and this file is written to be run on a
     machine that is not this one."""
-    assert settings_in(deployenv.semantic(SHOP))["CUBEJS_DEV_MODE"] == "false"
+    assert settings_in(semantic())["CUBEJS_DEV_MODE"] == "false"
 
 
 def test_only_the_store_publishes_a_port():
@@ -160,9 +210,7 @@ def test_only_the_store_publishes_a_port():
     an address and never reaches a guessed one, so which port is published belongs to the compose
     file. Asserted as "exactly one published port, and it is not Cube's"."""
     published = [
-        line.strip()
-        for line in deployenv.semantic(SHOP).splitlines()
-        if line.strip().startswith('- "127.0.0.1:')
+        line.strip() for line in semantic().splitlines() if line.strip().startswith('- "127.0.0.1:')
     ]
     assert len(published) == 1, published
     assert "4000" not in published[0], "Cube's port is published"
@@ -172,7 +220,7 @@ def test_only_the_store_publishes_a_port():
 def test_the_comments_survive():
     """They are the only documentation for a file the user now owns and is expected to edit,
     which is why this renders textually instead of through pyyaml."""
-    text = deployenv.semantic(SHOP)
+    text = semantic()
     assert "# " in text
     assert "not published" in text, "the explanation of why Cube has no port is gone"
 
@@ -181,7 +229,7 @@ def test_a_missing_required_value_is_refused_rather_than_rendered():
     """A deployment whose driver fields were never filled in cannot produce a file. Better a
     named variable than a compose file that fails at `up`."""
     with pytest.raises(RuntimeError) as caught:
-        deployenv.semantic(Deployment(driver="postgres"))
+        deployenv.semantic(Deployment(), [RETAIL])
     assert "MODELSTORE_SERVICE_TOKEN" in str(caught.value) or "API_SECRET" in str(caught.value)
 
 
@@ -191,36 +239,24 @@ def test_a_pasted_key_and_a_pasted_certificate_survive_the_file():
     file starts with `{`, which bare would parse as an flow mapping, and a certificate is several
     lines, which bare is not a value at all. So this asserts through a real YAML parse."""
     certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
-    text = deployenv.semantic(
-        Deployment(
-            driver="bigquery",
-            api_secret="s" * 40,
-            store_token="w",
-            credentials={
-                "CUBEJS_DB_TYPE": "bigquery",
-                "CUBEJS_DB_BQ_CREDENTIALS": '{"type": "service_account", "project_id": "acme"}',
-                "CUBEJS_DB_SSL_CA": certificate,
-            },
+    env = cube_env(
+        semantic(
+            one(
+                "bigquery",
+                CUBEJS_DB_BQ_CREDENTIALS='{"type": "service_account", "project_id": "acme"}',
+                CUBEJS_DB_SSL_CA=certificate,
+            )
         )
     )
-    env = yaml.safe_load(text)["services"]["cube-api"]["environment"]
-    assert json.loads(env["CUBEJS_DB_BQ_CREDENTIALS"])["project_id"] == "acme"
-    assert env["CUBEJS_DB_SSL_CA"] == certificate, "the certificate lost its line breaks"
+    assert json.loads(env["CUBEJS_DS_WH_DB_BQ_CREDENTIALS"])["project_id"] == "acme"
+    assert env["CUBEJS_DS_WH_DB_SSL_CA"] == certificate, "the certificate lost its line breaks"
 
 
 def test_a_dollar_sign_in_a_password_reaches_the_deployment_whole():
     """Compose interpolates its own variables *after* parsing the YAML, so `$` doubles on the
     way out: unescaped, `pa$sword` would arrive as `pa` plus a warning about an environment
     nobody was asked to set."""
-    text = deployenv.semantic(
-        Deployment(
-            driver="postgres",
-            api_secret="s" * 40,
-            store_token="w",
-            credentials={"CUBEJS_DB_PASS": "pa$sword"},
-        )
-    )
-    written = yaml.safe_load(text)["services"]["cube-api"]["environment"]["CUBEJS_DB_PASS"]
+    written = cube_env(semantic(one("postgres", CUBEJS_DB_PASS="pa$sword")))["CUBEJS_DS_WH_DB_PASS"]
     assert written == "pa$$sword", "compose will eat the rest of this value"
     assert written.replace("$$", "$") == "pa$sword", "what the container ends up with"
 
@@ -247,18 +283,21 @@ def test_a_warehouse_the_portal_does_not_know_renders_the_same():
     """The point of dropping the driver field tables: an unlisted type is configured, not
     refused, and its variables reach the file untouched."""
     env = settings_in(
-        deployenv.semantic(
-            Deployment(
-                driver="clickhouse",
-                api_secret="s" * 40,
-                store_token="w",
-                credentials={
-                    "CUBEJS_DB_TYPE": "clickhouse",
-                    "CUBEJS_DB_URL": "https://ch.internal:8443",
-                    "CUBEJS_DB_CLICKHOUSE_READONLY": "true",
-                },
+        semantic(
+            one(
+                "clickhouse",
+                CUBEJS_DB_URL="https://ch.internal:8443",
+                CUBEJS_DB_CLICKHOUSE_READONLY="true",
             )
         )
     )
-    assert env["CUBEJS_DB_TYPE"] == "clickhouse"
-    assert env["CUBEJS_DB_CLICKHOUSE_READONLY"] == "true"
+    assert env["CUBEJS_DS_WH_DB_TYPE"] == "clickhouse"
+    assert env["CUBEJS_DS_WH_DB_CLICKHOUSE_READONLY"] == "true"
+
+
+def test_cube_keys_its_compiled_model_on_the_snapshot_ctime_too():
+    """F13: the store restarts a deleted ref's revs at 1, so `ref@rev` alone would serve a
+    recreated ref the old model out of Cube's cache. The snapshot's ctime tells the two apart."""
+    from praxis.core.deployenv import CUBE_CONFIG
+
+    assert 'return f"{ref}@{snap.name}@{snap.stat().st_ctime_ns}"' in CUBE_CONFIG

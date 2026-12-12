@@ -1,6 +1,7 @@
 from rapidfuzz import fuzz
 
 from ..modelstore.catalog import Catalog, Entity
+from ..modelstore.definitions import warehouse_of
 
 
 class LexicalRetriever:
@@ -36,7 +37,10 @@ class LexicalRetriever:
 def render(entities: list[Entity]) -> str:
     blocks = []
     for entity in entities:
-        head = f"## {entity.name} ({'view' if entity.is_view else 'cube'})"
+        kind = "view" if entity.is_view else "cube"
+        key = warehouse_of(entity.name)
+        # The key, so the agent can tell two warehouses apart before the gate does it for them.
+        head = f"## {entity.name} ({kind}" + (f", warehouse `{key}`)" if key else ")")
         if entity.description:
             head += f"\n{entity.description}"
         if entity.ai_context:

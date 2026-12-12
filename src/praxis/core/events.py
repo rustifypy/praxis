@@ -25,7 +25,7 @@ Two of these carry a body, and both are exceptions worth knowing about:
   where the script is readable. It is not stored — the file is in the sandbox's workspace and
   the outcome is on `tool_end`.
 - `proposal` carries a model file the editor agent wants to write. It *is* stored, because
-  nothing else holds it: the agent commits nothing, so there is no ref and no file on disk to
+  nothing else holds it: the agent saves nothing, so there is no ref and no file on disk to
   point a replayed transcript at.
 
 `output` is the one type that is never stored, because `tool_end` already carries the whole of a

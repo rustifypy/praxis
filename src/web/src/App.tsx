@@ -15,19 +15,23 @@ import { Transcript } from "./components/Transcript";
 import { Welcome } from "./components/Welcome";
 import { applyEvent, buildTranscript } from "./events";
 import { useHash } from "./hooks";
-import * as sourcesApi from "./sources";
-import type { JobState, SourceRow } from "./sources";
+import * as warehousesApi from "./warehouses";
+import * as deploymentApi from "./deployment";
+import type { DeploymentRow } from "./deployment";
+import type { JobState } from "./warehouses";
 import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
 import { lazyPart } from "./components/Stale";
 
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
-const AddSource = lazyPart(() => import("./components/AddSource").then((m) => m.AddSource));
+const WarehouseDrawer = lazyPart(() =>
+  import("./components/WarehouseForm").then((m) => m.WarehouseDrawer),
+);
 const Dashboard = lazyPart(() => import("./components/Dashboard").then((m) => m.Dashboard));
 const AgentPage = lazyPart(() => import("./components/AgentPage").then((m) => m.AgentPage));
 const McpPage = lazyPart(() => import("./components/McpPage").then((m) => m.McpPage));
 const Setup = lazyPart(() => import("./components/Setup").then((m) => m.Setup));
-const SourceDetail = lazyPart(() =>
-  import("./components/SourceDetail").then((m) => m.SourceDetail),
+const DataPage = lazyPart(() =>
+  import("./components/DataPage").then((m) => m.DataPage),
 );
 
 /** What the agent is doing right now, read off the tail of the transcript. */
@@ -73,11 +77,13 @@ export default function App() {
     : null;
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [dashboards, setDashboards] = useState<DashboardRow[]>([]);
-  const [source, setSource] = useState<SourceRow | null>(null);
+  const [source, setSource] = useState<DeploymentRow | null>(null);
   const [job, setJob] = useState<JobState | null>(null);
   // Reported by `BuildModel`: the gap between stages is invisible from here.
   const [building, setBuilding] = useState(false);
-  const [drawer, setDrawer] = useState<"new" | "edit" | null>(null);
+  // A key: that warehouse is being edited. "": one is being added.
+  const [drawer, setDrawer] = useState<string | null>(null);
+  const editing = drawer ? source?.warehouses.find((w) => w.key === drawer) : undefined;
 
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -165,8 +171,8 @@ export default function App() {
 
   const refreshSource = useCallback(async () => {
     const [connected, current] = await Promise.all([
-      sourcesApi.connection(),
-      sourcesApi.job(),
+      deploymentApi.deployment(),
+      warehousesApi.job(),
     ]);
     setSource(connected);
     // The stream carries events; this only refreshes the header, keeping events received.
@@ -219,7 +225,7 @@ export default function App() {
 
   useEffect(() => {
     if (!job || job.done) return;
-    return sourcesApi.watchJob((event) => {
+    return warehousesApi.watchJob((event) => {
       setJob((prev) => {
         if (!prev) return prev;
         // The buffer replay can repeat an event the snapshot already carried.
@@ -378,18 +384,18 @@ export default function App() {
       ) : null}
 
       <Suspense fallback={null}>
-        {drawer && (
-          <AddSource
-            editing={drawer === "edit" && source ? source : undefined}
+        {drawer !== null && (
+          <WarehouseDrawer
+            editing={editing}
             onCancel={() => setDrawer(null)}
             onConnect={async (body) => {
-              await sourcesApi.connect(body);
+              await warehousesApi.addWarehouse(body);
               setDrawer(null);
               showData();
               await refreshSource();
             }}
             onSave={async (body) => {
-              await sourcesApi.edit(body);
+              if (editing) await warehousesApi.editWarehouse(editing.key, body);
               setDrawer(null);
               await refreshSource();
             }}
@@ -458,15 +464,16 @@ export default function App() {
             <McpPage />
           </main>
         ) : view === "data" ? (
-          // `source` is non-null here: setup owns the screen until a connection exists.
+          // Non-null here: setup owns the screen until a warehouse is modelled.
           <main className="main">
             {source && (
-              <SourceDetail
+              <DataPage
                 source={source}
                 job={job}
                 onJob={setJob}
                 onRefresh={() => void refreshSource()}
-                onEdit={() => setDrawer("edit")}
+                onAdd={() => setDrawer("")}
+                onEdit={(key) => setDrawer(key)}
               />
             )}
           </main>
@@ -477,6 +484,13 @@ export default function App() {
               reading={!booted}
               cubeUrl={cubeUrl}
               onShowData={showData}
+              chatRef={chats.find((c) => c.id === activeId)?.ref ?? null}
+              asked={items.length > 0}
+              onRebind={async (ref) => {
+                if (!activeId) return;
+                await api.rebindChat(activeId, ref);
+                setChats((prev) => prev.map((c) => (c.id === activeId ? { ...c, ref } : c)));
+              }}
             />
 
             <div

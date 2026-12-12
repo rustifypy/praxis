@@ -27,7 +27,8 @@ export interface Chat {
   title: string;
   /** 'question' or 'model' — which agent this chat runs. */
   kind: string;
-  /** The model ref a 'model' chat edits. Empty on a question chat, which always reads main. */
+  /** The ref it reads: the one a 'model' chat edits, or the one a question chat asks, `""`
+   *  following the default. A question chat's is fixed once something has been asked. */
   ref: string;
   created_at: number;
   updated_at: number;
@@ -136,6 +137,10 @@ export type Item =
 
 /** `desktop` and `cli` are built from the address the server binds, not the browser's. */
 export interface McpAccess {
+  /** The ref this connection reads; `""` follows the default. */
+  ref: string;
+  /** Every ref that has a connection, and whether each is on. */
+  connections: { ref: string; enabled: boolean }[];
   enabled: boolean;
   token: string;
   url: string;
@@ -147,6 +152,8 @@ export interface McpAccess {
 export interface DashboardRow {
   id: string;
   title: string;
+  /** The ref its tiles are asked of; `""` follows the default. */
+  ref: string;
   tiles: number;
   /** What the board shows, which is what tells one card from another. */
   tile_titles: string[];
@@ -203,6 +210,7 @@ export interface LayoutItem {
 export interface DashboardDetail {
   id: string;
   title: string;
+  ref: string;
   tiles: TileRow[];
   layout: { columns: number; items: LayoutItem[] };
   /** From `layout.MAX_COLUMNS`. */

@@ -25,6 +25,27 @@ export async function claimToken(): Promise<void> {
   window.history.replaceState({}, "", url.pathname);
 }
 
+/** A refused request. `message` is FastAPI's `detail`, which is written for a person; `status`
+ *  is what a caller branches on — 409 stale or busy, 410 a ref that is gone. */
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function refused(response: Response, body: string, said: string): HttpError {
+  let message = `${said} → ${response.status}`;
+  try {
+    message = JSON.parse(body).detail ?? message;
+  } catch {
+    /* not JSON — keep the method, path and status */
+  }
+  return new HttpError(typeof message === "string" ? message : JSON.stringify(message), response.status);
+}
+
 /** Every JSON call. Errors unwrap FastAPI's `detail`, which is written for a person. */
 export async function json<T>(path: string, init?: RequestInit): Promise<T> {
   // The browser must set a FormData content type itself: it carries the multipart boundary.
@@ -34,15 +55,7 @@ export async function json<T>(path: string, init?: RequestInit): Promise<T> {
     headers: form ? init?.headers : { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = await response.text();
-  if (!response.ok) {
-    let message = `${init?.method ?? "GET"} ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the method, path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, body, `${init?.method ?? "GET"} ${path}`);
   return (body ? JSON.parse(body) : {}) as T;
 }
 
@@ -59,6 +72,9 @@ export const modelSummary = () =>
 export const listChats = () => json<Chat[]>("/api/chats");
 export const createChat = () => json<Chat>("/api/chats", { method: "POST", body: "{}" });
 export const chatEvents = (id: string) => json<AgentEvent[]>(`/api/chats/${id}/events`);
+/** Only while nothing has been asked in it; 409 after. */
+export const rebindChat = (id: string, ref: string) =>
+  json(`/api/chats/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
 export const deleteChat = (id: string) => json(`/api/chats/${id}`, { method: "DELETE" });
 export const stopChat = (id: string) => json(`/api/chats/${id}/stop`, { method: "POST" });
 /** Answer the script this chat is waiting on. "always" stops it asking again until a restart. */
@@ -136,16 +152,7 @@ export async function* streamTurn(
     signal,
   });
   // A refused turn has a JSON error body; parsing it as frames would read as a silent turn.
-  if (!response.ok) {
-    const body = await response.text();
-    let message = `POST ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, await response.text(), `POST ${path}`);
   if (!response.body) throw new Error("no response body");
 
   const reader = response.body.getReader();
@@ -185,6 +192,10 @@ export const dashboard = (id: string) => json<DashboardDetail>(`/api/dashboard/$
 export const renameDashboard = (id: string, title: string) =>
   json(`/api/dashboard/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
 
+/** Only while it has no tile; 409 after. */
+export const rebindDashboard = (id: string, ref: string) =>
+  json(`/api/dashboard/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
+
 export const deleteDashboard = (id: string) =>
   json(`/api/dashboard/${id}`, { method: "DELETE" });
 
@@ -198,17 +209,23 @@ export const saveLayout = (id: string, spec: unknown, note: string) =>
     body: JSON.stringify({ spec, note }),
   });
 
-export const mcpAccess = () => json<McpAccess>("/api/mcp");
+/** One ref's connection; `""` is the default's. */
+export const mcpAccess = (ref = "") =>
+  json<McpAccess>(`/api/mcp?ref=${encodeURIComponent(ref)}`);
 
-export const setMcpEnabled = (enabled: boolean) =>
+/** Switching on a ref with no connection makes one. */
+export const setMcpEnabled = (ref: string, enabled: boolean) =>
   json<{ enabled: boolean }>("/api/mcp/enabled", {
     method: "POST",
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({ ref, enabled }),
   });
 
 /** Returns the rebuilt configs too, so none still quotes the old token. */
-export const rotateMcpToken = () =>
-  json<Pick<McpAccess, "token" | "url" | "desktop" | "cli">>("/api/mcp/rotate", { method: "POST" });
+export const rotateMcpToken = (ref: string) =>
+  json<Pick<McpAccess, "token" | "url" | "desktop" | "cli">>("/api/mcp/rotate", {
+    method: "POST",
+    body: JSON.stringify({ ref }),
+  });
 
 // --- agents --------------------------------------------------------------------
 
@@ -216,15 +233,7 @@ export const rotateMcpToken = () =>
 export async function text(path: string, init?: RequestInit): Promise<string> {
   const response = await fetch(path, init);
   const body = await response.text();
-  if (!response.ok) {
-    let message = `${init?.method ?? "GET"} ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the method, path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, body, `${init?.method ?? "GET"} ${path}`);
   return body;
 }
 

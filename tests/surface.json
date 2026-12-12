@@ -229,6 +229,12 @@
       "answers": "FilePreview"
     },
     {
+      "method": "PUT",
+      "path": "/api/chats/{chat_id}/ref",
+      "name": "rebind_chat",
+      "answers": "Ok"
+    },
+    {
       "method": "POST",
       "path": "/api/chats/{chat_id}/stop",
       "name": "stop_turn",
@@ -271,6 +277,12 @@
       "answers": "object"
     },
     {
+      "method": "PUT",
+      "path": "/api/dashboard/{dashboard_id}/ref",
+      "name": "rebind_dashboard",
+      "answers": "object"
+    },
+    {
       "method": "POST",
       "path": "/api/dashboard/{dashboard_id}/refresh",
       "name": "refresh_dashboard",
@@ -298,12 +310,6 @@
       "method": "POST",
       "path": "/api/ide/check",
       "name": "check_changes",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/ide/commit",
-      "name": "commit_changes",
       "answers": "object"
     },
     {
@@ -367,15 +373,33 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/ide/refs/{ref}/diff",
-      "name": "ref_diff",
+      "method": "PATCH",
+      "path": "/api/ide/refs/{ref}",
+      "name": "patch_ref",
       "answers": "object"
     },
     {
       "method": "POST",
-      "path": "/api/ide/refs/{ref}/merge",
-      "name": "merge_ref",
+      "path": "/api/ide/refs/{ref}/default",
+      "name": "make_default",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ide/refs/{ref}/rejected",
+      "name": "rejected",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ide/refs/{ref}/save",
+      "name": "save_ref",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ide/refs/{ref}/selectable",
+      "name": "selectable",
       "answers": "object"
     },
     {
@@ -398,32 +422,26 @@
     },
     {
       "method": "GET",
-      "path": "/api/onboarding/connection",
-      "name": "get_connection",
+      "path": "/api/onboarding/deployment",
+      "name": "get_deployment",
       "answers": ""
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/onboarding/connection",
-      "name": "edit",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/onboarding/connection",
-      "name": "connect",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/onboarding/connection/probe",
-      "name": "probe_now",
-      "answers": "object"
     },
     {
       "method": "PUT",
       "path": "/api/onboarding/deployment",
       "name": "deployed",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/deployment/applied",
+      "name": "applied",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/deployment/probe",
+      "name": "probe_now",
       "answers": "object"
     },
     {
@@ -451,22 +469,58 @@
       "answers": ""
     },
     {
+      "method": "POST",
+      "path": "/api/onboarding/pipeline/{key}/{stage}",
+      "name": "run_stage",
+      "answers": "JobSnapshot"
+    },
+    {
       "method": "GET",
-      "path": "/api/onboarding/pipeline/tables",
-      "name": "read_tables",
-      "answers": "TableCatalog"
+      "path": "/api/onboarding/warehouses",
+      "name": "list_warehouses",
+      "answers": "array"
     },
     {
       "method": "POST",
-      "path": "/api/onboarding/pipeline/tables/closure",
+      "path": "/api/onboarding/warehouses",
+      "name": "add_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/onboarding/warehouses/{key}",
+      "name": "remove_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/onboarding/warehouses/{key}",
+      "name": "edit_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/check",
+      "name": "check_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/closure",
       "name": "read_closure",
       "answers": "Closure"
     },
     {
       "method": "POST",
-      "path": "/api/onboarding/pipeline/{stage}",
-      "name": "run_stage",
-      "answers": "JobSnapshot"
+      "path": "/api/onboarding/warehouses/{key}/remove/retry",
+      "name": "retry_removal",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
+      "path": "/api/onboarding/warehouses/{key}/tables",
+      "name": "read_tables",
+      "answers": "TableCatalog"
     },
     {
       "method": "GET",

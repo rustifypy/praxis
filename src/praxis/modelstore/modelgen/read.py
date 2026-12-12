@@ -1,14 +1,13 @@
 from dataclasses import dataclass, field
 
+import httpx
 import yaml
 
-from ...core.deployment import Deployment
-from ..client import StoreError, open_store
+from ...core.warehouses import Warehouse
+from ..client import StoreError, open_store, throwaway
 from ..schema import CubeQuery
 from .warehouse import Column, ForeignKey, Schema, Table
 
-# Its own ref, so the served model is neither read nor touched.
-PROBE_REF = "probe"
 BOOT_TIMEOUT_S = 90.0
 
 # Under the store's proxy cap, so this side reports: at 180 it could never elapse and a slow
@@ -114,15 +113,18 @@ class Introspection:
         return entries
 
 
-async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) -> Introspection:
-    if not deployment.credentials:
-        raise RuntimeError("no credentials stored — connect a database first")
+async def introspect(warehouse: Warehouse, timeout: float = BOOT_TIMEOUT_S) -> Introspection:
+    """Read one warehouse's tables, keys and statistics through Cube.
+
+    On its own throwaway ref, `probe-<key>-<hex>`, holding the probe cubes and nothing else: the
+    served model is neither read nor touched, and a served model that has stopped compiling
+    cannot stop the database being read."""
 
     catalog = Introspection()
 
     # Probe cubes wrap a catalog SELECT each; their output columns become string dimensions
     # we can query back as rows.
-    dialect = DIALECTS.get(deployment.driver)
+    dialect = DIALECTS.get(warehouse.driver)
     probes: list[tuple[str, str, tuple[str, ...]]] = [
         ("probe_columns", COLUMNS_SQL, COLUMN_COLUMNS)
     ]
@@ -132,31 +134,32 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
             probes.append(("probe_stats", dialect.stats_sql, STAT_COLUMNS))
     else:
         catalog.notes.append(
-            f"no constraint SQL for driver {deployment.driver!r} — cubes will have no joins "
+            f"no constraint SQL for driver {warehouse.driver!r} — cubes will have no joins "
             "and no primary keys"
         )
 
     cubes = []
     for name, sql, columns in probes:
-        body: dict = {"name": name, "sql": sql, "measures": [{"name": "count", "type": "count"}]}
+        body: dict = {
+            "name": name,
+            "sql": sql,
+            # Which warehouse this probe reads: every other one is left alone.
+            "data_source": warehouse.key,
+            "measures": [{"name": "count", "type": "count"}],
+        }
         if columns:
             body["dimensions"] = [{"name": name, "sql": name, "type": "string"} for name in columns]
         cubes.append(body)
-    files = {"cubes/probe.yml": yaml.safe_dump({"cubes": cubes}, sort_keys=False)}
+    files = {f"cubes/{warehouse.key}/probe.yml": yaml.safe_dump({"cubes": cubes}, sort_keys=False)}
 
     rows: dict[str, list[dict]] = {}
+    probe = throwaway("probe", warehouse.key)
     async with await open_store() as store:
-        # Replaced rather than added to: the probe ref holds these cubes and nothing else, so a
-        # served model that has stopped compiling cannot stop the database being read.
         try:
-            await store.delete_ref(PROBE_REF)
-        except StoreError as exc:
-            if not exc.missing:
-                raise
-        await store.create_ref(PROBE_REF)
-        await store.replace(PROBE_REF, files, "introspection probe")
-        try:
-            cube = store.at(PROBE_REF, timeout=PROBE_QUERY_TIMEOUT_S)
+            # One request makes the ref holding exactly the probe, so it never serves anything
+            # else first.
+            await store.put_model(probe, files, if_rev=0)
+            cube = store.at(probe, timeout=PROBE_QUERY_TIMEOUT_S)
             try:
                 await cube.wait_until_compiled(timeout=timeout)
             except StoreError as exc:
@@ -191,8 +194,11 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
                         "statistics are missing, so check the joins on a large schema"
                     )
         finally:
-            # Leaving it would put a ref in the list that nobody created.
-            await store.delete_ref(PROBE_REF)
+            # Leaving it would keep a ref nobody reads; the sweep catches one this misses.
+            try:
+                await store.delete_ref(probe)
+            except StoreError:
+                pass
 
     # Every probe dimension is declared as a string, so statistics arrive as strings: converted
     # once here, and anything unparsable left as None.
@@ -252,3 +258,43 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
             )
 
     return catalog
+
+
+async def reach(warehouse: Warehouse, timeout: float = BOOT_TIMEOUT_S) -> str:
+    """Whether the running Cube can query this warehouse: "" when it can, otherwise why not.
+
+    One cube selecting a constant, with `data_source: <key>`, on its own `check-<key>-<hex>`
+    ref, which is deleted afterwards. It answers only about the connection, so it works the same
+    before anything is modelled and after; a key the running deployment does not declare yet
+    comes back as that (`StoreError.explain`), which is what a pending Apply looks like."""
+    name = f"{warehouse.key}_reach"
+    files = {
+        f"cubes/{warehouse.key}/{name}.yml": yaml.safe_dump(
+            {
+                "cubes": [
+                    {
+                        "name": name,
+                        "sql": "SELECT 1 AS one",
+                        "data_source": warehouse.key,
+                        "measures": [{"name": "count", "type": "count"}],
+                    }
+                ]
+            },
+            sort_keys=False,
+        )
+    }
+    checked = throwaway("check", warehouse.key)
+    async with await open_store() as store:
+        try:
+            await store.put_model(checked, files, if_rev=0)
+            cube = store.at(checked, timeout=PROBE_QUERY_TIMEOUT_S)
+            await cube.wait_until_compiled(timeout=timeout)
+            await cube.load(CubeQuery.model_validate({"measures": [f"{name}.count"]}))
+            return ""
+        except (StoreError, httpx.RequestError) as exc:
+            return str(exc) or type(exc).__name__
+        finally:
+            try:
+                await store.delete_ref(checked)
+            except StoreError:
+                pass

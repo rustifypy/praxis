@@ -25,6 +25,8 @@ class Dashboard:
     title: str
     created_at: float
     updated_at: float
+    # The ref every tile is asked of; `''` is the default.
+    ref: str = ""
 
 
 @dataclass
@@ -67,9 +69,9 @@ class TileResult:
 # --- dashboards --------------------------------------------------------------
 
 
-async def create(title: str) -> Dashboard:
+async def create(title: str, ref: str = "") -> Dashboard:
     now = time.time()
-    board = Dashboard(id=uuid.uuid4().hex, title=title, created_at=now, updated_at=now)
+    board = Dashboard(id=uuid.uuid4().hex, title=title, created_at=now, updated_at=now, ref=ref)
     async with db.connect() as conn:
         await conn.execute(sa.insert(db.dashboards).values(**board.__dict__))
     return board
@@ -91,6 +93,22 @@ async def get(dashboard_id: str) -> Dashboard | None:
         )
     row = found.mappings().first()
     return Dashboard(**row) if row else None
+
+
+async def rebind(dashboard_id: str, ref: str) -> bool:
+    """Move a board to another ref, only while it has no tile, deleted ones included: a tile was
+    checked against its board's ref. One statement, so a tile added meanwhile is never on a ref
+    it was not checked against. False when the board is gone or has tiles."""
+    async with db.connect() as conn:
+        moved = await conn.execute(
+            sa.update(db.dashboards)
+            .where(
+                db.dashboards.c.id == dashboard_id,
+                ~sa.exists().where(db.tiles.c.dashboard_id == dashboard_id),
+            )
+            .values(ref=ref, updated_at=time.time())
+        )
+    return moved.rowcount == 1
 
 
 async def rename(dashboard_id: str, title: str) -> None:
@@ -376,8 +394,9 @@ def _result(row) -> TileResult:
     return TileResult(**{k: v for k, v in row.items() if k != "data"}, rows=row["data"])
 
 
-async def saved_queries() -> list[dict]:
-    """Every stored query, with enough context to name the thing that would break.
+async def saved_queries(refs: list[str] | None = None) -> list[dict]:
+    """Every stored query, with enough context to name the thing that would break; with `refs`,
+    only boards bound to one of those names (`''` being the default).
 
     `{kind, where, title, query}` and not a type of its own, because the only consumer is
     `modelstore.editing.impact`, which must not import from here — a model edit asking "what
@@ -387,6 +406,7 @@ async def saved_queries() -> list[dict]:
     return [
         {"kind": "tile", "where": board.title, "title": tile.title, "query": tile.query}
         for board in await list_dashboards()
+        if refs is None or board.ref in refs
         for tile in await tiles(board.id)
     ]
 

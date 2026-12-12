@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { duration, useElapsed } from "../hooks";
-import type { JobEvent, JobState } from "../sources";
-import { ACTION_LABEL } from "../sources";
+import type { JobEvent, JobState } from "../warehouses";
+import { ACTION_LABEL } from "../warehouses";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 

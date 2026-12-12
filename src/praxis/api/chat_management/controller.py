@@ -11,8 +11,8 @@ async def listed() -> list[Chat]:
     return await transcript.list_chats()
 
 
-async def create(title: str) -> Chat:
-    return await transcript.create(title)
+async def create(title: str, ref: str = "") -> Chat:
+    return await transcript.create(title, ref=ref)
 
 
 async def rename(chat_id: str, title: str) -> None:

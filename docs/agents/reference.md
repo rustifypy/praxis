@@ -18,6 +18,13 @@ Required. A string shown on the Agent's card and at the top of every Phase's pro
 
 Optional, default empty. One line shown under the title, and given to every Phase.
 
+### `ref`
+
+Optional, default empty: follow the default ref. The ref every Run reads and every prepared
+query is checked against. A Run records it when it begins, so all its Phases read the same ref
+even if this changes mid-Run. If the ref is deleted, the Agent keeps naming it and
+`validate_agent` refuses it until it names another or the line is removed.
+
 There is deliberately no `phases:` list. The folders are the list, and two statements of the
 order would be two things that can disagree.
 

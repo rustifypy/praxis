@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 
-import * as api from "../sources";
-import type { JobState, Reached, Service, SourceRow } from "../sources";
+import * as api from "../warehouses";
+import * as deploymentApi from "../deployment";
+import type { DeploymentRow, Reached, Service } from "../deployment";
+import type { JobState } from "../warehouses";
 import { Button } from "./Button";
-import { ConnectionForm, warehouseName } from "./AddSource";
+import { WarehouseForm, warehouseName } from "./WarehouseForm";
 import { BuildModel } from "./BuildModel";
 import { Icon } from "./Icon";
 
 /**
- * First-run setup: credentials, one deployment at a time (so a failure names its deployment),
- * then the model. The step is read from the row, never local state, so a reload resumes it.
+ * First-run setup: a warehouse, one deployment at a time (so a failure names its deployment),
+ * then the warehouse's model. The step is read from the row, never local state, so a reload resumes it.
  */
 export function Setup({
   source,
@@ -18,21 +20,22 @@ export function Setup({
   onBuilding,
   onChanged,
 }: {
-  source: SourceRow | null;
+  source: DeploymentRow | null;
   job: JobState | null;
   onJob: (job: JobState) => void;
   /** `onboarded` turns true mid-build, so this keeps the screen up until the build ends. */
   onBuilding: (building: boolean) => void;
   onChanged: () => void;
 }) {
-  const step = !source ? 1 : !source.store_url ? 2 : !source.sandbox_url ? 3 : 4;
+  const warehouse = source?.warehouses[0];
+  const step = !warehouse ? 1 : !source?.store_url ? 2 : !source.sandbox_url ? 3 : 4;
 
   return (
     <div className="setup">
       <header className="setup-head">
         <h1>Set up your data</h1>
         <p>
-          The portal runs nothing itself. You give it a connection, it gives you
+          The portal runs nothing itself. You give it a warehouse, it gives you
           a file per deployment, and you run those wherever you like — this
           machine or a server. Then it needs the addresses back, and it builds
           your data model.
@@ -40,10 +43,11 @@ export function Setup({
       </header>
 
       <ol className="setup-steps">
-        <Step n={1} now={step} title="Your database or warehouse">
-          {source ? (
+        <Step n={1} now={step} title="Your warehouse">
+          {warehouse ? (
             <p className="setup-done">
-              <strong>{source.label}</strong> · {warehouseName(source.driver)}
+              <strong>{warehouse.label}</strong> · {warehouseName(warehouse.driver)} · key{" "}
+              <code>{warehouse.key}</code>
               {" — stored, and the deployment secrets are minted."}
             </p>
           ) : (
@@ -52,13 +56,18 @@ export function Setup({
         </Step>
 
         <Step n={2} now={step} title="The semantic layer">
-          {source && (
+          {source && warehouse && (
             <Handover
               service="semantic"
               blurb="Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it."
               placeholder="http://localhost:8000"
               stored={source.store_url}
-              onSaved={onChanged}
+              onSaved={async () => {
+                // The file just run declares the warehouse, so a check that passes is what
+                // records it as applied. One that fails says why when the tables are read.
+                await api.checkWarehouse(warehouse.key).catch(() => {});
+                onChanged();
+              }}
             />
           )}
         </Step>
@@ -77,13 +86,14 @@ export function Setup({
         </Step>
 
         <Step n={4} now={step} title="The data model">
-          {source && step >= 4 && (
+          {warehouse && step >= 4 && (
             <>
               <p className="stage-hint">
                 One cube per table, with its keys and joins — this is what a question is answered
                 from. It reads your schemas first, so choosing tables is instant.
               </p>
               <BuildModel
+                warehouse={warehouse.key}
                 job={job}
                 rebuilding={false}
                 onJob={onJob}
@@ -126,9 +136,9 @@ function Step({
 
 function Credentials({ onConnected }: { onConnected: () => void }) {
   return (
-    <ConnectionForm
+    <WarehouseForm
       onConnect={async (body) => {
-        await api.connect(body);
+        await api.addWarehouse(body);
         onConnected();
       }}
       onSave={async () => {}}
@@ -149,7 +159,7 @@ function Handover({
   blurb: string;
   placeholder: string;
   stored: string;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }) {
   const [url, setUrl] = useState(stored);
   const [checking, setChecking] = useState(false);
@@ -163,12 +173,12 @@ function Handover({
     setError("");
     setResult(null);
     try {
-      const body = await api.deployed(
+      const body = await deploymentApi.deployed(
         service === "semantic" ? { store_url: url.trim() } : { sandbox_url: url.trim() },
       );
       const reached = body.checked[service] ?? null;
       setResult(reached);
-      if (reached?.ok) onSaved();
+      if (reached?.ok) await onSaved();
     } catch (err) {
       setError(String(err instanceof Error ? err.message : err));
     } finally {
@@ -181,7 +191,7 @@ function Handover({
       <p className="stage-hint">{blurb}</p>
 
       <div className="setup-get">
-        <a className="deploy-download" href={api.composeUrl(service)} download>
+        <a className="deploy-download" href={deploymentApi.composeUrl(service)} download>
           Download docker-compose.yml
         </a>
         <span className="stage-hint">

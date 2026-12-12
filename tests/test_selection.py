@@ -8,6 +8,8 @@ and `build`/`decide`/`publish` are untouched.
 from praxis.modelstore.modelgen import build, selection
 from praxis.modelstore.modelgen.warehouse import Column, ForeignKey, Schema, Table
 
+NAMING = build.Naming("shop", "postgres", "public")
+
 
 def table(name, *, key=None, refs=(), columns=("name",)) -> Table:
     return Table(
@@ -84,15 +86,15 @@ def test_filter_drops_keys_pointing_at_unselected_tables():
     assert [fk.ref_table for fk in line.foreign_keys] == ["invoice"]
     # track_id stops being join plumbing and becomes a dimension again.
     assert "track_id" not in line.key_columns
-    assert "track_id" in {d["name"] for d in build.dimensions(line)}
+    assert "track_id" in {d["name"] for d in build.dimensions(line, NAMING)}
 
 
 def test_the_filtered_schema_builds_cubes_with_only_the_surviving_joins():
     """The whole point: `build` needs no knowledge that a selection happened."""
     filtered = selection.filter_schema(CHINOOK, selection.closure(CHINOOK, ["invoice"]))
-    emitted = build.emit_cubes(filtered)
+    emitted = build.emit_cubes(filtered, NAMING)
     assert sorted(emitted.bodies) == ["customer", "invoice"]
-    assert [j["name"] for j in emitted.bodies["invoice"]["joins"]] == ["customer"]
+    assert [j["name"] for j in emitted.bodies["invoice"]["joins"]] == ["shop_customer"]
     assert "joins" not in emitted.bodies["customer"]
 
 

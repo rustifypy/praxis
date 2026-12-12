@@ -54,13 +54,15 @@ class RunState(BaseModel):
     started_at: float = 0.0
     ended_at: float = 0.0
     error: str = ""
+    # The ref from `agent.yml` when it began; blank follows the default.
+    ref: str = ""
     phases: list[PhaseState] = []
 
     def phase(self, dir_name: str) -> PhaseState | None:
         return next((p for p in self.phases if p.dir_name == dir_name), None)
 
 
-def begin(run_id: str, agent: str, dir_names: list[str]) -> RunState:
+def begin(run_id: str, agent: str, dir_names: list[str], ref: str = "") -> RunState:
     """A Run at Phase one, with every Phase pending — and `paused`, because nothing runs until
     someone advances it. `running` here was a Run nobody was running, listed as if it were.
 
@@ -74,6 +76,7 @@ def begin(run_id: str, agent: str, dir_names: list[str]) -> RunState:
         status="paused",
         current=dir_names[0] if dir_names else "",
         started_at=time.time(),
+        ref=ref,
         phases=[PhaseState(dir_name=name) for name in dir_names],
     )
 

@@ -70,7 +70,7 @@ export default function CodeEditor({
     };
   }, [path, original, readOnly]);
 
-  // An outside change (chat, revert, branch switch). Compared first: re-dispatching the same
+  // An outside change (chat, revert, ref switch). Compared first: re-dispatching the same
   // text would reset the selection.
   useEffect(() => {
     const editor = view.current;

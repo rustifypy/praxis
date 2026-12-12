@@ -1,46 +1,55 @@
-"""The sixteen editor routes.
+"""The editor routes: the refs, a ref's draft, Validate and Save, and the editor chat.
 
 **Answers 200 for a model the gate or Cube refuses.** A rejection is the answer to the question,
 not a failed request — the editor renders the reasons in one banner, and splitting them across a
 400 and a 200 would make one button read two code paths. Only a bad *request* is a status code:
-main is not editable, a path is not a model file, a delete names nothing, or the store is
-unreachable.
+a path is not a model file, a delete names nothing, the ref moved under the draft, someone else
+is saving it, or the store is unreachable.
+
+There is no diff, merge or commit: a ref is an independent model, edited directly and saved
+whole (docs/adr/0011). The ref routes are not jobs, so they do not wait for one.
 """
 
-from contextlib import suppress
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from ...core import boards, transcript
-from ...core.deployment import MAIN
+from ...agents import runner
+from ...core import refs as ref_rows
+from ...core import transcript, warehouses
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
-from ...modelstore.client import open_store
-from ...modelstore.editing import drafts, workspace
+from ...modelstore.client import hidden, open_store
+from ...modelstore.editing import drafts, impact, refs, workspace
 from ...modelstore.modelgen import publish
+from ..mcp import controller as mcp_controller
 from ..support import state
 from ..support.stream import turn_stream
 from . import controller
 from .controller import STATUS
-from .dto import Draft, FileBody, Message, NewRef, Question
+from .dto import Draft, FileBody, Message, NewRef, Question, RefPatch, SaveRef
 
 router = APIRouter(prefix="/api/ide")
 
 
 @router.get("/model")
-async def served_model(ref: str = MAIN) -> dict:
+async def served_model(ref: str = "") -> dict:
     """The compiled model for one ref — every entity, every member, and the file each came from.
+    `''` is the default ref.
 
-    Takes a ref because one Cube compiles every ref independently, so this is answerable for the
-    branch being edited and not only for main. It is how someone checks that the view they just
-    saved exposes the members they meant: without it, the only way to see a branch's compiled
-    model would be to merge it into main first.
+    Takes a ref because one Cube compiles every ref independently, so this is answerable for any
+    ref and not only the default. It is how someone checks that the view they just saved exposes
+    the members they meant.
 
     Which file defines each entity is read from the store rather than assumed from
     `cubes/<name>.yml`, because a hand-edited model may put a cube anywhere.
     """
+    if ref:
+        controller.named(ref)
+    # A name's prefix is a key only if a warehouse has it: a flat file from before warehouses
+    # (`dim_stores`) would otherwise group under a warehouse called `dim`.
+    known = {row.key for row in await warehouses.listed()}
     try:
         stored = await model_files(ref)
     except StoreError:
@@ -79,6 +88,8 @@ async def served_model(ref: str = MAIN) -> dict:
                 "name": entity.name,
                 "file": defined[entity.name].file if entity.name in defined else "",
                 "is_view": entity.is_view,
+                # The key it belongs to, "" for a name no warehouse could have made.
+                "warehouse": key if (key := definitions.warehouse_of(entity.name)) in known else "",
                 "title": entity.title,
                 "description": entity.description,
                 "ai_context": entity.ai_context,
@@ -136,151 +147,295 @@ async def summary(request: Request, refresh: bool = False) -> dict:
 
 @router.get("/refs")
 async def list_refs() -> dict:
+    """The store's refs, labelled from this machine's rows. The store is the list: a ref with no
+    row is shown under its name. Throwaways are left out, except the `check-` refs a build kept
+    because Cube refused their model, which are listed apart."""
+    rows = {found.key for found in await warehouses.listed()}
     async with controller.store() as store:
-        out = []
-        for ref in await store.refs():
-            name = ref.name
-            # Files changed, not commits: it is what a reviewer is about to read.
-            changed = 0 if name == MAIN else len((await store.diff(name)).get("changed") or [])
-            out.append({"name": name, "changed": changed})
-    return {"main": MAIN, "refs": out}
-
-
-@router.post("/refs")
-async def create_ref(body: NewRef, request: Request) -> dict:
-    """Branch off an existing ref — main by default, and any other ref on request.
-
-    The source is checked here rather than left to the store, which answers a ref it has never
-    heard of with the same 502 as being unreachable: a name picked from a stale dropdown is a bad
-    request, not the store failing.
-
-    Whatever it starts from, it can only ever land back on main — the store fast-forwards into
-    main and refuses every other target — so branching off a branch carries that branch's commits
-    into main with it when it merges. That is the caller's business to know, not this route's to
-    prevent.
-    """
-    state.idle(request.app)
-    async with controller.store() as store:
-        taken = [ref.name for ref in await store.refs()]
-        if error := workspace.validate_ref(body.name, taken):
-            raise HTTPException(400, error)
-        if body.from_ref not in taken:
-            raise HTTPException(400, f"no ref named {body.from_ref!r} to branch from")
-        await store.create_ref(body.name, body.from_ref)
-    return await list_refs()
-
-
-@router.delete("/refs/{ref}")
-async def delete_ref(ref: str, request: Request) -> dict:
-    """Drop the ref and the working copy of it. 404 when there was no such ref."""
-    state.idle(request.app)
-    controller.editable(ref)
-    try:
-        async with await open_store() as store:
-            await workspace.forget(store, ref)
-    except StoreError as exc:
-        # `missing` is the one worth telling apart: a name that was never there is a bad request,
-        # not the store failing.
-        raise HTTPException(404 if exc.missing else 502, str(exc)) from None
-    return await list_refs()
-
-
-@router.get("/refs/{ref}/diff")
-async def ref_diff(ref: str) -> dict:
-    async with controller.store() as store:
-        diff = await store.diff(ref)
-    # Every ref is compiled by the same Cube, so impact is answerable for any of them — there is
-    # no "check it out first" left.
-    report = await controller.broken_by(ref) if ref != MAIN else None
+        found = await store.refs()
+        default = await store.resolve("")
+        trees = {ref.name: (await store.tree(ref.name))[1] for ref in found if not hidden(ref.name)}
+    labels = await ref_rows.rows()
+    out = []
+    for ref in found:
+        if hidden(ref.name):
+            continue
+        row = labels.get(ref.name)
+        paths = trees[ref.name]
+        out.append(
+            {
+                "name": ref.name,
+                "label": (row and row.label) or ref.name,
+                "description": (row and row.description) or "",
+                "created_from": (row and row.created_from) or "",
+                "default": ref.name == default,
+                "rev": ref.rev,
+                "dirty": drafts.exists(ref.name) and drafts.changes(ref.name).dirty,
+                # Which warehouses it holds, and files outside every warehouse's folders.
+                "warehouses": sorted(definitions.warehouses_in(paths)),
+                "stray": definitions.stray(paths, rows),
+                "uses": await controller.uses(ref.name, is_default=ref.name == default),
+            }
+        )
+    out.sort(key=lambda r: (not r["default"], r["name"]))
     return {
-        "ref": ref,
-        "changed": diff.get("changed") or [],
-        "patch": diff.get("patch") or "",
-        "impact": report and asdict(report),
+        "default": default,
+        "max_refs": ref_rows.MAX_REFS,
+        "refs": out,
+        "rejected": sorted(r.name for r in found if hidden(r.name) and r.name.startswith("check-")),
     }
 
 
-@router.post("/refs/{ref}/merge")
-async def merge_ref(
-    ref: str, request: Request, force: bool = False, delete_after: bool = False
-) -> dict:
-    """Land the ref on main, and optionally delete it.
+@router.post("/refs")
+async def create_ref(body: NewRef) -> dict:
+    """A new ref, copied from another (`from`, `''` being the default) by `selection`.
 
-    There is no separate deploy step: main is what everything but the editor reads, and Cube is
-    serving the merged model within seconds.
-
-    Refused when the merge would break a dashboard tile, unless `force`.
-    Measured while the ref is still its own — afterwards main *is* the change, and there is
-    nothing left to refuse.
-
-    Fast-forward only at the store, so `workspace.land` rebases — or replays the ref onto a fresh
-    branch off main — when main has moved under it. `how` says which happened.
-
-    `delete_after` is best-effort on purpose. The merge has landed by then, so a failed cleanup
-    is a stale name in a dropdown, and raising would report a merge that worked as one that did
-    not.
+    One save with `if_rev=0`: the store creates the ref holding exactly the selected files,
+    already compiled on a check ref, so it never serves anything else first. A 409 means the
+    name was taken in the meantime, and nothing is deleted. Nothing binds a new ref, so there is
+    no impact to check.
     """
-    state.idle(request.app)
-    controller.editable(ref)
-    report = await controller.broken_by(ref)
+    # A copy made mid-removal could carry the warehouse's files past the removal's last look.
+    if going := sorted(w.key for w in await warehouses.listed() if w.removing):
+        raise HTTPException(409, f"{', '.join(going)} is being removed; make the ref afterwards")
+    async with controller.store() as store:
+        names = {r.name for r in await store.refs() if not hidden(r.name)}
+        if error := ref_rows.invalid_name(body.name, names):
+            raise HTTPException(400, error)
+        if len(names) >= ref_rows.MAX_REFS:
+            raise HTTPException(
+                409, f"there are already {ref_rows.MAX_REFS} refs; delete one to make another"
+            )
+        source = await controller.resolved(store, body.from_ref)
+        files, refusal = refs.select(
+            await store.files(source, refresh=True),
+            warehouses=body.warehouses if body.selection == "warehouses" else None,
+            entities=body.entities if body.selection == "entities" else None,
+            removed=await warehouses.removed_keys(),
+        )
+        if refusal:
+            raise HTTPException(400, refusal)
+        # A draft left by a ref of this name that was deleted elsewhere must not be read as this
+        # one's.
+        drafts.drop(body.name)
+        landed = await refs.save(store, body.name, files, if_rev=0)
+        if not landed.ok:
+            raise HTTPException(409 if landed.kind == "changed" else 400, landed.reason)
+        try:
+            await ref_rows.create(
+                body.name, label=body.label, description=body.description, created_from=source
+            )
+        except Exception:
+            # No row means no label, not no ref; but a create that half-happened is worse than
+            # one that did not, so the ref goes too.
+            await workspace.forget(store, body.name)
+            raise
+    return await list_refs()
+
+
+@router.patch("/refs/{ref}")
+async def patch_ref(ref: str, body: RefPatch) -> dict:
+    """Its label and description. The name never changes: every consumer stores it."""
+    controller.named(ref)
+    async with controller.store() as store:
+        await store.rev(ref)  # 404 for a ref the store does not have
+    await ref_rows.update(ref, label=body.label, description=body.description)
+    return await list_refs()
+
+
+@router.post("/refs/{ref}/default")
+async def make_default(ref: str, request: Request, force: bool = False) -> dict:
+    """Move the default pointer to this ref. Nothing is rewritten: every consumer stores `''`
+    for the default and resolves it when it binds, so all of them move at once.
+
+    Without `force`, answers the impact first: the saved queries on the default, checked against
+    this ref's model, and only those it newly breaks compared with the current default's. With
+    nothing broken, or with `force` (**Make default anyway**), it moves.
+    """
+    controller.named(ref)
+    async with controller.store() as store:
+        current = await store.resolve("")
+        await store.rev(ref)
+        if ref == current:
+            return {"moved": False, "default": current, "impact": None}
+        try:
+            after = await store.catalog(ref, refresh=True)
+        except StoreError as exc:
+            raise HTTPException(
+                409, f"{ref!r} does not compile, so it cannot serve: {exc}"
+            ) from None
+        try:
+            before = await store.catalog(current, refresh=True)
+        except StoreError:
+            before = None
+    report = impact.check(after, await controller.saved_queries(), before)
     if not report.ok and not force:
-        raise HTTPException(409, report.as_message())
+        return {"moved": False, "default": current, "impact": asdict(report)}
+    await ref_rows.set_default(ref)
+    state.reloaded(request.app)
+    return {"moved": True, "default": ref, "impact": asdict(report)}
+
+
+@router.delete("/refs/{ref}")
+async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
+    """Without `confirm`, what uses the ref; with it, delete it.
+
+    Refused for the default ("make another ref the default first"), for `main`, which the store
+    never deletes, and while a build is writing it. Under the ref's lock: chats on it move to the
+    default and its row goes (one transaction), then its editor chats -- a turn still streaming
+    is stopped first -- and the store ref and its draft.
+    """
+    controller.named(ref)
+    runner = request.app.state.jobs
+    async with controller.store() as store:
+        await store.rev(ref)
+        default = await store.resolve("")
+        if ref == default:
+            raise HTTPException(
+                409, f"{ref!r} is the default ref; make another ref the default first"
+            )
+        if ref == ref_rows.MAIN:
+            raise HTTPException(
+                409, f"{ref_rows.MAIN!r} is the store's own ref and is never deleted"
+            )
+        if runner.busy and runner.job and runner.job.ref == ref:
+            raise HTTPException(409, f"a build is writing {ref!r}; wait for it to finish")
+        found = await controller.uses(ref, is_default=False)
+        if not confirm:
+            return {"ref": ref, "deleted": False, "uses": found}
+        async with refs.held(ref):
+            await ref_rows.delete(ref)
+            # Its MCP connection goes now: a client holding the token is refused at its next call.
+            await mcp_controller.revoke(request.app.state.mcp, ref)
+            for chat_id in await transcript.editor_chats(ref):
+                if cancel := request.app.state.cancels.get(chat_id):
+                    cancel.set()
+                await transcript.delete_chat(chat_id)
+                await transcript.forget_checkpoints(chat_id)
+            await workspace.forget(store, ref)
+    state.reloaded(request.app)
+    return {"ref": ref, "deleted": True, "uses": found}
+
+
+@router.get("/refs/{ref}/selectable")
+async def selectable(ref: str) -> dict:
+    """What a new ref may copy from this one, by warehouse, for the new-ref picker. Each entity
+    carries `needs`: every entity it names, transitively, so ticking what is needed is a union
+    and the closure rule stays `definitions.named_by`, asked here and in `refs.select` alike."""
+    async with controller.store() as store:
+        source = await controller.resolved(store, ref)
+        defined, _ = definitions.read(await store.files(source))
+    labels = {w.key: w.label for w in await warehouses.listed()}
+    direct = {name: definitions.named_by(entity) & set(defined) for name, entity in defined.items()}
+    grouped: dict[str, list[dict]] = {}
+    for name in sorted(defined):
+        needs, pending = set(), list(direct[name])
+        while pending:
+            if (next_ := pending.pop()) not in needs and next_ != name:
+                needs.add(next_)
+                pending += direct[next_]
+        grouped.setdefault(definitions.warehouse_of(name), []).append(
+            {"name": name, "kind": defined[name].kind, "needs": sorted(needs)}
+        )
+    return {
+        "ref": source,
+        "warehouses": [
+            {"key": key, "label": labels.get(key, key), "entities": entities}
+            for key, entities in sorted(grouped.items())
+            if key in labels
+        ],
+    }
+
+
+@router.get("/refs/{ref}/rejected")
+async def rejected(ref: str) -> dict:
+    """A model Cube refused, kept at its check ref for reading: its files and Cube's error.
+
+    The one route that reads a throwaway ref, and only a `check-` one: a build keeps the model
+    it could not install there (`publish.install`), and its failure message names the ref.
+    Read-only by construction; nothing edits a throwaway.
+    """
+    if not (hidden(ref) and ref.startswith("check-")):
+        raise HTTPException(404, f"no rejected model at {ref!r}")
     try:
         async with await open_store() as store:
-            how = await workspace.land(store, ref)
-            deleted = False
-            if delete_after:
-                # Best-effort: the merge has landed, so a failed cleanup is a stale name in a
-                # dropdown and never a merge reported as failed.
-                with suppress(StoreError):
-                    await workspace.forget(store, ref)
-                    deleted = True
-        state.reloaded(request.app)
-        # Main's own compile, after the merge: two clean refs can merge into a model that does
-        # not compile, and this is the moment anyone would want to know.
-        validation = await publish.check()
-        return {
-            "merged": ref,
-            "how": how,
-            "deleted": deleted,
-            "impact": asdict(report),
-            "compiled": validation.compiled,
-            "compile_error": validation.compile_error,
-            "entities": validation.entities,
-            "member_errors": validation.member_errors,
-        }
+            files = await store.files(ref)
+            validation = await publish.check(ref=ref, members=False)
     except StoreError as exc:
-        raise HTTPException(409, f"could not merge {ref}: {exc}") from None
+        raise HTTPException(404 if exc.missing else 502, str(exc)) from None
+    return {
+        "ref": ref,
+        "files": files,
+        "compiled": validation.compiled,
+        "compile_error": validation.compile_error,
+    }
+
+
+@router.post("/refs/{ref}/save")
+async def save_ref(ref: str, body: SaveRef, request: Request) -> dict:
+    """Save the ref's draft: `stage`, a compile on a check ref, the impact on the saved queries
+    bound to this ref, then the whole draft in one store request. This is the deploy.
+
+    200 with `ok: false` when Cube refuses the model or it newly breaks saved queries (`force`
+    is **Save anyway**). 409 when the ref moved under the draft or someone else is saving it.
+    """
+    controller.named(ref)
+    async with controller.store() as store:
+        verdict = await workspace.save(
+            store, ref, saved=await controller.saved_for(store, ref), force=body.force
+        )
+    if verdict.kind and verdict.kind not in ("rejected", "broken"):
+        raise HTTPException(STATUS[verdict.kind], verdict.reason)
+    if verdict.saved:
+        state.reloaded(request.app)
+    return {
+        "ref": ref,
+        "ok": verdict.ok,
+        "kind": verdict.kind,
+        "reason": verdict.reason,
+        "saved": verdict.saved,
+        "rev": verdict.rev,
+        "errors": verdict.errors,
+        "warnings": verdict.warnings,
+        "compiled": verdict.compiled,
+        "compile_error": verdict.compile_error,
+        "member_errors": verdict.member_errors,
+        "impact": verdict.broken and asdict(verdict.broken),
+    }
 
 
 # --- files --------------------------------------------------------------------
 
 
 @router.get("/files")
-async def list_files(ref: str = MAIN) -> dict:
+async def list_files(ref: str) -> dict:
     """Every model file the editor may open on this ref, and what the draft has done to them.
 
-    Checks the ref out if it has never been opened here. `dirty` and `deleted` are the draft
-    against its origin, computed on this side rather than in the browser: the server owns the
-    bytes now, so two answers to "what have I changed" would be one too many.
+    Reads the ref into its draft if it has never been opened here. `dirty` and `deleted` are the
+    draft against its origin, computed on this side rather than in the browser. `stale` is a
+    dirty draft whose ref has moved since it was read, which Save will refuse.
     """
+    controller.named(ref)
     async with controller.store() as store:
         await workspace.ensure(store, ref)
+        current = await store.rev(ref)
     pending = drafts.changes(ref)
     origin = drafts.origin_at(ref)
     return {
         "ref": ref,
-        "editable": ref != MAIN,
+        "editable": True,
         "files": sorted(path for path in drafts.files(ref) if workspace.resolve(path)[0]),
         "dirty": sorted(pending.write),
         "deleted": sorted(pending.delete),
         "rev": origin.rev if origin else 0,
+        "stale": bool(pending.dirty and origin and origin.rev != current),
     }
 
 
 @router.get("/files/{path:path}")
-async def read_file(path: str, ref: str = MAIN) -> dict:
-    """One model file as the draft holds it — including edits not yet published."""
+async def read_file(path: str, ref: str) -> dict:
+    """One model file as the draft holds it — including edits not yet saved."""
+    controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
         raise HTTPException(400, refused)
@@ -296,29 +451,32 @@ async def read_file(path: str, ref: str = MAIN) -> dict:
 async def save_file(path: str, body: FileBody) -> dict:
     """Write one file into the ref's draft. Reaches no deployment and compiles nothing.
 
-    Refused on main and on a path Cube would ignore — the same two rules a publish enforces, run
-    here so a file that could never land cannot be typed into a draft either.
+    Refused on a path Cube would ignore — the rule a save enforces, run here so a file that could
+    never land cannot be typed into a draft either. 409 while the ref is being saved.
     """
-    controller.editable(body.ref)
+    controller.named(body.ref)
     relative, refused = workspace.resolve(path)
     if not relative:
         raise HTTPException(400, refused)
     async with controller.store() as store:
         await workspace.ensure(store, body.ref)
-    drafts.save(body.ref, relative, body.text)
+        async with refs.held(body.ref):
+            drafts.save(body.ref, relative, body.text)
     return {"ref": body.ref, "path": relative, "dirty": sorted(drafts.changes(body.ref).write)}
 
 
 @router.delete("/files/{path:path}")
-async def delete_file(path: str, ref: str = MAIN) -> dict:
+async def delete_file(path: str, ref: str) -> dict:
     """Drop one file from the ref's draft. 404 when it was not there to drop."""
-    controller.editable(ref)
+    controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
         raise HTTPException(400, refused)
     async with controller.store() as store:
         await workspace.ensure(store, ref)
-    if not drafts.remove(ref, relative):
+        async with refs.held(ref):
+            removed = drafts.remove(ref, relative)
+    if not removed:
         raise HTTPException(404, f"no model file at {relative!r} on {ref!r}")
     return {"ref": ref, "path": relative, "deleted": sorted(drafts.changes(ref).delete)}
 
@@ -326,33 +484,32 @@ async def delete_file(path: str, ref: str = MAIN) -> dict:
 @router.post("/discard")
 async def discard_draft(body: Draft) -> dict:
     """Put the draft back to what the store last handed over — one file, or all of it."""
-    controller.editable(body.ref)
+    controller.named(body.ref)
+    relative = None
     if body.path:
         relative, refused = workspace.resolve(body.path)
         if not relative:
             raise HTTPException(400, refused)
-        drafts.discard(body.ref, relative)
-    else:
-        drafts.discard(body.ref)
+    async with controller.store():
+        async with refs.held(body.ref):
+            drafts.discard(body.ref, relative)
     return await list_files(body.ref)
 
 
 @router.post("/check")
 async def check_changes(body: Draft) -> dict:
-    """The editor's Save: would Cube accept this draft? Nothing is published.
+    """The editor's Validate: would Cube accept this draft, and what would it newly break?
+    Nothing is saved and no check ref is left behind.
 
-    **Answers 200 for a model the gate or Cube refuses.** A rejection is the answer to the
-    question, not a failed request — the editor renders the reasons in one banner, and splitting
-    them across a 400 and a 200 would make the button read two code paths to draw one message.
-    Only a bad *request* is a status code: main is not editable, a path is not a model file, a
-    delete names nothing, or the store is unreachable.
-
-    A clean draft validates the ref exactly as it is committed, which is what the Validate action
-    posts.
+    **Answers 200 for a model the gate or Cube refuses**, and for one that breaks saved queries:
+    that is the answer to the question. A clean draft validates the ref as it is stored.
     """
+    controller.named(body.ref)
     async with controller.store() as store:
-        verdict = await workspace.verify(store, body.ref, saved=await boards.saved_queries())
-    if verdict.kind and verdict.kind != "rejected":
+        verdict = await workspace.validate(
+            store, body.ref, saved=await controller.saved_for(store, body.ref)
+        )
+    if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)
     return {
         "ref": body.ref,
@@ -366,36 +523,20 @@ async def check_changes(body: Draft) -> dict:
     }
 
 
-@router.post("/commit")
-async def commit_changes(body: Draft, request: Request) -> dict:
-    """Publish the ref's draft as one commit. This is the deploy.
-
-    The gate runs again inside `workspace.publish` rather than trusting the verdict `check` gave:
-    a draft is a file on disk and can be edited between the two, and there is no restart
-    afterwards to hide behind — Cube asks the store for this ref's revision on every request.
-
-    Every refusal is a status code here, unlike `check`. This one is a write that did not happen.
-    """
-    async with controller.store() as store:
-        outcome = await workspace.publish(store, body.ref, body.message)
-    if not outcome.ok:
-        raise HTTPException(STATUS[outcome.kind], outcome.reason)
-    # Only the portal's cached health probe is stale — there is nothing to restart.
-    state.reloaded(request.app)
-    return {
-        "ref": body.ref,
-        "written": sorted(outcome.write),
-        "deleted": sorted(outcome.delete),
-        "warnings": outcome.warnings,
-    }
-
-
 # --- the editor chat -----------------------------------------------------------
 
 
 @router.post("/chats")
 async def create_edit_chat(body: Message) -> dict:
-    ref = controller.editable(body.ref)
+    """An editor chat, pinned to one ref for its life. 410 for a ref the store no longer has."""
+    ref = controller.named(body.ref)
+    async with controller.store() as store:
+        try:
+            await store.rev(ref)
+        except StoreError as exc:
+            if exc.missing:
+                raise HTTPException(410, f"the ref {ref!r} was deleted") from None
+            raise
     chat = await transcript.create(f"Editing {ref}", "model", ref)
     return {"id": chat.id, "title": chat.title, "ref": ref}
 
@@ -409,5 +550,11 @@ async def send_edit_message(chat_id: str, body: Question, request: Request) -> S
     return turn_stream(
         request,
         chat_id,
-        lambda cancel: stream_edit_turn(chat_id, body.question, request.app.state.saver, cancel),
+        lambda cancel: stream_edit_turn(
+            chat_id,
+            body.question,
+            request.app.state.saver,
+            cancel,
+            prepared=runner.prepared_queries(),
+        ),
     )

@@ -5,7 +5,8 @@ For anyone changing the code, person or coding agent.
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
 before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
 `0006` is why an **Agent** keeps its state in its folder, `0007` is why the analytics agent
-cannot start a **Run**, and `0008` is why the **Canvas** stores nothing. This file is how the code
+cannot start a **Run**, `0008` is why the **Canvas** stores nothing, and `0010` is why a query reads
+one **Warehouse**. This file is how the code
 fits together.
 
 ## Commands
@@ -114,13 +115,13 @@ file would be generated from within the model store's package.
 
 **`api/onboarding/reachable.py` is in `api/` although it asks about both integrations.** It speaks HTTP itself
 rather than borrowing either client, because it is asked about an address that is *not on the row
-yet* and a service that may not exist. `connection.py` is its only caller and renders both answers
+yet* and a service that may not exist. `controller.py` is its only caller and renders both answers
 into one panel, so the two halves must classify a timeout, a refusal and a wrong service
 *identically* — which is the pressure a split would work against.
 
 `modelstore/editing/drafts.py` is not a client at all — it imports only `core`, and a module's home
-is what it imports. It deliberately knows nothing about what a model file *may* be: that `cubes/*.yml` and
-`views/*.yml` are the only legal paths is `workspace`'s rule, kept there so the agent and the routes
+is what it imports. It deliberately knows nothing about what a model file *may* be: that `cubes/<key>/*.yml` and
+`views/<key>/*.yml` are the only legal paths is `workspace`'s rule, kept there so the agent and the routes
 are refused in the same words.
 
 ## The subsystems
@@ -137,7 +138,9 @@ Cube JSON queries that pass a four-tier gate:
 | 4 | `POST /refs/{ref}/query` — execute with row/time caps | warehouse |
 
 Failures return as **text the agent can act on, never exceptions** — tier-2 rejections carry the
-nearest matching member names. `gate.run` is all four tiers (what a chat turn wants); `check`/
+nearest matching member names. Tier 2 also refuses members from two warehouses (`definitions.warehouse_of`
+reads the key off the name): Cube cannot join across data sources, so the refusal points at the
+sandbox instead. `gate.run` is all four tiers (what a chat turn wants); `check`/
 `execute` split at the 3/4 seam for dashboard paths that need to know a query is sound *without*
 running it. `execute` takes the `GateResult`, not the query, so the SQL/warnings survive instead of
 being recompiled.
@@ -147,10 +150,11 @@ route, and the store mints the JWT for it, so nothing on this side handles a Cub
 `deployment.store_url` is the only address and `ModelStore.for_deployment` the only thing that
 builds a session; `open_store` re-reads the row for callers too deep to be handed one. The
 transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a store and one ref —
-which is what everything that queries takes, because a chat, a dashboard and a candidate being
-compiled are each pinned to one ref for their whole life. `workspace.stage` is why it is that way
-round: it reads main and the edited ref in the same call. A question chat and a dashboard are
-pinned to main.
+which is what everything that queries takes, because a chat, a dashboard and a model being
+compiled are each pinned to one ref for their whole life. A question chat stores its ref, and
+blank means the default; so does a board, an Agent (`ref:` in `agent.yml`, recorded on the
+Run when it begins) and an MCP connection, whose token names its ref. A chat and a board choose
+theirs while empty and keep it once they hold anything.
 
 Do not migrate the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives
@@ -172,46 +176,60 @@ survives only in memory** — steps run minutes or days apart, each writes what 
 the `deployment` row.
 
 **`steps.action` is the only way to run a stage** (a caller chooses which and in what order, never
-how), and **`publish.install` is the only way a model reaches Cube — non-destructively**: delete the
-leftover candidate → create `candidate` from the target ref → replace the whole model → `check` at
-`ref=candidate` → merge or leave it. One Cube compiles every ref independently, so a model Cube
-refuses stays readable at `candidate` and nothing serving moves until it compiles. This replaced
+how), and it targets one ref, resolved once (blank means the default). **`publish.install` is the
+only way a build reaches Cube — non-destructively**: it is `editing.refs.save` with
+`publish.check` as the check, so the model is saved whole to a fresh `check-<hex>` ref, checked
+there, and saved to the target ref only if it compiles. One Cube compiles every ref independently, so a model Cube
+refuses stays readable at its check ref (`GET /api/ide/refs/{ref}/rejected`) and nothing serving
+moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, matched by
+`client.THROWAWAY`, hidden from every route by `client.hidden`, and swept at job start
+(`workspace.sweep`), which keeps the newest check ref. This replaced
 unlinking every `*.yml` in the served model — the single worst trap the codebase used to have.
 
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
-Changing a model by hand on a ref of its own, then merging to main.
+Changing a model by hand on a ref, and saving it. Read `docs/adr/0011` before adding anything
+that relates two refs: **refs are peers, saved whole**. A ref is created as a copy of another and
+nothing relates them afterwards — no branch, no merge, no history. `main` is edited and saved like
+any other ref and is the one that cannot be deleted. The **default ref** (`core.refs.default()`,
+on the deployment row) is what a chat, a dashboard, a Run and a build use when they name none;
+`ModelStore.resolve("")` is the only way to read it, and falls back to main when it names a ref
+the store no longer has. Rows in the `refs` table carry a label and where a ref was copied from;
+a store ref with no row is shown under its own name.
 
 **A ref being edited has a draft on this machine, and the draft is the current model.**
-`editing/drafts.py` holds two trees per ref — `origin/` as the store last handed it over, `model/` as it
-is being edited — plus `origin.json` carrying the store revision they came from. That is what
-makes "what have I changed" and "put it back" answerable without asking the store, and what makes
-staleness a `rev` comparison rather than a guess. **There is still no git here**: no repository, no
-subprocess, no history, no remote. Branching, committing and merging are things the portal *asks
-the store to do* over HTTP, and a draft is a working copy, never a second source of truth.
+`editing/drafts.py` holds two trees per ref — `origin/` as the store had it at the revision the
+draft was opened from, `model/` as it is being edited — plus `origin.json` carrying that `rev`.
+That is what makes "what have I changed" and "put it back" answerable without asking the store,
+and what makes staleness a `rev` comparison rather than a guess. A draft is a working copy, never
+a second source of truth.
 
 `workspace.py` is the one door for the HTTP routes and the editor tools, with three
-non-interchangeable entry points: `stage` (tiers 1-2, writes nothing), `verify` (tiers 1-3 plus
-impact on saved queries, on a throwaway ref it then deletes — this is Save), `publish` (tiers 1-2
-then one commit at the store — this *is* the deploy). `stage`'s `write`/`delete` are an *overlay*
-on the draft, not a change set: the only caller passing them is the agent gating a proposal it has
-not written anywhere. `workspace.ensure` checks a ref out on first touch, so every entry point is
+non-interchangeable entry points: `stage` (tiers 1-2, writes nothing), `validate` (tiers 1-3
+plus what it newly breaks in saved queries, on a throwaway ref it then deletes) and `save` (the
+same, then the whole draft stored). `stage`'s `write`/`delete` are an *overlay* on the draft, not
+a change set: the only caller passing them is the agent gating a proposal it has not written
+anywhere. `workspace.ensure` checks a ref out on first touch, so every entry point is
 self-healing.
 
-Landing a branch is `workspace.land`: fast-forward, else rebase, else **replay** the ref onto a
-fresh branch off main. The store fast-forwards only and main is generated, so a rebase conflicts
-on files nobody touched. It refuses a branch whose draft is unpublished.
+**`editing.refs.save` is the only way a ref changes**, for the editor and a build alike: save the
+model to a fresh `check-<hex>` with `if_rev=0`; check it there; compare saved queries against what
+was already broken; under the ref's lock, save it to the ref with `if_rev`; delete the check ref
+(a build keeps a rejected one). The store answers 409 for an `if_rev` that is no longer current,
+and that is someone else's save — the draft is kept and marked stale, never overwritten. The
+lock is a process-wide `asyncio.Lock` per ref: a route that finds it held answers `RefBusy`
+(409, "busy"), a build waits for it. A draft write takes the same lock, so a save never reads a
+draft that is half written.
 
-**Everything from `verify` on is set-shaped**: a change spanning two files can't compile one at a
-time, so a verdict covers the whole draft and one commit lands it. Cubes are **append-only**
-(add/edit descriptions, never rename or remove); views are freely rewritable, diffed against
-**main**. Failures are an `Outcome`/`Verdict`, never an exception. Main is generated, never edited
-— `workspace.editable` refuses it, and the store refuses a write to its prod ref too.
+Everything is **set-shaped**: a change spanning two files can't compile one at a time, so a
+verdict covers the whole draft and one request stores it. Cubes are **append-only** (add/edit
+descriptions, never rename or remove); views are freely rewritable. Failures are an
+`Outcome`/`Verdict`, never an exception. An unchanged body makes no new revision, so a save that
+changed nothing is not a write.
 
-The store takes **one file per request and commits separately**, and has no bulk read; the client
-hides both. So `ModelStore.edit` is deletes, then writes, then one commit — deletes first because
-a model missing a file compiles and one carrying a stale file beside its replacement does not —
-and it skips the commit when every write reported `changed: false`, since the store 409s an empty
-one. Merge is **fast-forward only**, into main and nowhere else.
+The client's file and catalog caches are **process-wide**, keyed by store and ref, and cleared by
+`put_model` and `delete_ref`, so a save through one session is never followed by another reading
+the old model. Deleting a ref deletes its editor chats and their checkpoints, moves its other
+chats to the default, and is refused for main, the default, and a ref a build is writing.
 
 ### Dashboards — `core/boards.py`, `modelstore/charts.py`, `api/dashboard/`
 The same machinery pointed at a repeated question. A tile stores the **query, not the rows**. Read
@@ -358,7 +376,7 @@ catalog, rows) in `modelstore/shape.py` / `modelstore/charts.py` — derived, ne
 returning `None` (no chart) is a normal, correct answer.
 
 **The HTTP surface is seven product areas**, each a package under `api/` and a prefix on the wire:
-`/api/onboarding` (connect → hand over → build), `/api/ide` (the model and its branches),
+`/api/onboarding` (connect → hand over → build), `/api/ide` (the model and its refs),
 `/api/chats` (a chat in use), `/api/dashboard`, `/api/agents` (an **Agent**, its **Runs**, and the
 chat that authors it), `/api/mcp`. An eighth prefix is a claim there is an eighth thing someone is
 trying to do.
@@ -374,10 +392,10 @@ using one, but it is the same noun, and nothing in it goes deeper than `/{chat_i
 shadow the other. And a result stays at `/api/results/{id}`: it belongs to a chat, but the browser
 addresses it by id alone from a `tool_end` event, so it is a permalink rather than a sub-resource.
 
-`onboarding` runs two routers because `POST /pipeline/{stage}` is as broad as a path parameter
-gets — under a shared `/api/onboarding` prefix it would have answered for `/connection`. **"Catalog" appears nowhere** — the name means
-`modelstore.catalog.Catalog` (the served model), and the warehouse's tables are
-`/api/onboarding/pipeline/tables`.
+`onboarding` runs two routers because `POST /pipeline/{key}/{stage}` is as broad as two path
+parameters get — under a shared `/api/onboarding` prefix it would have answered for
+`/warehouses/{key}`. **"Catalog" appears nowhere** — the name means `modelstore.catalog.Catalog`
+(the served model), and a warehouse's tables are `/api/onboarding/warehouses/{key}/tables`.
 
 The browser is separate products, so separate modes (`Rail.tsx` — chat / boards / data / agents /
 mcp), read off the hash and nowhere else. **`mcp` is the page that hands these tools out** to
@@ -405,7 +423,13 @@ observe a stop. **Two deployments, sharing nothing:**
   rather than left at the image's defaults, so `sandbox.client`'s caps can be held above them
   from this side — `test_timeouts` is what holds both pairs in order.
 
-**One deployment, one row** in `deployment` (`id = 1` is a CHECK). `core/deployenv.py` is the
+**One deployment, one row** in `deployment` (`id = 1` is a CHECK), holding addresses and
+secrets only; each **Warehouse** is a row of `warehouses` (`core/warehouses.py`), keyed by its
+**Key**, holding its settings, steps, cached tables and last check. The semantic hand-over
+declares every warehouse as a Cube data source — `CUBEJS_DATASOURCES` plus decorated
+`CUBEJS_DS_<KEY>_*` settings, and an undecorated, type-only `default` because Cube requires one.
+A changed warehouse is **Pending** (`deployment.state.pending_apply`) until a check through the
+running Cube passes. `core/deployenv.py` is the
 one place that decides what a deployment needs and **generates** the hand-over — no `.env`, nothing
 to disk. The templates are inlined there (`SEMANTIC`/`SANDBOX`) because `uv_build` ships only
 `src/praxis` and a wheel must be able to render a hand-over. `SEMANTIC` is now the *only*
@@ -416,8 +440,9 @@ sandbox's alone and `reachable.semantic` checks none.
 `GET /api/onboarding/deployment/{service}/compose` is the only route that returns credential *values* (that is
 its whole purpose) and answers `Content-Disposition: attachment`.
 
-Connecting is **two steps** because the portal can't do the middle one: `POST /connection` stores
-credentials and mints secrets with no addresses → someone runs the compose file → `PUT /deployment`
+Connecting is **two steps** because the portal can't do the middle one: `POST /warehouses` stores
+a warehouse and, the first time, mints secrets with no addresses → someone runs the compose file
+→ `PUT /deployment`
 receives `store_url` and `sandbox_url` and checks each before storing. Four conditions, and
 conflating them is the mistake the glossary exists to prevent: `deployed` (an address is stored) →
 `onboarded` (both are, plus a model) → *reachable* (something answers and it's the right thing) →
@@ -433,12 +458,16 @@ cost a request. `api/onboarding/reachable.py` holds both reachability questions.
 `boards.py`. That is the rule that keeps `core` from being a junk drawer despite its size — a module
 belongs here when it needs nothing from above, and a table's accessors never do.
 The file is **chmod 600** (`DeploymentStore.init` sets it) because `deployment.credentials` is
-plaintext JSON with the warehouse password. `DATA_DIR` scopes the whole install, connection
+plaintext JSON with the warehouse password. `DATA_DIR` scopes the whole install, warehouses
 included — a scratch dir is a scratch everything.
 
 **There is no migration mechanism, deliberately.** `CREATE TABLE IF NOT EXISTS` does not diff, so a
 new *table* appears on an existing db and a new *column* silently does not; changing a column means
 deleting the file. Affordable for one machine, the first thing to revisit if this ever runs shared.
+What there is instead is `core.db.SCHEMA_VERSION`, stamped in `PRAGMA user_version`: a file with
+tables and another version is refused, by the launcher before uvicorn starts and by
+`create_tables`, with the steps to start fresh. Bump it when a release changes a column, so the
+failure is a message at startup rather than a missing column at the first query.
 
 **A file is not a row.** An uploaded CSV, a script's chart and a file's profile live in the
 **sandbox service's** volume, one directory per chat, with no table — a row would only ever be a
@@ -547,5 +576,5 @@ These cost real hours and are not guessable from the docs:
   un-doubled, a password containing `$` arrives truncated. This is also why `render`'s
   unresolved-variable guard skips the credentials block.
 - **A warehouse's settings are not all `CUBEJS_DB_*`** — Athena's are `CUBEJS_AWS_*`, which is why
-  `connection.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
-  purpose: `deployenv.REQUIRED` refuses, and `AddSource.tsx`'s table draws the form.
+  `controller.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
+  purpose: `deployenv.REQUIRED` refuses, and `WarehouseForm.tsx`'s table draws the form.

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../api";
+import * as refsApi from "../refs";
+import type { Refs } from "../refs";
 import type { McpAccess } from "../types";
 import { Button } from "./Button";
 import { Confirm } from "./Confirm";
@@ -9,6 +11,7 @@ import { Empty } from "./Empty";
 import { Failure } from "./Failure";
 import { Info } from "./Info";
 import { PageHeader } from "./PageHeader";
+import { labelOf } from "./RefPicker";
 import { SectionLabel } from "./SectionLabel";
 
 /**
@@ -21,19 +24,52 @@ export function McpPage() {
   const [busy, setBusy] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [shown, setShown] = useState(false);
+  // One connection per ref, each with its own token; `""` is the default's.
+  const [ref, setRef] = useState("");
+  const [refs, setRefs] = useState<Refs | null>(null);
 
   const load = useCallback(async () => {
     try {
-      setAccess(await api.mcpAccess());
+      setAccess(await api.mcpAccess(ref));
       setError("");
     } catch (e) {
       setError(String(e));
     }
-  }, []);
+  }, [ref]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void refsApi.refs().then(setRefs).catch(() => setRefs(null));
+  }, []);
+
+  const connected = new Map(access?.connections.map((c) => [c.ref, c.enabled]) ?? []);
+  const nameOf = (name: string) =>
+    name
+      ? labelOf(refs?.refs.find((r) => r.name === name), name)
+      : `Default ref (${labelOf(refs?.refs.find((r) => r.default), refs?.default ?? "main")})`;
+  const chooser = refs && refs.refs.length > 1 && (
+    <label className="ref-choice">
+      <span>Connection for</span>
+      <select
+        className="dash-select"
+        value={ref}
+        onChange={(e) => {
+          setShown(false);
+          setRef(e.target.value);
+        }}
+      >
+        {["", ...refs.refs.map((r) => r.name)].map((name) => (
+          <option key={name || "default"} value={name}>
+            {nameOf(name)}
+            {connected.get(name) ? " — on" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   // Masks the token everywhere it is quoted, for display only; Copy gets the real string.
   const mask = (text: string) =>
@@ -62,15 +98,16 @@ export function McpPage() {
         // Optimistic, then corrected by the response.
         setAccess({ ...access, enabled });
         void guard(async () => {
-          const out = await api.setMcpEnabled(enabled);
-          setAccess((prev) => (prev ? { ...prev, enabled: out.enabled } : prev));
+          await api.setMcpEnabled(ref, enabled);
+          // Reloaded rather than patched: switching on a ref with no connection mints its token.
+          await load();
         });
       }}
     >
       <span className="mcp-track">
         <span className="mcp-knob" />
       </span>
-      <span>Serve tools over MCP</span>
+      <span>{ref ? `Serve ${nameOf(ref)} over MCP` : "Serve tools over MCP"}</span>
     </button>
   );
 
@@ -86,6 +123,11 @@ export function McpPage() {
             dashboards, no model edits, no Python.
             <br />
             <br />
+            Each ref has its own connection and token, and the token decides which ref a client
+            reads, so a client given one ref's token never sees another's model. Deleting a ref
+            revokes its connection.
+            <br />
+            <br />
             The token is stored rather than minted per launch, so a config pasted into a client
             keeps working across restarts. Rotating it revokes every copy at once.
           </Info>
@@ -94,10 +136,17 @@ export function McpPage() {
           access
             ? access.enabled
               ? `${access.url} · ${access.tools.map((t) => t.name).join(", ")} — read-only, while the portal is running`
-              : "Off — the endpoint answers 404"
+              : [...connected.values()].some(Boolean)
+                ? "Off — this connection's token is refused"
+                : "Off — the endpoint answers 404"
             : ""
         }
-        actions={toggle}
+        actions={
+          <>
+            {chooser}
+            {toggle}
+          </>
+        }
       />
 
       <div className="page-body">
@@ -166,7 +215,7 @@ export function McpPage() {
           onConfirm={() => {
             setConfirmRotate(false);
             void guard(async () => {
-              const next = await api.rotateMcpToken();
+              const next = await api.rotateMcpToken(ref);
               setAccess((prev) => (prev ? { ...prev, ...next } : prev));
               setShown(true);
             });
