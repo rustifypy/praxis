@@ -14,6 +14,7 @@ import { Button } from "./Button";
 import { BuildModel } from "./BuildModel";
 import { Confirm } from "./Confirm";
 import { Empty } from "./Empty";
+import { SectionLabel } from "./SectionLabel";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
 import { PageHeader } from "./PageHeader";
@@ -220,7 +221,6 @@ function WarehousePage({
   onRefresh: () => void;
   onEdit: () => void;
 }) {
-  const [tab, setTab] = useState<"settings" | "tables">("settings");
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
@@ -354,24 +354,6 @@ function WarehousePage({
           )}
         </>}
       >
-        <div className="segmented page-tabs" role="tablist" aria-label="What to show">
-          {(
-            [
-              ["settings", "Settings"],
-              ["tables", "Tables"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={tab === id}
-              className={tab === id ? "on" : ""}
-              onClick={() => setTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       </PageHeader>
 
       <div className="setup-body">
@@ -438,8 +420,8 @@ function WarehousePage({
         </div>
       )}
 
-      {tab === "settings" && <SettingsTab warehouse={warehouse} onEdit={onEdit} />}
-      {tab === "tables" && <TablesTab warehouse={warehouse} />}
+      <Settings warehouse={warehouse} onEdit={onEdit} />
+      <Tables warehouse={warehouse} />
 
       {confirmRebuild && (
         <Confirm
@@ -482,10 +464,11 @@ function WarehousePage({
 }
 
 /** What it is set to. A password is not here because it is nowhere in praxis. */
-function SettingsTab({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () => void }) {
+function Settings({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () => void }) {
   const secret = new Set(warehouse.secret_keys);
   return (
     <section className="wh-section">
+      <SectionLabel as="h3">Settings</SectionLabel>
       <dl className="wh-settings">
         {settingLabels(warehouse.driver, warehouse.set_keys).map(([name, label]) => (
           <div key={name}>
@@ -513,7 +496,7 @@ function SettingsTab({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: (
 
 /** What the warehouse holds, as the last build read it. Not the model: that is what was made
  *  from it. */
-function TablesTab({ warehouse }: { warehouse: WarehouseRow }) {
+function Tables({ warehouse }: { warehouse: WarehouseRow }) {
   const [cache, setCache] = useState<TableCache | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -523,18 +506,19 @@ function TablesTab({ warehouse }: { warehouse: WarehouseRow }) {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [warehouse.key]);
 
-  if (error) return <p className="banner bad">{error}</p>;
-  if (!cache) return null;
-  if (!cache.read || cache.schemas.length === 0) {
-    return (
-      <Empty title="Not read yet">
-        Its tables are read when its model is built, and kept for the next build.
-      </Empty>
-    );
-  }
-  const picked = new Set(cache.selection.tables ?? []);
+  const read = cache?.read && cache.schemas.length > 0;
+  const picked = new Set(cache?.selection.tables ?? []);
   return (
     <section className="wh-section">
+      <SectionLabel as="h3">Tables</SectionLabel>
+      {error && <p className="banner bad">{error}</p>}
+      {cache && !read && (
+        <Empty title="Not read yet">
+          Its tables are read when its model is built, and kept for the next build.
+        </Empty>
+      )}
+      {cache && read && (
+        <>
       {cache.notes.map((note) => (
         <p key={note} className="banner warn">
           {note}
@@ -571,6 +555,8 @@ function TablesTab({ warehouse }: { warehouse: WarehouseRow }) {
         schema.tables.some((t) => picked.size && !picked.has(t.name)),
       ) && <p className="wh-note">Dimmed tables were not picked for its model.</p>}
       {cache.truncated && <p className="wh-note">The warehouse has more than are listed.</p>}
+        </>
+      )}
     </section>
   );
 }

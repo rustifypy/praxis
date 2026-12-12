@@ -3833,10 +3833,6 @@ a.btn {
   color: var(--muted);
 }
 
-.page-tabs {
-  align-self: flex-start;
-}
-
 /* What the running deployment owes: one line, and a sheet behind its button. */
 .apply-line {
   display: flex;
