@@ -16,14 +16,18 @@ const SERVING_NOTE: Record<Exclude<ServingState, "ok">, string> = {
   empty: "no model yet",
 };
 
-/** A variable the `.env` beside the semantic hand-over must hold: a warehouse's secret, which
- *  the portal stores by name only. */
-export interface EnvName {
-  name: string;
-  /** The warehouse it belongs to. */
+/** What adding or editing a warehouse answers: the only place a password it was given is
+ *  written. */
+export interface Handover {
   key: string;
-  /** Its undecorated setting, e.g. CUBEJS_DB_PASS. */
-  setting: string;
+  /** Lines for the `x-cube-env` block of the semantic compose file. */
+  lines: string[];
+  /** The warehouse's whole block changes (a new driver), not only these lines. */
+  replace: boolean;
+  /** The data sources line, when the warehouse was added; null for an edit. */
+  datasources: string | null;
+  /** The whole file, for the first warehouse only. */
+  compose?: string;
 }
 
 /** Why a key is owed a re-run of the semantic hand-over. */
@@ -46,8 +50,10 @@ export interface DeploymentRow {
   /** Warehouses changed since the running deployment was last checked against them. */
   pending_apply: Record<string, Pending>;
   warehouses: WarehouseRow[];
-  /** Every variable the semantic `.env` must hold, by name. */
-  env_names: EnvName[];
+  /** What each pending warehouse's lines should read, passwords left as `""  # fill in`. */
+  compose_lines: Record<string, string[]>;
+  /** What `CUBEJS_DATASOURCES` should read. */
+  compose_datasources: string;
   health: Reached;
   /** What Cube is serving now, from /v1/meta; `steps` is only what this portal did. */
   serving: { cubes: number; views: string[]; described: number } | null;
@@ -70,30 +76,52 @@ const post = (path: string, body?: unknown) =>
   json(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 
 /** The deployment, or null before the first warehouse has been added. */
-export const deployment = () => json<DeploymentRow | null>("/api/onboarding/deployment");
+export async function deployment(): Promise<DeploymentRow | null> {
+  const row = await json<DeploymentRow | null>("/api/onboarding/deployment");
+  settle(row);
+  return row;
+}
 
 export type Service = "semantic" | "sandbox";
 
 /** A download, not a fetch: it carries the deployment's secrets, which should never land in
- *  the DOM. */
+ *  the DOM. Every warehouse password in it is blank: the portal has none. */
 export const composeUrl = (service: Service) => `/api/onboarding/deployment/${service}/compose`;
 
 /**
- * `.env` lines for secrets typed on this page, by variable name. The server answers each once,
- * when it is typed, and keeps only the name, so this map is the only copy: it lives as long as
- * the page and is never written anywhere.
+ * Hand-overs answered on this page, by warehouse. The server writes a password into its answer
+ * once and keeps nothing, so this is the only copy: it lives as long as the page and is never
+ * written anywhere. A reload falls back to `compose_lines`, with the passwords blank.
  */
-const said = new Map<string, string>();
+const given = new Map<string, Handover>();
 
-export function remember(lines: string[] | undefined) {
-  for (const line of lines ?? []) said.set(line.slice(0, line.indexOf("=")), line);
+/** The variable a line sets. */
+const named = (line: string) => line.slice(0, line.indexOf(":"));
+
+/** Hold an answer. An edit to a warehouse whose earlier hand-over is still unapplied folds into
+ *  it, line by line, so the block typed before — its password included — is not lost. */
+export function remember(handover: Handover | null | undefined) {
+  if (!handover) return;
+  const before = given.get(handover.key);
+  if (!before || handover.replace) {
+    given.set(handover.key, handover);
+    return;
+  }
+  const changed = new Map(handover.lines.map((line) => [named(line), line]));
+  const kept = before.lines.map((line) => changed.get(named(line)) ?? line);
+  const added = handover.lines.filter((line) => !before.lines.some((b) => named(b) === named(line)));
+  given.set(handover.key, { ...before, lines: [...kept, ...added] });
 }
 
-/** The `.env` for `names`: what was typed here in full, the rest as a name to fill in. */
-export function envText(names: EnvName[]): { text: string; blank: number } {
-  const lines = names.map((n) => said.get(n.name) ?? `${n.name}=`);
-  return { text: lines.join("\n") + "\n", blank: names.filter((n) => !said.has(n.name)).length };
+/** Forget what the running deployment has been told: a later edit starts from nothing. */
+function settle(row: DeploymentRow | null) {
+  for (const key of given.keys()) if (!row?.pending_apply[key]) given.delete(key);
 }
+
+export const handoverOf = (key: string) => given.get(key);
+
+/** The first warehouse's whole file, password included, if this page was given it. */
+export const oneTimeCompose = () => [...given.values()].find((h) => h.compose)?.compose ?? "";
 
 /** Whether a deployment answers — the wizard's check and the health probe share this shape. */
 export interface Reached {
@@ -115,7 +143,11 @@ export const deployed = (body: { store_url?: string; sandbox_url?: string }) =>
   });
 
 /** "I've run the hand-over again": forgets removed keys and checks every pending one. */
-export const applied = () => post("/api/onboarding/deployment/applied") as Promise<DeploymentRow>;
+export async function applied(): Promise<DeploymentRow> {
+  const row = (await post("/api/onboarding/deployment/applied")) as DeploymentRow;
+  settle(row);
+  return row;
+}
 
 /** The model in one phrase. Uses `serving_state`, since a null `serving` can't tell a compile
  *  failure from a stopped container. */

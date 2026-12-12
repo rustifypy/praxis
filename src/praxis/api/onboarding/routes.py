@@ -1,9 +1,10 @@
 """The onboarding routes, in the order the work happens.
 
 Connecting is **two steps**, and the portal cannot do the middle one: `POST /warehouses` stores a
-warehouse's settings (minting the deployment's secrets with the first) and answers its secrets
-once as `.env` lines, someone runs the compose file the hand-over renders beside that `.env`,
-and `PUT /deployment` receives the addresses and checks each before storing.
+warehouse's settings (minting the deployment's secrets with the first) and answers once with
+what it typed written in — the whole compose file for the first, the lines to change for any
+later one — someone runs it, and `PUT /deployment` receives the addresses and checks each
+before storing.
 Building the model is what finishes it.
 
 Two routers, because the nouns are two: `/deployment` and `/warehouses` are what is deployed,
@@ -60,7 +61,8 @@ async def get_deployment(request: Request) -> dict | None:
 @router.get("/deployment/{service}/compose")
 async def compose(service: str) -> Response:
     """The compose file for one service, the deployment's secrets included, as a download. No
-    side effects."""
+    side effects. A warehouse's password is never in it — praxis does not have one — so each
+    is left as `""` for whoever runs it to fill in."""
     try:
         if service not in SERVICES:
             raise HTTPException(404, f"no such service {service!r} — one of {', '.join(SERVICES)}")
@@ -129,8 +131,9 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
     """Add a warehouse; the first one creates the deployment and mints its secrets. Starts
     nothing: the running deployment learns of it when the hand-over is run again.
 
-    A password, token or key is not stored: the answer carries it once as `env`, the lines for
-    the `.env` beside the hand-over, and it is forgotten when the request ends."""
+    A password, token or key is not stored. The answer's `handover` is the only place it is
+    written: for the first warehouse the whole compose file, and for a later one the lines to
+    add to the file already running. It is forgotten when the request ends."""
     state.idle(request.app)
     key = body.key.strip()
     if refusal := warehouses.valid_key(key):
@@ -154,7 +157,7 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
         raise HTTPException(400, f"still needs {', '.join(owed)}")
     settings, secrets = warehouses.split(typed)
 
-    await connection.ensure()
+    deployment = await connection.ensure()
     await warehouses.add(
         Warehouse(
             key=key,
@@ -167,14 +170,24 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
     )
     await connection.mark_pending(key)
     state.reloaded(request.app)
-    return {**await controller.read_view(request), "env": controller.env_lines(key, secrets)}
+    rows = [found for found in await warehouses.listed() if not found.removing]
+    [added] = [found for found in rows if found.key == key]
+    handover = {
+        "key": key,
+        "lines": deployenv.warehouse_lines(added, secrets),
+        "replace": False,
+        "datasources": deployenv.datasources_line(rows),
+    }
+    if len(rows) == 1:
+        handover["compose"] = deployenv.semantic(deployment, rows, {key: secrets})
+    return {**await controller.read_view(request), "handover": handover}
 
 
 @router.patch("/warehouses/{key}")
 async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dict:
     """Label, description and settings. A changed setting resets the check and marks the key
-    pending, since the running deployment still has the old one. A typed secret is answered as
-    `env` and not stored, as when adding.
+    pending, since the running deployment still has the old one. The answer's `handover` is
+    the lines to change in the running file, typed secrets written in and not stored.
 
     A new driver is a different database: its settings replace the stored ones rather than
     merging, and every step, cached table and check goes with the old one. Refused once the
@@ -225,7 +238,22 @@ async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dic
     if typed is not None:
         await connection.mark_pending(key)
     state.reloaded(request.app)
-    return {**await controller.read_view(request), "env": controller.env_lines(key, said)}
+    handover = None
+    if typed is not None:
+        changed = await warehouses.get(key)
+        handover = {
+            "key": key,
+            # A new driver is a new block; otherwise only what was typed changes.
+            "lines": deployenv.warehouse_lines(changed, said)
+            if driver is not None
+            else [
+                deployenv.setting_line(deployenv.decorate(key, name), value)
+                for name, value in sorted(typed.items())
+            ],
+            "replace": driver is not None,
+            "datasources": None,
+        }
+    return {**await controller.read_view(request), "handover": handover}
 
 
 @router.delete("/warehouses/{key}")

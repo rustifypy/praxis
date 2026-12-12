@@ -4,7 +4,7 @@
  */
 
 import { json } from "./api";
-import { remember, type DeploymentRow } from "./deployment";
+import { remember, type DeploymentRow, type Handover } from "./deployment";
 
 export type StepName = "cubes" | "describe" | "views";
 
@@ -49,9 +49,9 @@ export interface WarehouseRow {
   label: string;
   description: string;
   driver: string;
-  /** Names of the settings that are set; a secret's value is in the `.env`, never here. */
+  /** Names of the settings that are set; a secret's value is in the compose file, never here. */
   set_keys: string[];
-  /** Which of those are secrets: kept in the `.env` beside the hand-over, not by the portal. */
+  /** Which of those are secrets: in the compose file someone was given, never in the portal. */
   secret_keys: string[];
   /** Half removed: its folders or its row are still there. Retrying finishes it. */
   removing: boolean;
@@ -137,8 +137,10 @@ export interface NewWarehouse {
 /** Store a warehouse's settings; the first one mints the deployment's secrets. **Starts
  *  nothing**: the running deployment learns of it when the hand-over is run again. */
 export async function addWarehouse(body: NewWarehouse): Promise<DeploymentRow> {
-  const row = (await post("/api/onboarding/warehouses", body)) as DeploymentRow & { env: string[] };
-  remember(row.env);
+  const row = (await post("/api/onboarding/warehouses", body)) as DeploymentRow & {
+    handover: Handover;
+  };
+  remember(row.handover);
   return row;
 }
 
@@ -147,11 +149,11 @@ export async function editWarehouse(
   key: string,
   body: { label?: string; description?: string; values?: Record<string, string> },
 ): Promise<DeploymentRow> {
-  const row = await json<DeploymentRow & { env: string[] }>(
+  const row = await json<DeploymentRow & { handover: Handover | null }>(
     `/api/onboarding/warehouses/${encodeURIComponent(key)}`,
     { method: "PATCH", body: JSON.stringify(body) },
   );
-  remember(row.env);
+  remember(row.handover);
   return row;
 }
 

@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 
 import * as api from "../warehouses";
 import * as deploymentApi from "../deployment";
-import type { DeploymentRow, EnvName, Reached, Service } from "../deployment";
+import type { DeploymentRow, Reached, Service } from "../deployment";
 import type { JobState } from "../warehouses";
 import { Button } from "./Button";
-import { EnvFile } from "./EnvFile";
 import { WarehouseForm, warehouseName } from "./WarehouseForm";
 import { BuildModel } from "./BuildModel";
 import { Icon } from "./Icon";
@@ -63,7 +62,6 @@ export function Setup({
               blurb="Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it."
               placeholder="http://localhost:8000"
               stored={source.store_url}
-              env={source.env_names}
               onSaved={async () => {
                 // The file just run declares the warehouse, so a check that passes is what
                 // records it as applied. One that fails says why when the tables are read.
@@ -154,15 +152,12 @@ function Handover({
   blurb,
   placeholder,
   stored,
-  env = [],
   onSaved,
 }: {
   service: Service;
   blurb: string;
   placeholder: string;
   stored: string;
-  /** What the `.env` beside the file must hold; only the semantic layer has one. */
-  env?: EnvName[];
   onSaved: () => void | Promise<void>;
 }) {
   const [url, setUrl] = useState(stored);
@@ -190,27 +185,39 @@ function Handover({
     }
   };
 
+  // The file with the password written in exists only in this page's memory: offered from
+  // there while it lasts, and from the server, passwords blank, once it is gone.
+  const once = service === "semantic" ? deploymentApi.oneTimeCompose() : "";
+  const [blob, setBlob] = useState("");
+  useEffect(() => {
+    if (!once) return;
+    const url = URL.createObjectURL(new Blob([once], { type: "application/yaml" }));
+    setBlob(url);
+    return () => URL.revokeObjectURL(url);
+  }, [once]);
+
   return (
     <>
       <p className="stage-hint">{blurb}</p>
 
       <div className="setup-get">
-        <a className="deploy-download" href={deploymentApi.composeUrl(service)} download>
+        <a
+          className="deploy-download"
+          href={blob || deploymentApi.composeUrl(service)}
+          download="docker-compose.yml"
+        >
           Download docker-compose.yml
         </a>
         <span className="stage-hint">
-          {service === "semantic"
-            ? "It holds this deployment's own secrets, and names your warehouse password without holding it. Treat it as a credentials file, and keep it: a later change is a fresh download over it."
-            : "It holds the token this portal uses to reach the sandbox, and nothing else — not your warehouse password, and nothing that can sign a Cube token. Keep it, since editing it later is how you change its limits."}
+          {service === "sandbox"
+            ? "It holds the token this portal uses to reach the sandbox, and nothing else — not your warehouse password, and nothing that can sign a Cube token. Keep it, since editing it later is how you change its limits."
+            : once
+              ? "It holds your warehouse password and this deployment's secrets. Praxis keeps no copy of the password, so this is the one download that has it: keep the file private, and keep it — a later warehouse is an edit to it."
+              : 'Praxis keeps no warehouse password, so this copy leaves it as "" — fill in every line ending in # fill in before running it. It also holds this deployment\'s secrets: keep it private.'}
         </span>
       </div>
 
-      <EnvFile names={env} />
-
-      <p>
-        Save {env.length ? "both in one directory" : "it anywhere"}, then in that directory —
-        nothing else needs to be there:
-      </p>
+      <p>Save it anywhere, then in that directory — nothing else needs to be there:</p>
       <pre className="deploy-cmd">docker compose up -d</pre>
 
       <label className="setup-url">

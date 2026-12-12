@@ -10,16 +10,16 @@ you tell the portal the address. There are two services, and they share nothing:
 | | The semantic layer | The sandbox |
 |---|---|---|
 | What it is | The model store, Cube and Cube Store | Where the agent runs Python |
-| Holds | Your warehouse credentials, its passwords read from your `.env` | No credential at all |
+| Holds | Your warehouse credentials | No credential at all |
 | Address on this machine | `http://localhost:8000` | `http://localhost:8600` |
 
 ## The semantic layer
 
-1. Click **Download docker-compose.yml**. It holds this deployment's own secrets — keep it
-   private, and do not commit it. It names your warehouse password without holding it.
-2. Put it in a folder of its own, beside a file named `.env` holding the lines the page shows
-   (**Copy** takes them all). Praxis shows a password once, as you typed it, and does not keep
-   it; a line ending in `=` is one already in your `.env`. Then, in that folder, run:
+1. Click **Download docker-compose.yml**. It holds your warehouse password and this
+   deployment's secrets — keep it private, and do not commit it. Praxis keeps no copy of the
+   password, so this is the one download that has it. Download it again later and the password
+   is `""  # fill in`.
+2. Put it in a folder of its own, and in that folder run:
 
     ```bash
     docker compose up -d

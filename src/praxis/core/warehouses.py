@@ -40,9 +40,9 @@ UNDECORATED_ONLY = frozenset(
     }
 )
 
-# Settings whose values this portal never stores: a password, a token, a key. The hand-over names
-# each as a variable that the `.env` beside it supplies, so the value lives only with the
-# deployment that uses it, and nothing here can leak what it never had.
+# Settings whose values this portal never stores: a password, a token, a key. Each is written
+# once, into the answer to the request that typed it, so the value lives only in the compose
+# file someone runs, and nothing here can leak what it never had.
 SECRET = re.compile(r"PASS|SECRET|TOKEN|CREDENTIALS|PRIVATE_KEY")
 
 # Every warehouse is a data source in one Cube and one hand-over, read on every compile; past a

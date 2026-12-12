@@ -4,7 +4,7 @@
 
 | Secret | Lives in | Who uses it |
 |---|---|---|
-| Warehouse passwords, tokens and keys | the `.env` beside the semantic compose file — **not** `praxis.db` | Cube only |
+| Warehouse passwords, tokens and keys | the semantic compose file you run — **not** `praxis.db` | Cube only |
 | `CUBEJS_API_SECRET` | `praxis.db`, and the semantic compose file | the model store, to sign Cube JWTs. Never leaves that compose file at run time |
 | Model store token | `praxis.db`, and the semantic compose file | the portal, to call the store |
 | Sandbox token | `praxis.db`, and the sandbox compose file | the portal, to call the sandbox |
@@ -16,15 +16,19 @@ leave the portal only inside the compose files you download.
 
 ## Warehouse secrets are not kept
 
-A warehouse's password, token or key is never stored by the portal. When you type one, the answer
-shows it once as a line for the `.env` beside the semantic compose file, and the portal keeps
-only the variable's name. The compose file names each one as `${CUBEJS_DS_<KEY>_…}`, so
-`docker compose up` refuses to start, naming the variable, while one is missing from `.env`.
-Everything else about a warehouse — host, port, database, user, a CA certificate — is stored, so
-the compose file can always be downloaded again whole.
+A warehouse's password, token or key is never stored by the portal. It is written once, into the
+answer to the request you typed it in, and the portal keeps only the variable's name:
 
-The value then lives in two places, both yours: the `.env` file, and the `cube-api` container's
-environment (visible to anyone who can run `docker inspect`). Keep the `.env` private and out of
+- **The first warehouse** comes with the whole semantic compose file, password written in. That
+  download is the only copy with it.
+- **A later warehouse, or a changed setting,** is shown as the lines to add or change in the
+  file already running, password written in.
+- **Downloading the file again** (for a lost one) gives every password as `""  # fill in`.
+  Everything else about a warehouse — host, port, database, user, a CA certificate — is stored,
+  so the rest of the file is complete.
+
+The value then lives in two places, both yours: the compose file, and the `cube-api` container's
+environment (visible to anyone who can run `docker inspect`). Keep the file private and out of
 version control.
 
 ## The database file

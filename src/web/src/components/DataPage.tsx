@@ -11,7 +11,7 @@ import type { JobState, RemovalPlan, WarehouseRow } from "../warehouses";
 import { Button } from "./Button";
 import { BuildModel } from "./BuildModel";
 import { Confirm } from "./Confirm";
-import { EnvFile } from "./EnvFile";
+import { ComposeChanges } from "./ComposeChanges";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
 import { ModelEditor } from "./ModelEditor";
@@ -90,9 +90,20 @@ export function DataPage({
           </>
         }
         actions={
-          <Button variant="primary" disabled={busy} onClick={onAdd}>
-            Add warehouse
-          </Button>
+          <>
+            {/* For a lost file: praxis keeps no password, so this copy leaves each one blank. */}
+            <a
+              className="btn btn-default"
+              href={deploymentApi.composeUrl("semantic")}
+              download
+              title='Passwords are left as "" to fill in: praxis keeps none'
+            >
+              Download compose file
+            </a>
+            <Button variant="primary" disabled={busy} onClick={onAdd}>
+              Add warehouse
+            </Button>
+          </>
         }
       />
 
@@ -108,16 +119,13 @@ export function DataPage({
               {pending
                 .map(([key, entry]) => `${key} was ${entry.removed ? "removed" : "changed"}`)
                 .join(", ")}
-              . Download the semantic layer's file again and run{" "}
-              <code>docker compose up -d</code> beside it. A warehouse whose old settings still
-              work may test as reachable before then.
+              . Make these changes in the semantic layer's <code>docker-compose.yml</code>, then
+              run <code>docker compose up -d</code> beside it. A warehouse whose old settings
+              still work may test as reachable before then.
             </p>
-            <EnvFile names={source.env_names} />
+            <ComposeChanges source={source} />
             <div className="apply-actions">
-              <a className="deploy-download" href={deploymentApi.composeUrl("semantic")} download>
-                Download docker-compose.yml
-              </a>
-              <Button disabled={applying} onClick={() => void applied()}>
+              <Button variant="primary" disabled={applying} onClick={() => void applied()}>
                 {applying ? "Checking…" : "I've applied it"}
               </Button>
             </div>

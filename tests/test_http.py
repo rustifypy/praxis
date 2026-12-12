@@ -10,8 +10,6 @@ here are all under tmp_path. Nothing needs a container stubbed: the portal does 
 deployment, so "is it up" is an HTTP probe and respx answers it.
 """
 
-import re
-
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -528,25 +526,37 @@ async def test_a_new_warehouse_is_owed_to_the_running_deployment(api):
     [warehouse] = body["warehouses"]
     assert warehouse["key"] == "chinook" and warehouse["label"] == "Chinook"
     assert "CUBEJS_DB_PASS" in warehouse["set_keys"]
-    assert body["env_names"] == [
-        {"name": "CUBEJS_DS_CHINOOK_DB_PASS", "key": "chinook", "setting": "CUBEJS_DB_PASS"}
-    ]
+    assert warehouse["secret_keys"] == ["CUBEJS_DB_PASS"]
 
 
-async def test_a_password_is_said_once_and_never_stored(api):
-    """Adding answers the `.env` line for what was typed, and that answer is the last place it
-    exists: the row, the next read, and the hand-over hold the variable's name only."""
+async def test_the_first_password_is_written_into_one_file_and_never_stored(api):
+    """Adding the first warehouse answers the whole compose file with what was typed written
+    in, and that answer is the last place it exists: the row, the next read, and every later
+    download leave the line blank."""
     from praxis.core import warehouses
 
     body = (await api.post(WAREHOUSES, json=CHINOOK)).json()
-    assert body["env"] == ["CUBEJS_DS_CHINOOK_DB_PASS='s3cret'"]
+    assert 'CUBEJS_DS_CHINOOK_DB_PASS: "s3cret"' in body["handover"]["compose"]
     found = await warehouses.get("chinook")
     assert "CUBEJS_DB_PASS" not in found.settings and found.secrets == ["CUBEJS_DB_PASS"]
     again = await api.get("/api/onboarding/deployment")
-    assert "env" not in again.json()
     compose = (await api.get("/api/onboarding/deployment/semantic/compose")).text
-    assert "${CUBEJS_DS_CHINOOK_DB_PASS:?" in compose
+    assert 'CUBEJS_DS_CHINOOK_DB_PASS: ""  # fill in' in compose
     assert "s3cret" not in compose and "s3cret" not in again.text
+
+
+async def test_a_later_warehouse_is_handed_over_as_lines_to_add(api):
+    """The file is already running with passwords in it that praxis no longer has, so a second
+    warehouse is the lines to add by hand, never a file to replace it with."""
+    await api.post(WAREHOUSES, json=CHINOOK)
+    values = {**CHINOOK["values"], "CUBEJS_DB_PASS": "two"}
+    body = (await api.post(WAREHOUSES, json={**CHINOOK, "key": "crm", "values": values})).json()
+    handover = body["handover"]
+    assert "compose" not in handover
+    assert 'CUBEJS_DS_CRM_DB_PASS: "two"' in handover["lines"]
+    assert handover["datasources"] == 'CUBEJS_DATASOURCES: "default,chinook,crm"'
+    assert body["compose_lines"]["crm"][-1] == 'CUBEJS_DS_CRM_DB_PASS: ""  # fill in'
+    assert body["compose_datasources"] == handover["datasources"]
 
 
 async def test_the_handover_is_a_download_per_service(api):
@@ -561,13 +571,9 @@ async def test_the_handover_is_a_download_per_service(api):
         assert "docker-compose.yml" in response.headers["content-disposition"]
         # The guard that matters: an unresolved variable reads as a complete file and dies at
         # `up` with compose's message about an environment nobody was told to set. A doubled
-        # `$` is the deliberate escape, since compose interpolates config content too. The one
-        # variable left is a secret's, and it names the `.env` that must supply it.
-        rest = re.sub(
-            r"\$\{(CUBEJS_DS_\w+):\?add \1 to the \.env beside this file\}", "", response.text
-        )
-        assert "${" not in rest, service
-        assert "$" not in rest.replace("$$", ""), service
+        # `$` is the deliberate escape, since compose interpolates config content too.
+        assert "${" not in response.text, service
+        assert "$" not in response.text.replace("$$", ""), service
         if service == "semantic":
             assert "CUBEJS_DS_CHINOOK_DB_NAME" in response.text
 
@@ -641,8 +647,9 @@ async def test_editing_a_setting_keeps_what_was_built_and_owes_an_apply(api):
     assert "cubes" in found.steps and found.state != {}
     assert found.settings["CUBEJS_DB_NAME"] == "somewhere-else"
     assert found.settings["CUBEJS_DB_HOST"], "a blank value keeps what is stored"
-    assert found.secrets == ["CUBEJS_DB_PASS"], "an untouched password stays in the .env"
-    assert body["env"] == []
+    assert found.secrets == ["CUBEJS_DB_PASS"], "an untouched password stays where it is"
+    assert body["handover"]["lines"] == ['CUBEJS_DS_CHINOOK_DB_NAME: "somewhere-else"']
+    assert body["handover"]["replace"] is False
     assert found.last_check == {}
     assert "chinook" in body["pending_apply"]
 
@@ -771,7 +778,7 @@ async def test_athenas_settings_are_aws_ones_and_still_accepted(api):
     found = await warehouses.get("lake")
     assert found.settings["CUBEJS_AWS_REGION"] == "us-east-1"
     assert found.secrets == ["CUBEJS_AWS_SECRET"]
-    assert stored.json()["env"] == ["CUBEJS_DS_LAKE_AWS_SECRET='shh'"]
+    assert 'CUBEJS_DS_LAKE_AWS_SECRET: "shh"' in stored.json()["handover"]["compose"]
 
 
 async def test_a_warehouse_the_portal_has_no_field_list_for_still_connects(api):

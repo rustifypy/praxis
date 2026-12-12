@@ -9,7 +9,7 @@ There are two deployments, and they share nothing — no network, no volume, no 
 | Published port | `127.0.0.1:8000` (model store) | `127.0.0.1:8600` |
 | Volumes | `model` (every data model you have — **back it up**), `cubestore` | `workspaces` |
 | Needed for | everything: the model, every query | running Python: chat scripts, file uploads, Agents. Required by onboarding |
-| Holds | the warehouse credentials (secrets from its `.env`), `CUBEJS_API_SECRET` | no credential at all |
+| Holds | the warehouse credentials, `CUBEJS_API_SECRET` | no credential at all |
 
 ## Connecting is two steps
 

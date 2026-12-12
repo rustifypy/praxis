@@ -442,11 +442,12 @@ its whole purpose) and answers `Content-Disposition: attachment`.
 **A warehouse's secrets are never stored.** `warehouses.SECRET` is the one rule for which
 settings are secret (a name holding PASS, SECRET, TOKEN, CREDENTIALS or PRIVATE_KEY);
 `warehouses.split` takes them off what was typed before anything is written, so the row keeps
-`settings` (values) and `secrets` (names only). The add and edit routes answer the typed values
-once as `env` — `.env` lines, quoted by `deployenv.env_line` — and the hand-over names each as
-`${CUBEJS_DS_<KEY>_…:?…}`, so `up` stops by name while one is missing. The browser holds the
-answered lines in memory for the life of the page (`deployment.remember`) and nowhere else. Do not
-add a way to read a secret back: there is nothing to read, and that is the point.
+`settings` (values) and `secrets` (names only). A typed value is written once, into that
+request's `handover`: the whole compose file for the first warehouse, and for a later one or an
+edit the lines to change in the file already running. Every other rendering — the compose route,
+`compose_lines` — writes each secret as `""  # fill in`. The browser holds a `handover` in memory
+for the life of the page (`deployment.remember`) and nowhere else. Do not add a way to read a
+secret back: there is nothing to read, and that is the point.
 
 Connecting is **two steps** because the portal can't do the middle one: `POST /warehouses` stores
 a warehouse and, the first time, mints secrets with no addresses → someone runs the compose file
@@ -582,9 +583,7 @@ None of these is guessable from Cube's docs:
 - **Compose interpolates `$` *after* the YAML is parsed**, so every setting value in the
   hand-over is written JSON-quoted with `$` doubled (`deployenv.warehouse_lines`). Unquoted, a
   certificate is not a scalar at all; un-doubled, a value containing `$` arrives truncated. This
-  is also why `render`'s unresolved-variable guard skips the warehouses block — which is also
-  where the `${…:?…}` references to the `.env` are. The `.env` has its own rule: single quotes
-  are literal there, and a value holding one is double-quoted with `\`, `\"` and `$$`.
+  is also why `render`'s unresolved-variable guard skips the warehouses block.
 - **A warehouse's settings are not all `CUBEJS_DB_*`** — Athena's are `CUBEJS_AWS_*`, which is why
   `controller.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
   purpose: `deployenv.REQUIRED` refuses, and `WarehouseForm.tsx`'s table draws the form.

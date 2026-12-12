@@ -260,6 +260,11 @@ textarea {
 /* ============================ controls ============================
    `.btn` and `.badge` — see `Button.tsx`, `Badge.tsx`. Never sized by their container. */
 
+/* An anchor styled as a button is a download, not a link: no underline. */
+a.btn {
+  text-decoration: none;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -6861,24 +6866,25 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* The `.env` a hand-over names its secrets from: the lines, with Copy beside them. */
-.env-file {
+/* The edits a pending warehouse needs in the running compose file, each with Copy beside it. */
+.compose-changes {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
-.env-file p {
-  margin: 0;
+.compose-changes p {
+  margin: 0 0 var(--space-1);
 }
 
-.env-file-body {
+.compose-lines {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
 }
 
-.env-file-body .deploy-cmd {
+.compose-lines .deploy-cmd {
   flex: 1;
   min-width: 0;
   overflow-x: auto;

@@ -224,7 +224,7 @@ SEMANTIC = """\
 # for the wrong one fails outright rather than falling back.
 #
 # Every image is pinned, so this file describes one deployment rather than whatever was newest
-# the day it was run. Upgrading is a fresh download from the portal, not an edit here.
+# the day it was run. Upgrading is changing an image line here and running `up -d` again.
 
 name: praxis-semantic
 
@@ -232,8 +232,8 @@ x-cube-env: &cube-env
   CUBEJS_API_SECRET: ${CUBEJS_API_SECRET}
   # Every warehouse, as configured in the portal. Each one's variables carry its key
   # (`CUBEJS_DS_<KEY>_…`), and `default` is declared by type alone because Cube requires it.
-  # Passwords, tokens and keys are not in this file: each is read from the `.env` beside it,
-  # and `docker compose up` refuses to start while one is missing.
+  # A password, token or key is written here only in the file given out when it was typed;
+  # praxis keeps none, so any other copy leaves it as "" for you to fill in.
   # PRAXIS:WAREHOUSES
   CUBEJS_CUBESTORE_HOST: cubestore
   CUBEJS_CUBESTORE_PORT: "3030"
@@ -248,9 +248,6 @@ services:
       MODELSTORE_DATA_DIR: /data
       MODELSTORE_PROD_REF: main
       MODELSTORE_CUBE_URL: http://cube-api:4000
-      # Introspection is Cube's dev server, which is not running here. The portal never asks
-      # for it; pointed at the real Cube so anyone who does gets the explanation, not a hang.
-      MODELSTORE_CUBE_INTROSPECT_URL: http://cube-api:4000
       MODELSTORE_SERVICE_TOKEN: ${MODELSTORE_SERVICE_TOKEN}
       CUBEJS_API_SECRET: ${CUBEJS_API_SECRET}
       # Every cap in the workspace sits under this one, so a slow query is reported there
@@ -368,62 +365,58 @@ def decorate(key: str, name: str) -> str:
     return f"CUBEJS_DS_{key.upper()}_{name.removeprefix('CUBEJS_')}"
 
 
-def warehouse_lines(warehouses: list[Warehouse]) -> list[str]:
-    """The environment for every warehouse, each variable decorated with its key.
-
-    Every value is quoted, and quoted as JSON because YAML's double-quoted style takes the same
-    escapes: a certificate is several lines, which is not a scalar at all, and reaches the
-    container intact through `"...\\n..."`. Then `$` doubles, because compose interpolates its own
+def setting_line(name: str, value: str) -> str:
+    """One variable, quoted as JSON because YAML's double-quoted style takes the same escapes:
+    a certificate is several lines, which is not a scalar at all, and reaches the container
+    intact through `"...\\n..."`. Then `$` doubles, because compose interpolates its own
     variables after parsing the YAML, so a value containing one would otherwise arrive
-    truncated. A secret is not a value here but a reference to the `.env`, with `:?` so a
-    missing one stops `up` by name instead of starting a Cube that cannot log in."""
+    truncated."""
+    return f"{name}: {json.dumps(value).replace('$', '$$')}"
 
-    def line(name: str, value: str) -> str:
-        return f"{name}: {json.dumps(value).replace('$', '$$')}"
 
-    sources = ",".join([DEFAULT_SOURCE, *(found.key for found in warehouses)])
-    lines = [line("CUBEJS_DATASOURCES", sources), line("CUBEJS_DB_TYPE", DEFAULT_TYPE)]
-    for found in warehouses:
-        lines.append(line(decorate(found.key, "CUBEJS_DB_TYPE"), found.driver))
-        lines += [
-            line(decorate(found.key, name), value)
-            for name, value in found.settings.items()
-            if name != "CUBEJS_DB_TYPE"
-        ]
-        for name in found.secrets:
-            env = decorate(found.key, name)
-            lines.append(f"{env}: ${{{env}:?add {env} to the .env beside this file}}")
+def warehouse_lines(found: Warehouse, typed: dict[str, str] | None = None) -> list[str]:
+    """One warehouse's variables, each decorated with its key. A secret is written as `typed`
+    has it, which is only ever what was just submitted, and otherwise left blank with a note,
+    since praxis does not keep it: a fresh copy is a file whose passwords someone fills in."""
+    lines = [setting_line(decorate(found.key, "CUBEJS_DB_TYPE"), found.driver)]
+    lines += [
+        setting_line(decorate(found.key, name), value)
+        for name, value in found.settings.items()
+        if name != "CUBEJS_DB_TYPE"
+    ]
+    for name in found.secrets:
+        if typed and name in typed:
+            lines.append(setting_line(decorate(found.key, name), typed[name]))
+        else:
+            lines.append(f'{decorate(found.key, name)}: ""  # fill in')
     return lines
 
 
-def env_names(warehouses: list[Warehouse]) -> list[dict[str, str]]:
-    """Every variable the `.env` beside the semantic hand-over must hold: which warehouse it is
-    for, and which of its settings."""
-    return [
-        {"name": decorate(found.key, name), "key": found.key, "setting": name}
-        for found in warehouses
-        for name in found.secrets
-    ]
+def datasources_line(warehouses: list[Warehouse]) -> str:
+    """The one line every added or removed warehouse changes."""
+    keys = [DEFAULT_SOURCE, *(found.key for found in warehouses)]
+    return setting_line("CUBEJS_DATASOURCES", ",".join(keys))
 
 
-def env_line(key: str, name: str, value: str) -> str:
-    """One line of that `.env`, for a value just typed and about to be forgotten.
-
-    Single quotes are literal to compose, `$` included. A value holding a single quote is
-    double-quoted instead, where compose reads `\\` and `\\"` as escapes and `$$` as a
-    dollar sign."""
-    env = decorate(key, name)
-    if "'" not in value and "\n" not in value:
-        return f"{env}='{value}'"
-    escaped = (
-        value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$").replace("\n", "\\n")
-    )
-    return f'{env}="{escaped}"'
+def all_warehouse_lines(
+    warehouses: list[Warehouse], typed: dict[str, dict[str, str]] | None = None
+) -> list[str]:
+    """The environment for every warehouse, after the two lines that declare the data sources:
+    `default` by type alone, because Cube requires one."""
+    lines = [datasources_line(warehouses), setting_line("CUBEJS_DB_TYPE", DEFAULT_TYPE)]
+    for found in warehouses:
+        lines += warehouse_lines(found, (typed or {}).get(found.key))
+    return lines
 
 
-def semantic(deployment: Deployment, warehouses: list[Warehouse]) -> str:
+def semantic(
+    deployment: Deployment,
+    warehouses: list[Warehouse],
+    typed: dict[str, dict[str, str]] | None = None,
+) -> str:
     """The semantic layer's compose file, with every warehouse row — a `removing` one included,
-    since a ref may still hold cubes naming it until the removal finishes."""
+    since a ref may still hold cubes naming it until the removal finishes. `typed` is the
+    secrets just submitted, by key; every other secret is left blank."""
     jdk = any(found.driver in JDK_DRIVERS for found in warehouses)
     return render(
         SEMANTIC,
@@ -436,7 +429,7 @@ def semantic(deployment: Deployment, warehouses: list[Warehouse]) -> str:
             "CUBE_TIMEOUT_S": f"{CUBE_TIMEOUT_S:.0f}",
         },
         blocks={
-            WAREHOUSES: warehouse_lines(warehouses),
+            WAREHOUSES: all_warehouse_lines(warehouses, typed),
             CUBE_PLATFORM: ["platform: linux/amd64"] if jdk else [],
             # Doubled for the same reason, and a block for the same reason: compose interpolates
             # the config's content too, so the `$` anchoring SAFE_REF would arrive as a warning

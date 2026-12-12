@@ -34,9 +34,10 @@ SNAPSHOT = pathlib.Path(__file__).with_name("payloads.json")
 GENERATED_ID = re.compile(r"^[0-9a-f]{32}$")
 EPOCH = 1_000_000_000  # any float this large in a payload is a unix timestamp
 
-# The exceptions, which no value-shaped rule can catch: a minted token and the two config blocks
-# it is pasted into. Each entry is a field this file has stopped watching, so the list stays short.
-VOLATILE = {"token", "desktop", "cli", "duration_ms"}
+# The exceptions, which no value-shaped rule can catch: a minted token, the two config blocks it
+# is pasted into, and the one-time compose file, which carries the deployment's minted secrets.
+# Each entry is a field this file has stopped watching, so the list stays short.
+VOLATILE = {"token", "desktop", "cli", "duration_ms", "compose"}
 
 CHINOOK = {
     "key": "chinook",

@@ -225,9 +225,9 @@ def warehouse_view(found: Warehouse, refs: list[str], files: dict | None) -> dic
         "description": found.description,
         "driver": found.driver,
         # Names only, so the edit form can show which fields are set. A secret's value is not
-        # stored at all: it is in the `.env` beside the hand-over.
+        # stored at all: it is in the compose file someone was given.
         "set_keys": sorted({*found.settings, *found.secrets}),
-        "secret_keys": sorted(found.secrets),
+        "secret_keys": found.secrets,
         "removing": found.removing,
         "modelled": found.modelled,
         "steps": found.steps,
@@ -265,6 +265,8 @@ async def view(request: Request, deployment: Deployment) -> dict:
     files = await default_files(default)
     found = evidence.of(definitions.read(files)[0], {})
     carried = await connection.state()
+    # What the running deployment has not been told yet, derived from each key's check.
+    pending = connection.pending(carried, {found.key: found.last_check for found in rows})
     return {
         "store_url": deployment.store_url,
         # Not part of `deployed`: a deployment without a sandbox answers questions perfectly
@@ -273,13 +275,18 @@ async def view(request: Request, deployment: Deployment) -> dict:
         "deployed": deployment.deployed,
         "onboarded": evidence.onboarded(deployment, found),
         "default_ref": default,
-        # What the running deployment has not been told yet, derived from each key's check.
-        "pending_apply": connection.pending(
-            carried, {found.key: found.last_check for found in rows}
-        ),
+        "pending_apply": pending,
         "warehouses": [warehouse_view(found, holding.get(found.key, []), files) for found in rows],
-        # What the `.env` beside the semantic hand-over must hold. Names only.
-        "env_names": deployenv.env_names(rows),
+        # What a pending warehouse's block in the running file should read, secrets blank:
+        # the edit to make by hand when the page holds no answer with them typed in.
+        "compose_lines": {
+            found.key: deployenv.warehouse_lines(found)
+            for found in rows
+            if found.key in pending and not found.removing
+        },
+        "compose_datasources": deployenv.datasources_line(
+            [found for found in rows if not found.removing]
+        ),
         "health": probed["health"],
         "store_error": store_error,
         "serving": probed["serving"],
@@ -312,11 +319,6 @@ def envs(values: dict[str, str]) -> dict[str, str]:
             f"{', '.join(refused)} applies to every warehouse at once, so it cannot be set on one",
         )
     return envs
-
-
-def env_lines(key: str, secrets: dict[str, str]) -> list[str]:
-    """What was just typed for the `.env`, said once: nothing keeps it after this answer."""
-    return [deployenv.env_line(key, name, value) for name, value in sorted(secrets.items())]
 
 
 def checked_driver(driver: str) -> str:
