@@ -220,7 +220,7 @@ function WarehousePage({
   onRefresh: () => void;
   onEdit: () => void;
 }) {
-  const [tab, setTab] = useState<"settings" | "tables" | "model">("settings");
+  const [tab, setTab] = useState<"settings" | "tables">("settings");
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
@@ -286,6 +286,14 @@ function WarehousePage({
         meta={
           <>
             {warehouseName(warehouse.driver)} · key <code>{warehouse.key}</code>
+            {warehouse.modelled && (
+              <>
+                {" · "}
+                <a href={setupHash("model", warehouse.key)} title="Open its files in Model">
+                  {plural(warehouse.cubes.length, "cube")}, {plural(warehouse.views.length, "view")}
+                </a>
+              </>
+            )}
             {warehouse.refs.length > 0 && ` · on ${warehouse.refs.join(", ")}`}
             {check.finished_at && ` · tested ${ago(check.finished_at)}`}
           </>
@@ -312,10 +320,7 @@ function WarehousePage({
                 <Button
                   variant="primary"
                   disabled={busy || pending}
-                  onClick={() => {
-                    setRebuilding(true);
-                    setTab("model");
-                  }}
+                  onClick={() => setRebuilding(true)}
                 >
                   Build the model
                 </Button>
@@ -354,7 +359,6 @@ function WarehousePage({
             [
               ["settings", "Settings"],
               ["tables", "Tables"],
-              ["model", "Model"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -392,13 +396,7 @@ function WarehousePage({
         </p>
       )}
 
-      {tab === "settings" && <SettingsTab warehouse={warehouse} onEdit={onEdit} />}
-      {tab === "tables" && <TablesTab warehouse={warehouse} />}
-      {tab === "model" && !(rebuilding || (busy && mine)) && (
-        <ModelTab warehouse={warehouse} />
-      )}
-
-      {tab === "model" && (rebuilding || (busy && mine)) && (
+      {(rebuilding || (busy && mine)) && (
         <div className="rebuild">
           <div className="panel-head">
             <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
@@ -440,6 +438,9 @@ function WarehousePage({
         </div>
       )}
 
+      {tab === "settings" && <SettingsTab warehouse={warehouse} onEdit={onEdit} />}
+      {tab === "tables" && <TablesTab warehouse={warehouse} />}
+
       {confirmRebuild && (
         <Confirm
           word="rebuild"
@@ -449,7 +450,6 @@ function WarehousePage({
           onConfirm={() => {
             setConfirmRebuild(false);
             setRebuilding(true);
-            setTab("model");
           }}
         >
           <p>
@@ -571,35 +571,6 @@ function TablesTab({ warehouse }: { warehouse: WarehouseRow }) {
         schema.tables.some((t) => picked.size && !picked.has(t.name)),
       ) && <p className="wh-note">Dimmed tables were not picked for its model.</p>}
       {cache.truncated && <p className="wh-note">The warehouse has more than are listed.</p>}
-    </section>
-  );
-}
-
-/** What its model holds on the default ref, and the way to it in Model. */
-function ModelTab({ warehouse }: { warehouse: WarehouseRow }) {
-  return (
-    <section className="wh-section">
-      {warehouse.cubes.length + warehouse.views.length === 0 ? (
-        <Empty title="No model yet">
-          Build the model to make a cube for each table you pick.
-        </Empty>
-      ) : (
-        <>
-          <p className="wh-note">
-            On the default ref: {plural(warehouse.cubes.length, "cube")},{" "}
-            {plural(warehouse.views.length, "view")}.{" "}
-            <a href={setupHash("model", warehouse.key)}>Open them in Model</a>
-          </p>
-          <ul className="wh-members">
-            {[...warehouse.views, ...warehouse.cubes].map((name) => (
-              <li key={name}>
-                <code>{name}</code>
-                <span className="wh-tag">{warehouse.views.includes(name) ? "view" : "cube"}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </section>
   );
 }

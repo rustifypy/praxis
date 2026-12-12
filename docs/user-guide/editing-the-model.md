@@ -2,7 +2,7 @@
 
 Open **Setup → Model**. The model editor shows the model's YAML files, grouped as **Cubes** (*one
 per table, append-only*) and **Views** (*what a question can reach*), each by warehouse. Arriving
-from a warehouse's page (**Open them in Model**) shows only that warehouse's files; **Show** at
+from a warehouse's page (its cube count, under its name) shows only that warehouse's files; **Show** at
 the top right picks another, or every warehouse.
 
 The model can have several **refs** — whole, independent copies of it, each compiled and served
