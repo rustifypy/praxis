@@ -851,11 +851,12 @@ a.btn {
   text-transform: uppercase;
 }
 
-.rail-theme {
+/* Setup and the theme sit at the foot: what someone visits when something changes. */
+.rail-setup {
   margin-top: auto;
 }
 
-/* A job started from the sources panel has to stay visible from a conversation. */
+/* Setup wanting a visit — a build running, a change to apply — is visible from every mode. */
 .rail-badge {
   position: absolute;
   top: 5px;
@@ -986,6 +987,72 @@ a.btn {
 .chat-row.active {
   background: var(--raised);
   color: var(--ink);
+}
+
+/* Setup's sections: the chat list's row, with a line saying what the section is or owes. */
+.setup-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-05);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast),
+    color var(--motion-fast);
+}
+
+.setup-nav-item:hover,
+.setup-nav-item.on {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.setup-nav-item.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+
+.setup-nav-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.setup-nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.setup-nav-blurb {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.35;
 }
 
 .chat-row.confirming {
@@ -3714,7 +3781,7 @@ a.btn {
   }
   .page-head,
   .page-body,
-  .detail-scroll {
+  .setup-body {
     padding-left: var(--space-5);
     padding-right: var(--space-5);
   }
@@ -3723,10 +3790,10 @@ a.btn {
   }
 }
 
-/* ---------- the page ---------- */
+/* ---------- setup's pages ---------- */
 
-/* Two zones: the connection scrolls, the model fills. The page itself cannot scroll, or
-   CodeMirror would have no height to fill. */
+/* The page itself cannot scroll, or CodeMirror would have no height to fill: Model's editor fills
+   what the header leaves, and every other Setup page scrolls its body. */
 .detail {
   display: flex;
   flex-direction: column;
@@ -3736,28 +3803,15 @@ a.btn {
   width: 100%;
 }
 
-/* No centred column: the header and the full-bleed editor share one left edge. */
-.detail-scroll {
-  flex: none;
-  max-height: 55%;
+.setup-body {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-6) 0;
-  width: 100%;
-}
-
-/* Nothing to say about the connection: no gap above the editor either. */
-.detail-scroll:empty {
-  display: none;
+  padding: var(--space-2) var(--space-6) var(--space-8);
 }
 
 .detail .banner {
   margin: var(--space-4) 0 0;
-}
-
-.detail-panel {
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
 }
 
 .panel-head {
@@ -3767,49 +3821,229 @@ a.btn {
   margin-bottom: var(--space-4);
 }
 
-.detail-panel h3 {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.panel-meta {
-  flex: 1;
-  min-width: 0;
+.page-back {
+  margin-right: var(--space-2);
   color: var(--muted);
-  font-size: var(--text-sm);
 }
 
-.panel-actions {
+.page-tabs {
+  align-self: flex-start;
+}
+
+/* What the running deployment owes: one line, and a sheet behind its button. */
+.apply-line {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
 }
 
 /* ---------- warehouses ---------- */
 
-.warehouse-cards {
+.wh-table-wrap {
   margin-top: var(--space-5);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
 }
 
-.warehouse-cards .grid-card {
-  min-height: 112px;
+.wh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
 }
 
-/* The open warehouse, which the panel below is about. */
-.grid-card.on {
-  border-color: var(--accent);
+.wh-table th,
+.wh-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wh-table th {
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.wh-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.wh-table tbody tr {
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.wh-table tbody tr:hover {
   background: var(--accent-soft);
 }
 
-.apply-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
+.wh-tables tbody tr {
+  cursor: default;
 }
 
-.apply-banner p {
+.wh-table tr.dim td {
+  color: var(--faint);
+}
+
+.wh-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wh-key {
+  margin-left: var(--space-3);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.wh-desc {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--muted);
+}
+
+.wh-when {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wh-section {
+  margin-top: var(--space-5);
+}
+
+.wh-settings {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-6);
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.wh-settings > div {
+  display: contents;
+}
+
+.wh-settings dt {
+  color: var(--muted);
+}
+
+.wh-settings dd {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wh-note {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wh-secret {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.wh-tag {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--faint);
+  font-size: var(--text-2xs);
+}
+
+.wh-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+/* ---------- the apply sheet ---------- */
+
+.modal-wide {
+  width: min(720px, calc(100vw - 40px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+
+.apply-steps {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.apply-steps li {
+  margin-bottom: var(--space-5);
+}
+
+.apply-steps li::marker {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.apply-steps p {
+  margin: 0 0 var(--space-3);
+}
+
+/* ---------- deployment ---------- */
+
+.setup-service {
+  max-width: 760px;
+  margin-top: var(--space-6);
+}
+
+.setup-service h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.setup-service .panel-head {
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.service-address {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.service-address label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.service-address input {
+  min-height: var(--control-md);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+}
+
+.setup-service + .setup-service {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
 }
 
 .rebuild {

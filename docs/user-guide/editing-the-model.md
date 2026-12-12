@@ -1,7 +1,9 @@
 # Change the model
 
-Open **Data**. The model editor shows the model's YAML files, grouped as **Cubes** (*one per
-table, append-only*) and **Views** (*what a question can reach*).
+Open **Setup → Model**. The model editor shows the model's YAML files, grouped as **Cubes** (*one
+per table, append-only*) and **Views** (*what a question can reach*), each by warehouse. Arriving
+from a warehouse's page (**Open them in Model**) shows only that warehouse's files; **Show** at
+the top right picks another, or every warehouse.
 
 The model can have several **refs** — whole, independent copies of it, each compiled and served
 by Cube on its own. `main` is the first; make others for a different audience or to try a change
@@ -101,7 +103,7 @@ not compile.
 
 ## Rebuild from scratch
 
-**Data → … → Rebuild the model** runs the build again from a fresh table selection, and saves the
+**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, and saves the
 result to the **default** ref. It asks you to type `rebuild`, then confirms once more, because
 **every file on the default ref is replaced — hand edits included — and there is no history to
 restore them from**. Nothing stops being served while it runs: the new model is compiled on a
@@ -109,5 +111,5 @@ throwaway ref first and saved only if Cube accepts it. If Cube refuses it, the p
 under **Builds Cube refused**, read-only, with Cube's error. To keep hand edits, copy the ref
 before rebuilding.
 
-Only one build runs at a time across the machine. The Data icon on the rail shows a dot while one
-is running.
+Only one build runs at a time across the machine. **Setup** on the rail shows a dot while one is
+running.

@@ -1,6 +1,6 @@
 # 5. Ask your first question
 
-Step 5 of 5. Setup is finished, and the portal is on **Chat**.
+Step 5 of 5. Your data is set up, and the portal is on **Chat**.
 { .ax-step }
 
 

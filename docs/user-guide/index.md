@@ -3,15 +3,14 @@
 This section is for people using the portal in a browser. It assumes setup is done — if not, start with
 [Get started](../getting-started/index.md).
 
-The rail on the left switches between five modes:
+The rail on the left has the three things you do with your data, and **Setup** at its foot:
 
 | Rail | What it is for |
 |---|---|
 | **Chat** | Ask a question in plain English. Get a checked query, a table, a chart and every step the agent took |
 | **Boards** | Dashboards: questions you want to see again, refreshed with one button |
-| **Data** | The connection, the data model and the model editor |
 | **Agents** | AI agents for repeated work, in numbered steps, with a person checking each step |
-| **MCP** | Give other AI tools (Claude Desktop, Claude Code) the same safe, read-only access |
+| **Setup** | **Warehouses** (what praxis reads), **Model** (the model editor), **Access** (the same safe, read-only tools for Claude Desktop, Claude Code and other MCP clients), and **Deployment** (where the services run). A dot on it means something there needs you |
 
 
 <div class="ui">
@@ -31,7 +30,7 @@ The rail on the left switches between five modes:
 </div>
 </div>
 </div>
-<p class="ui-caption">The rail on the left switches mode. Chat keeps its list of chats beside it; Boards and Agents open on a grid of cards.</p>
+<p class="ui-caption">The rail on the left switches mode. Chat keeps its list of chats beside it, and Setup its list of sections; Boards and Agents open on a grid of cards.</p>
 
 `Cmd/Ctrl + K` starts a new chat from anywhere.
 

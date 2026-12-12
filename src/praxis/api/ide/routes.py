@@ -125,7 +125,7 @@ async def summary(request: Request, refresh: bool = False) -> dict:
     """One line per entity, for the chat page: the example questions and the header's link.
 
     The same object `GET /api/model` returns in full — cut down because a transcript needs the
-    shape of the model and the data page needs every member of it."""
+    shape of the model and the model editor needs every member of it."""
     cube = await state.cube(request.app)
     catalog = await cube.catalog(refresh=refresh)
     return {

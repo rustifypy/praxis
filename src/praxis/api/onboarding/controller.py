@@ -216,7 +216,8 @@ async def held_by(rows: list[Warehouse]) -> tuple[dict[str, list[str]], str, str
 
 
 def warehouse_view(found: Warehouse, refs: list[str], files: dict | None) -> dict:
-    """One warehouse as every screen draws it. Names of its settings, never their values."""
+    """One warehouse as every screen draws it. Its settings with their values, and a secret's
+    name only: its value is not stored anywhere."""
     entities = definitions.read(files or {})[0]
     evidenced = evidence.of(entities, found.state, found.key)
     return {
@@ -224,8 +225,10 @@ def warehouse_view(found: Warehouse, refs: list[str], files: dict | None) -> dic
         "label": found.name,
         "description": found.description,
         "driver": found.driver,
-        # Names only, so the edit form can show which fields are set. A secret's value is not
-        # stored at all: it is in the compose file someone was given.
+        # What a warehouse page shows. None of it is secret: the compose route and
+        # `compose_lines` carry the same values.
+        "settings": found.settings,
+        # Every name, secret ones included, so the edit form can show which fields are set.
         "set_keys": sorted({*found.settings, *found.secrets}),
         "secret_keys": found.secrets,
         "removing": found.removing,

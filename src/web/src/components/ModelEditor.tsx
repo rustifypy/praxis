@@ -48,6 +48,7 @@ const newView = (name: string) => `views:
 export function ModelEditor({
   deployed,
   warehouse,
+  only = "",
   settled = "",
   onChanged,
 }: {
@@ -55,6 +56,8 @@ export function ModelEditor({
   deployed: boolean;
   /** The key a new view is made for. */
   warehouse: string;
+  /** Show one warehouse's files in the tree, or "" for every warehouse's. */
+  only?: string;
   /** The last job that finished. A build or a removal saves a ref behind this editor's back,
    *  so a new one re-reads the ref shown. */
   settled?: string;
@@ -506,7 +509,10 @@ export function ModelEditor({
                   onDiscard={discard}
                 />
                 <FileTree
-                  files={files.concat(Object.keys(buffer).filter((path) => !files.includes(path)))}
+                  files={files
+                    .concat(Object.keys(buffer).filter((path) => !files.includes(path)))
+                    // `cubes/<key>/<name>.yml`: the folder is the warehouse.
+                    .filter((path) => !only || path.split("/")[1] === only)}
                   open={openPath}
                   unsaved={unsaved}
                   dirty={dirty}

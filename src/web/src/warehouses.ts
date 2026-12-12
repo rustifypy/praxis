@@ -49,6 +49,8 @@ export interface WarehouseRow {
   label: string;
   description: string;
   driver: string;
+  /** Every setting but a secret, with its value. */
+  settings: Record<string, string>;
   /** Names of the settings that are set; a secret's value is in the compose file, never here. */
   set_keys: string[];
   /** Which of those are secrets: in the compose file someone was given, never in the portal. */

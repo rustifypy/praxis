@@ -114,7 +114,7 @@ export function McpPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Agent access"
+        title="Access"
         status={
           <Info label="About agent access">
             The same model, opened to agents that are not this one — Claude Desktop, Claude Code,

@@ -5,8 +5,6 @@ colleague's ref, a deployment already serving thirteen cubes. `steps` is empty f
 and a pipeline keyed on it would report a working model as unstarted.
 """
 
-import json
-
 from praxis.api.onboarding.controller import warehouse_view
 from praxis.core.deployment import Deployment
 from praxis.core.warehouses import Warehouse
@@ -123,9 +121,10 @@ def test_a_model_without_a_sandbox_is_not_finished_setup():
 # --- what leaves the process -------------------------------------------------
 
 
-def test_a_warehouse_carries_the_names_of_its_settings_never_their_values():
+def test_a_warehouse_carries_its_settings_and_only_a_secrets_name():
+    """The warehouse page shows what it is set to; a secret has no value anywhere to show."""
     body = warehouse_view(SHOP, ["main"], {})
-    assert "db.internal" not in json.dumps(body)
+    assert body["settings"] == {"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_HOST": "db.internal"}
     assert body["set_keys"] == ["CUBEJS_DB_HOST", "CUBEJS_DB_NAME", "CUBEJS_DB_PASS"]
     assert body["secret_keys"] == ["CUBEJS_DB_PASS"]
     assert (body["built_on"], body["refs"], body["modelled"]) == ("main", ["main"], True)

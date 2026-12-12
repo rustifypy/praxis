@@ -28,13 +28,13 @@ Find the words you see, then read the fix.
 | `the model store has nothing saved to main yet` | Normal before the first model is built | Run the four build steps |
 | `this sandbox speaks contract … and the portal expects 1` | Sandbox image does not match the portal | Re-run it from a freshly downloaded file |
 
-A wrong **warehouse password** passes both address checks. **Test connection** on the Data page
-finds it: *warehouse 'retail' refused the connection: …*. Fix it with **Edit the warehouse**, then
-download the semantic compose file again and re-run it.
+A wrong **warehouse password** passes both address checks. **Test connection** on the warehouse's
+page finds it: *warehouse 'retail' refused the connection: …*. Fix the password in the semantic
+compose file (praxis keeps none), then `docker compose up -d` beside it.
 
 *warehouse 'retail' is not in the running deployment yet* means Cube was started from a file
-rendered before the warehouse was added. Download the semantic compose file again and
-`docker compose up -d`.
+rendered before the warehouse was added. **Setup → Warehouses → Apply the change…** lists the
+lines to add; then `docker compose up -d`.
 
 A database on the same machine as Docker is `host.docker.internal`, not `localhost`.
 

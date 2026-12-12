@@ -399,11 +399,16 @@ parameters get — under a shared `/api/onboarding` prefix it would have answere
 `/warehouses/{key}`. **"Catalog" appears nowhere** — the name means `modelstore.catalog.Catalog`
 (the served model), and a warehouse's tables are `/api/onboarding/warehouses/{key}/tables`.
 
-The browser is separate products, so separate modes (`Rail.tsx` — chat / boards / data / agents /
-mcp), read off the hash and nowhere else. **`mcp` is the page that hands these tools out** to
-something that is not this app. Agents has two tabs over one Agent, because authoring it is
-an unbounded editing session and running it is a stateful object with consequential buttons —
-the same argument the rail makes about chat versus data.
+The browser is separate products, so separate modes, read off the hash and nowhere else. The
+rail (`Rail.tsx`) splits them by how often they are visited: **work** — chat / boards / agents —
+is what someone does with their data every day, and **Setup** (`#setup/<section>`, `SetupNav.tsx`)
+is everything about connecting and shaping it — Warehouses, Model, Access (the page that hands these
+tools out over MCP), Deployment — visited when something changes. Setup's sections are a list
+beside the page, as Chat's chats are, and what one of them owes (`SetupNav.owed`) is the one rule
+behind both its own dot and the rail's. The first-run wizard is `Onboarding.tsx`, which owns the
+whole screen until a warehouse is modelled; it is not Setup. Agents has two tabs over one Agent,
+because authoring it is an unbounded editing session and running it is a stateful object with
+consequential buttons — the same argument the rail makes about work versus setup.
 
 ## The deployment — the portal runs nothing
 

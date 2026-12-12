@@ -10,6 +10,8 @@ import { NameDialog } from "./components/NameDialog";
 import { AgentGrid, folderName } from "./components/AgentGrid";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
+import { SetupNav, owed, setupHash, setupRoute } from "./components/SetupNav";
+import type { Section } from "./components/SetupNav";
 import { questionsFor } from "./components/Welcome";
 import { buildTranscript } from "./events";
 import { useHash } from "./hooks";
@@ -27,9 +29,13 @@ const WarehouseDrawer = lazyPart(() =>
 const Dashboard = lazyPart(() => import("./components/Dashboard").then((m) => m.Dashboard));
 const AgentPage = lazyPart(() => import("./components/AgentPage").then((m) => m.AgentPage));
 const McpPage = lazyPart(() => import("./components/McpPage").then((m) => m.McpPage));
-const Setup = lazyPart(() => import("./components/Setup").then((m) => m.Setup));
-const DataPage = lazyPart(() =>
-  import("./components/DataPage").then((m) => m.DataPage),
+const Onboarding = lazyPart(() =>
+  import("./components/Onboarding").then((m) => m.Onboarding),
+);
+const Warehouses = lazyPart(() => import("./components/Warehouses").then((m) => m.Warehouses));
+const ModelPage = lazyPart(() => import("./components/ModelPage").then((m) => m.ModelPage));
+const DeploymentPage = lazyPart(() =>
+  import("./components/DeploymentPage").then((m) => m.DeploymentPage),
 );
 
 export default function App() {
@@ -45,15 +51,19 @@ export default function App() {
 
   // The hash is the only state: a mirrored React copy disagrees with it after a back button.
   const hash = useHash();
-  const view: Mode = hash.startsWith("#data")
-    ? "data"
-    : hash.startsWith("#mcp")
-      ? "mcp"
-      : hash.startsWith("#agents")
-        ? "agents"
-        : hash.startsWith("#boards")
-          ? "dashboards"
-          : "chat";
+  const view: Mode = hash.startsWith("#setup")
+    ? "setup"
+    : hash.startsWith("#agents")
+      ? "agents"
+      : hash.startsWith("#boards")
+        ? "dashboards"
+        : "chat";
+  const setup = setupRoute(hash);
+  // The pages these were before Setup, so a bookmark still lands where it meant.
+  useEffect(() => {
+    if (hash.startsWith("#data")) window.location.replace(setupHash("warehouses"));
+    else if (hash.startsWith("#mcp")) window.location.replace(setupHash("access"));
+  }, [hash]);
   const openBoard = hash.startsWith("#boards/")
     ? decodeURIComponent(hash.slice("#boards/".length))
     : null;
@@ -236,10 +246,14 @@ export default function App() {
     });
   }, [job?.id, job?.done, refreshSource]);
 
-  const showData = useCallback(() => {
-    window.location.hash = "#data";
-    void refreshSource();
-  }, [refreshSource]);
+  const showSetup = useCallback(
+    (section: Section = "warehouses", rest = "") => {
+      window.location.hash = setupHash(section, rest);
+      void refreshSource();
+    },
+    [refreshSource],
+  );
+  const owes = owed(source, job);
 
   const create = useCallback(() => {
     setActiveId(null);
@@ -291,7 +305,7 @@ export default function App() {
   if (booted && (!source?.onboarded || building)) {
     return (
       <Suspense fallback={null}>
-        <Setup
+        <Onboarding
           source={source}
           job={job}
           onJob={setJob}
@@ -309,17 +323,16 @@ export default function App() {
       // Only Chat has a list column. Boards and Agents open on a grid of cards, and a board or
       // an agent opens over the full width: tiles and a canvas need the room more than switching
       // needs a list beside them.
-      className={`app ${view === "chat" ? "" : "no-nav"}`}
+      className={`app ${view === "chat" || view === "setup" ? "" : "no-nav"}`}
     >
       <Rail
         view={view}
-        jobRunning={Boolean(job && !job.done)}
+        attention={owes.warehouses || owes.deployment || ""}
         onSelect={(next) => {
           if (next === "chat") window.location.hash = "";
           else if (next === "dashboards") showBoards();
           else if (next === "agents") showAgents();
-          else if (next === "mcp") window.location.hash = "#mcp";
-          else showData();
+          else showSetup(view === "setup" ? setup.section : "warehouses");
         }}
       />
 
@@ -332,6 +345,8 @@ export default function App() {
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
         />
+      ) : view === "setup" ? (
+        <SetupNav section={setup.section} owes={owes} onSelect={(next) => showSetup(next)} />
       ) : null}
 
       <Suspense fallback={null}>
@@ -340,9 +355,9 @@ export default function App() {
             editing={editing}
             onCancel={() => setDrawer(null)}
             onConnect={async (body) => {
-              await warehousesApi.addWarehouse(body);
+              const added = await warehousesApi.addWarehouse(body);
               setDrawer(null);
-              showData();
+              showSetup("warehouses", added.warehouses.at(-1)?.key ?? "");
               await refreshSource();
             }}
             onSave={async (body) => {
@@ -410,22 +425,33 @@ export default function App() {
               />
             )}
           </main>
-        ) : view === "mcp" ? (
+        ) : view === "setup" ? (
+          // Non-null here: onboarding owns the screen until a warehouse is modelled.
           <main className="main">
-            <McpPage />
-          </main>
-        ) : view === "data" ? (
-          // Non-null here: setup owns the screen until a warehouse is modelled.
-          <main className="main">
-            {source && (
-              <DataPage
+            {source && setup.section === "warehouses" && (
+              <Warehouses
                 source={source}
                 job={job}
+                open={setup.rest}
+                onOpen={(key) => showSetup("warehouses", key)}
                 onJob={setJob}
                 onRefresh={() => void refreshSource()}
                 onAdd={() => setDrawer("")}
                 onEdit={(key) => setDrawer(key)}
               />
+            )}
+            {source && setup.section === "model" && (
+              <ModelPage
+                source={source}
+                job={job}
+                only={setup.rest}
+                onOnly={(key) => showSetup("model", key)}
+                onRefresh={() => void refreshSource()}
+              />
+            )}
+            {setup.section === "access" && <McpPage />}
+            {source && setup.section === "deployment" && (
+              <DeploymentPage source={source} onRefresh={() => void refreshSource()} />
             )}
           </main>
         ) : (
@@ -434,7 +460,7 @@ export default function App() {
               source={source}
               reading={!booted}
               cubeUrl={cubeUrl}
-              onShowData={showData}
+              onShowData={() => showSetup()}
               chatRef={chats.find((c) => c.id === activeId)?.ref ?? null}
               asked={turn.items.length > 0}
               onRebind={async (ref) => {

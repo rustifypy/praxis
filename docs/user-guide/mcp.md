@@ -1,6 +1,6 @@
 # Give tools to other agents
 
-The **MCP** page hands this portal's query tools to other AI tools over **MCP** (Model Context
+**Setup → Access** hands this portal's query tools to other AI tools over **MCP** (Model Context
 Protocol) — Claude Desktop, Claude Code, or any MCP client.
 
 The tools are **read-only** and go through the same [query gate](../architecture/query-gate.md)
@@ -14,7 +14,7 @@ as a chat. No dashboards, no model edits, no Python.
 
 ## Set it up
 
-1. Open **MCP** and switch on **Serve tools over MCP**. The endpoint is
+1. Open **Setup → Access** and switch on **Serve tools over MCP**. The endpoint is
    `http://127.0.0.1:8420/mcp`.
 2. Copy the configuration for your client. Both include the token.
 
@@ -48,7 +48,7 @@ The portal must be running for the tools to answer.
 --8<-- "docs/.snippets/ui-mcp.html"
 <div class="ui-main narrow">
 <div class="ui-card">
-<div class="ui-h2">Agent access <span class="ui-faint">ⓘ</span></div>
+<div class="ui-h2">Access <span class="ui-faint">ⓘ</span></div>
 <div class="ui-row" style="margin:10px 0"><span class="ui-switch"><i></i>Serve tools over MCP</span><span class="ui-faint">http://127.0.0.1:8420/mcp</span></div>
 <p class="ui-muted">search_model, describe_model, run_query — read-only, and the portal must be running for them to answer.</p>
 <div class="ui-spread" style="margin:10px 0 2px"><span class="ui-faint">Token</span><span class="ui-row"><span class="ui-btn">Show</span><span class="ui-btn">Rotate</span><span class="ui-btn">Copy</span></span></div>
@@ -59,7 +59,7 @@ The portal must be running for the tools to answer.
 </div>
 </div>
 </div>
-<p class="ui-caption">The MCP page with serving switched on. The token stays hidden until you press <b>Show</b>.</p>
+<p class="ui-caption">Setup → Access with serving switched on. The token stays hidden until you press <b>Show</b>.</p>
 
 ## The token
 

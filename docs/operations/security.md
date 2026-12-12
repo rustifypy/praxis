@@ -64,6 +64,6 @@ that the sandbox can reach the network, which is why its token is mandatory.
 ## MCP
 
 `/mcp` has its own Bearer token, separate from the portal token, and it survives restarts. When
-MCP is switched off, `/mcp` answers 404. **Rotate** on the MCP page mints a new token and
+MCP is switched off, `/mcp` answers 404. **Rotate** in **Setup → Access** mints a new token and
 breaks every pasted client configuration. MCP tools are read-only: search the model, describe
 it, and run a gated query capped at `MAX_ROWS`.

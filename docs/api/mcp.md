@@ -1,7 +1,7 @@
 # MCP
 
 The portal is an MCP server named `praxis`, over **streamable HTTP** at `/mcp`. Setup from the
-browser is on the [MCP page](../user-guide/mcp.md).
+browser is in [Setup → Access](../user-guide/mcp.md).
 
 ## Auth
 

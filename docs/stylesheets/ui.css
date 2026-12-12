@@ -136,6 +136,11 @@
   height: 19px;
 }
 
+/* Setup sits at the foot of the rail, apart from the work modes. */
+.ui-tab.ui-foot {
+  margin-top: auto;
+}
+
 .ui-tab.on {
   background: var(--accent-soft);
   color: var(--accent);

@@ -2,7 +2,7 @@ import type { DeploymentRow } from "../deployment";
 import { deploymentName, healthOf, servingNote } from "../deployment";
 import { RefChoice } from "./RefChoice";
 
-/** What this conversation is querying, in one line; the chip links to the data page. */
+/** What this conversation is querying, in one line; the chip links to Setup's Warehouses. */
 export function ChatHeader({
   source,
   reading,

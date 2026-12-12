@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { ago } from "../hooks";
 import * as deploymentApi from "../deployment";
@@ -7,21 +8,22 @@ import { healthOf, servingNote } from "../deployment";
 import * as refsApi from "../refs";
 import type { Refs } from "../refs";
 import * as api from "../warehouses";
-import type { JobState, RemovalPlan, WarehouseRow } from "../warehouses";
+import type { JobState, RemovalPlan, TableCache, WarehouseRow } from "../warehouses";
+import { ApplyChanges } from "./ApplyChanges";
 import { Button } from "./Button";
 import { BuildModel } from "./BuildModel";
 import { Confirm } from "./Confirm";
-import { ComposeChanges } from "./ComposeChanges";
+import { Empty } from "./Empty";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
-import { ModelEditor } from "./ModelEditor";
 import { PageHeader } from "./PageHeader";
+import { setupHash } from "./SetupNav";
 import type { State } from "./Status";
 import { StatusBadge } from "./Status";
 import { SystemBanners } from "./SystemBanners";
-import { warehouseName } from "./WarehouseForm";
+import { settingLabels, warehouseName } from "./WarehouseForm";
 
-/** One word for where a warehouse stands, asked by its card and its detail alike. */
+/** One word for where a warehouse stands, asked by its row and its page alike. */
 function warehouseState(warehouse: WarehouseRow, pending: boolean): State {
   if (warehouse.removing) return { word: "Removal incomplete", tone: "bad" };
   if (pending) return { word: "Not applied", tone: "warn" };
@@ -33,10 +35,16 @@ function warehouseState(warehouse: WarehouseRow, pending: boolean): State {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The data page: every warehouse, what the running deployment owes, and the model. */
-export function DataPage({
+/**
+ * Setup's Warehouses: every warehouse as a row, and one warehouse's own page. What the running
+ * deployment owes is one line here and a sheet behind it, because the lines to paste are a task
+ * with steps, not a notice to read past.
+ */
+export function Warehouses({
   source,
   job,
+  open,
+  onOpen,
   onJob,
   onRefresh,
   onAdd,
@@ -44,44 +52,78 @@ export function DataPage({
 }: {
   source: DeploymentRow;
   job: JobState | null;
+  /** The key of the warehouse whose page is shown, or "" for the list. */
+  open: string;
+  onOpen: (key: string) => void;
   onJob: (job: JobState) => void;
   onRefresh: () => void;
   onAdd: () => void;
   onEdit: (key: string) => void;
 }) {
-  const [open, setOpen] = useState(source.warehouses[0]?.key ?? "");
   const [applying, setApplying] = useState(false);
-  const [error, setError] = useState("");
 
   const health = healthOf(source);
   const busy = Boolean(job && !job.done);
-  const pending = Object.entries(source.pending_apply);
-  const warehouse = source.warehouses.find((w) => w.key === open) ?? source.warehouses[0];
+  const pending = Object.keys(source.pending_apply);
+  const warehouse = source.warehouses.find((w) => w.key === open);
 
-  // A removed warehouse's card goes; whatever was open falls back to the first.
-  useEffect(() => {
-    if (open && !source.warehouses.some((w) => w.key === open)) {
-      setOpen(source.warehouses[0]?.key ?? "");
-    }
-  }, [open, source.warehouses]);
+  const notices = (
+    <>
+      <SystemBanners source={source} />
+      {pending.length > 0 && (
+        <div className="banner warn apply-line">
+          <span>
+            The running semantic layer's compose file is behind on{" "}
+            {pending
+              .map((key) => (source.pending_apply[key].removed ? `${key} (removed)` : key))
+              .join(", ")}
+            .
+          </span>
+          <Button variant="primary" onClick={() => setApplying(true)}>
+            Apply {pending.length === 1 ? "the change" : `${pending.length} changes`}…
+          </Button>
+        </div>
+      )}
+      {health.tone === "bad" && (
+        <p className="banner bad">The semantic layer is answering, but: {health.label}.</p>
+      )}
+      {source.store_error && (
+        <p className="banner bad">
+          The model store at <code>{source.store_url || "(none configured)"}</code> is not
+          answering, so nothing here can say what the model holds: {source.store_error}
+        </p>
+      )}
+      {applying && (
+        <ApplyChanges
+          source={source}
+          onClose={() => setApplying(false)}
+          onApplied={onRefresh}
+        />
+      )}
+    </>
+  );
 
-  const applied = async () => {
-    setApplying(true);
-    setError("");
-    try {
-      await deploymentApi.applied();
-      onRefresh();
-    } catch (err) {
-      setError(String(err instanceof Error ? err.message : err));
-    } finally {
-      setApplying(false);
-    }
-  };
+  if (warehouse) {
+    return (
+      <WarehousePage
+        key={warehouse.key}
+        warehouse={warehouse}
+        pending={Boolean(source.pending_apply[warehouse.key])}
+        defaultRef={source.default_ref}
+        notices={notices}
+        job={job}
+        onBack={() => onOpen("")}
+        onJob={onJob}
+        onRefresh={onRefresh}
+        onEdit={() => onEdit(warehouse.key)}
+      />
+    );
+  }
 
   return (
-    <div className="detail">
+    <div className="detail setup-page">
       <PageHeader
-        title="Data"
+        title="Warehouses"
         lead={<span className={`health-dot ${health.tone}`} title={source.health.status} />}
         meta={
           <>
@@ -107,95 +149,63 @@ export function DataPage({
         }
       />
 
-      {/* Only the notices and cards scroll: the editor needs a fixed height for CodeMirror. */}
-      <div className="detail-scroll">
-        <SystemBanners source={source} />
-        {error && <p className="banner bad">{error}</p>}
-
-        {pending.length > 0 && (
-          <div className="banner warn apply-banner">
-            <p>
-              The running deployment was started before{" "}
-              {pending
-                .map(([key, entry]) => `${key} was ${entry.removed ? "removed" : "changed"}`)
-                .join(", ")}
-              . Make these changes in the semantic layer's <code>docker-compose.yml</code>, then
-              run <code>docker compose up -d</code> beside it. A warehouse whose old settings
-              still work may test as reachable before then.
-            </p>
-            <ComposeChanges source={source} />
-            <div className="apply-actions">
-              <Button variant="primary" disabled={applying} onClick={() => void applied()}>
-                {applying ? "Checking…" : "I've applied it"}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {health.tone === "bad" && (
-          <p className="banner bad">The semantic layer is answering, but: {health.label}.</p>
-        )}
-        {source.store_error && (
-          <p className="banner bad">
-            The model store at <code>{source.store_url || "(none configured)"}</code> is not
-            answering, so nothing below can say what the model holds: {source.store_error}
-          </p>
-        )}
-
-        <ul className="grid-cards warehouse-cards">
-          {source.warehouses.map((w) => (
-            <li key={w.key}>
-              <button
-                className={`grid-card ${w.key === warehouse?.key ? "on" : ""}`}
-                aria-pressed={w.key === warehouse?.key}
-                onClick={() => setOpen(w.key)}
-              >
-                <span className="grid-card-head">
-                  <span className="grid-card-title">{w.label}</span>
-                  <StatusBadge quiet state={warehouseState(w, Boolean(source.pending_apply[w.key]))} />
-                </span>
-                <span className="grid-card-desc">{w.description || warehouseName(w.driver)}</span>
-                <span className="grid-card-foot">
-                  <span>
-                    {plural(w.cubes.length, "cube")}, {plural(w.views.length, "view")}
-                  </span>
-                  <code>{w.key}</code>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        {warehouse && (
-          <WarehouseDetail
-            key={warehouse.key}
-            warehouse={warehouse}
-            pending={Boolean(source.pending_apply[warehouse.key])}
-            defaultRef={source.default_ref}
-            job={job}
-            onJob={onJob}
-            onRefresh={onRefresh}
-            onEdit={() => onEdit(warehouse.key)}
-          />
-        )}
+      <div className="setup-body">
+        {notices}
+        <div className="wh-table-wrap">
+          <table className="wh-table">
+            <thead>
+              <tr>
+                <th>Warehouse</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Model</th>
+                <th>Tested</th>
+              </tr>
+            </thead>
+            <tbody>
+              {source.warehouses.map((w) => (
+                <tr key={w.key} onClick={() => onOpen(w.key)}>
+                  <td>
+                    <button className="wh-name" onClick={() => onOpen(w.key)}>
+                      {w.label}
+                    </button>
+                    <code className="wh-key">{w.key}</code>
+                    {w.description && <span className="wh-desc">{w.description}</span>}
+                  </td>
+                  <td>{warehouseName(w.driver)}</td>
+                  <td>
+                    <StatusBadge
+                      quiet
+                      state={warehouseState(w, Boolean(source.pending_apply[w.key]))}
+                    />
+                  </td>
+                  <td>
+                    {w.cubes.length || w.views.length
+                      ? `${plural(w.cubes.length, "cube")}, ${plural(w.views.length, "view")}`
+                      : "none yet"}
+                  </td>
+                  <td className="wh-when">
+                    {w.last_check.finished_at ? ago(w.last_check.finished_at) : "never"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-
-      <ModelEditor
-        deployed={source.deployed}
-        warehouse={warehouse?.key ?? ""}
-        settled={job?.done ? (job.id ?? "") : ""}
-        onChanged={onRefresh}
-      />
     </div>
   );
 }
 
-/** One warehouse: test it, edit it, build or rebuild it on a ref, or remove it from every ref. */
-function WarehouseDetail({
+/** One warehouse: what it is set to, what it holds, and its model — test it, edit it, build
+ *  or rebuild it on a ref, or remove it from every ref. */
+function WarehousePage({
   warehouse,
   pending,
   defaultRef,
+  notices,
   job,
+  onBack,
   onJob,
   onRefresh,
   onEdit,
@@ -203,11 +213,14 @@ function WarehouseDetail({
   warehouse: WarehouseRow;
   pending: boolean;
   defaultRef: string;
+  notices: ReactNode;
   job: JobState | null;
+  onBack: () => void;
   onJob: (job: JobState) => void;
   onRefresh: () => void;
   onEdit: () => void;
 }) {
+  const [tab, setTab] = useState<"settings" | "tables" | "model">("settings");
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
@@ -261,16 +274,23 @@ function WarehouseDetail({
     });
 
   return (
-    <section className="detail-panel">
-      <div className="panel-head">
-        <h3>{warehouse.label}</h3>
-        <StatusBadge quiet state={warehouseState(warehouse, pending)} />
-        <span className="panel-meta">
-          {warehouseName(warehouse.driver)} · key <code>{warehouse.key}</code>
-          {warehouse.refs.length > 0 && ` · on ${warehouse.refs.join(", ")}`}
-          {check.finished_at && ` · tested ${ago(check.finished_at)}`}
-        </span>
-        <span className="panel-actions">
+    <div className="detail setup-page">
+      <PageHeader
+        title={warehouse.label}
+        lead={
+          <Button variant="link" className="page-back" onClick={onBack} aria-label="All warehouses">
+            ← Warehouses
+          </Button>
+        }
+        status={<StatusBadge quiet state={warehouseState(warehouse, pending)} />}
+        meta={
+          <>
+            {warehouseName(warehouse.driver)} · key <code>{warehouse.key}</code>
+            {warehouse.refs.length > 0 && ` · on ${warehouse.refs.join(", ")}`}
+            {check.finished_at && ` · tested ${ago(check.finished_at)}`}
+          </>
+        }
+        actions={<>
           {warehouse.removing ? (
             <Button
               variant="primary"
@@ -292,7 +312,10 @@ function WarehouseDetail({
                 <Button
                   variant="primary"
                   disabled={busy || pending}
-                  onClick={() => setRebuilding(true)}
+                  onClick={() => {
+                    setRebuilding(true);
+                    setTab("model");
+                  }}
                 >
                   Build the model
                 </Button>
@@ -324,9 +347,31 @@ function WarehouseDetail({
               />
             </>
           )}
-        </span>
-      </div>
+        </>}
+      >
+        <div className="segmented page-tabs" role="tablist" aria-label="What to show">
+          {(
+            [
+              ["settings", "Settings"],
+              ["tables", "Tables"],
+              ["model", "Model"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              className={tab === id ? "on" : ""}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
 
+      <div className="setup-body">
+      {notices}
       {error && <p className="banner bad">{error}</p>}
       {warehouse.removing && (
         <p className="banner bad">
@@ -347,7 +392,13 @@ function WarehouseDetail({
         </p>
       )}
 
-      {(rebuilding || (busy && mine)) && (
+      {tab === "settings" && <SettingsTab warehouse={warehouse} onEdit={onEdit} />}
+      {tab === "tables" && <TablesTab warehouse={warehouse} />}
+      {tab === "model" && !(rebuilding || (busy && mine)) && (
+        <ModelTab warehouse={warehouse} />
+      )}
+
+      {tab === "model" && (rebuilding || (busy && mine)) && (
         <div className="rebuild">
           <div className="panel-head">
             <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
@@ -398,6 +449,7 @@ function WarehouseDetail({
           onConfirm={() => {
             setConfirmRebuild(false);
             setRebuilding(true);
+            setTab("model");
           }}
         >
           <p>
@@ -423,6 +475,130 @@ function WarehouseDetail({
         >
           <RemovalSheet plan={plan} />
         </Confirm>
+      )}
+      </div>
+    </div>
+  );
+}
+
+/** What it is set to. A password is not here because it is nowhere in praxis. */
+function SettingsTab({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () => void }) {
+  const secret = new Set(warehouse.secret_keys);
+  return (
+    <section className="wh-section">
+      <dl className="wh-settings">
+        {settingLabels(warehouse.driver, warehouse.set_keys).map(([name, label]) => (
+          <div key={name}>
+            <dt title={name}>{label}</dt>
+            <dd>
+              {secret.has(name) ? (
+                <span className="wh-secret">in your compose file</span>
+              ) : (
+                <code>{warehouse.settings[name] ?? ""}</code>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="wh-note">
+        A change here is a change to the semantic layer's compose file too: after{" "}
+        <Button variant="link" onClick={onEdit}>
+          editing the warehouse
+        </Button>
+        , this page shows the lines to change.
+      </p>
+    </section>
+  );
+}
+
+/** What the warehouse holds, as the last build read it. Not the model: that is what was made
+ *  from it. */
+function TablesTab({ warehouse }: { warehouse: WarehouseRow }) {
+  const [cache, setCache] = useState<TableCache | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api
+      .tables(warehouse.key)
+      .then(setCache)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [warehouse.key]);
+
+  if (error) return <p className="banner bad">{error}</p>;
+  if (!cache) return null;
+  if (!cache.read || cache.schemas.length === 0) {
+    return (
+      <Empty title="Not read yet">
+        Its tables are read when its model is built, and kept for the next build.
+      </Empty>
+    );
+  }
+  const picked = new Set(cache.selection.tables ?? []);
+  return (
+    <section className="wh-section">
+      {cache.notes.map((note) => (
+        <p key={note} className="banner warn">
+          {note}
+        </p>
+      ))}
+      {cache.schemas.map((schema) => (
+        <div key={schema.schema} className="wh-table-wrap">
+          <table className="wh-table wh-tables">
+            <thead>
+              <tr>
+                <th>{schema.schema}</th>
+                <th>Columns</th>
+                <th>Primary key</th>
+                <th>References</th>
+              </tr>
+            </thead>
+            <tbody>
+              {schema.tables.map((table) => (
+                <tr key={table.name} className={picked.size && !picked.has(table.name) ? "dim" : ""}>
+                  <td>
+                    <code>{table.name}</code>
+                    {table.fact && <span className="wh-tag">fact</span>}
+                  </td>
+                  <td>{table.columns}</td>
+                  <td>{table.primary_key.join(", ") || "none"}</td>
+                  <td>{table.references.join(", ") || "none"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {cache.schemas.some((schema) =>
+        schema.tables.some((t) => picked.size && !picked.has(t.name)),
+      ) && <p className="wh-note">Dimmed tables were not picked for its model.</p>}
+      {cache.truncated && <p className="wh-note">The warehouse has more than are listed.</p>}
+    </section>
+  );
+}
+
+/** What its model holds on the default ref, and the way to it in Model. */
+function ModelTab({ warehouse }: { warehouse: WarehouseRow }) {
+  return (
+    <section className="wh-section">
+      {warehouse.cubes.length + warehouse.views.length === 0 ? (
+        <Empty title="No model yet">
+          Build the model to make a cube for each table you pick.
+        </Empty>
+      ) : (
+        <>
+          <p className="wh-note">
+            On the default ref: {plural(warehouse.cubes.length, "cube")},{" "}
+            {plural(warehouse.views.length, "view")}.{" "}
+            <a href={setupHash("model", warehouse.key)}>Open them in Model</a>
+          </p>
+          <ul className="wh-members">
+            {[...warehouse.views, ...warehouse.cubes].map((name) => (
+              <li key={name}>
+                <code>{name}</code>
+                <span className="wh-tag">{warehouse.views.includes(name) ? "view" : "cube"}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

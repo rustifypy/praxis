@@ -30,31 +30,31 @@ sequenceDiagram
     P->>P: store only the addresses that passed
 ```
 
-1. **Setup step 1** (or **Data → … → Edit the warehouse** later). Give the warehouse a label and a
+1. **The first run's step 1** (or **Setup → Warehouses → Add warehouse** later). Give the warehouse a label and a
    **key** — a lowercase letter then up to nine letters or digits, such as `retail`. The key is
    permanent: the warehouse's model lives in `cubes/<key>/` and `views/<key>/`, and every cube
    and view of it is named `<key>_…`. Pick the type and fill in the form. The portal stores the
    settings and, the first time, mints three secrets: Cube's API secret, the model store token
    and the sandbox token.
 2. **Download both compose files**, put each in its own folder, and run `docker compose up -d`
-   next to each. The files are generated each time you download them; nothing is written to disk
-   by the portal.
+   next to each. The first semantic file is the only one with the warehouse password written in:
+   praxis keeps no copy, so keep that file. Nothing is written to disk by the portal.
 3. **Paste the two addresses** — `http://127.0.0.1:8000` and `http://127.0.0.1:8600` by default.
    Each is checked before it is stored, and a wrong one is refused with a reason (see
    [Troubleshooting](troubleshooting.md#connecting)).
 
-The same address step is used again if a deployment moves.
+If a deployment moves, give its new address in **Setup → Deployment**; it is checked the same way.
 
 ### Changing a warehouse's settings
 
 The running Cube read its settings from the file it was started with, so a change in the portal
-does nothing until that file is run again. The warehouse is marked **pending** on the data page
-until then:
+does nothing until that file is run again. The warehouse is marked **pending** in
+**Setup → Warehouses** until then, and **Apply the change…** walks through it:
 
-1. Download the semantic compose file again — it declares every warehouse, each as a Cube data
-   source (`CUBEJS_DATASOURCES`, then `CUBEJS_DS_<KEY>_…` settings).
+1. Change the lines it lists in the semantic compose file you already have. The file declares
+   every warehouse as a Cube data source: `CUBEJS_DATASOURCES`, then `CUBEJS_DS_<KEY>_…` settings.
 2. `docker compose up -d` beside it.
-3. **Test connection** on the data page. A test that passes settles the pending warehouse.
+3. **Check it now**. Each pending warehouse that the running Cube can query is settled.
 
 ### Four conditions, not one
 
