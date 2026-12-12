@@ -81,33 +81,6 @@ async def create(name: str, *, label: str = "", description: str = "", created_f
         )
 
 
-async def update(name: str, *, label: str | None = None, description: str | None = None) -> None:
-    """Upsert: a ref the store has but this table does not gets its row on first edit."""
-    now = time.time()
-    current = await get(name)
-    async with db.connect() as conn:
-        if current is None:
-            await conn.execute(
-                sa.insert(db.refs).values(
-                    name=name,
-                    label=label or "",
-                    description=description or "",
-                    created_from="",
-                    created_at=now,
-                    updated_at=now,
-                )
-            )
-            return
-        changed = {
-            column: value
-            for column, value in (("label", label), ("description", description))
-            if value is not None
-        }
-        await conn.execute(
-            sa.update(db.refs).where(db.refs.c.name == name).values(**changed, updated_at=now)
-        )
-
-
 async def delete(name: str) -> int:
     """Drop the row and move every chat and board on the ref to the default, in one
     transaction. Returns how many chats and boards moved."""

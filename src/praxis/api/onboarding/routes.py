@@ -56,13 +56,6 @@ async def get_deployment(request: Request) -> dict | None:
     return await controller.view(request, found)
 
 
-@router.post("/deployment/probe")
-async def probe_now(request: Request) -> dict:
-    # Probe now, ignoring HEALTH_TTL_S.
-    state.reloaded(request.app)
-    return await controller.read_view(request)
-
-
 @router.get("/deployment/{service}/compose")
 async def compose(service: str) -> Response:
     """The compose file for one service, credentials included, as a download. No side effects."""

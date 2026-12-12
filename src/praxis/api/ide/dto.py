@@ -25,13 +25,6 @@ class NewRef(BaseModel):
     entities: list[str] = []
 
 
-class RefPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    label: str | None = None
-    description: str | None = None
-
-
 class SaveRef(BaseModel):
     """Save the ref's draft. `force` saves a model that newly breaks saved queries, and
     overrides nothing else."""

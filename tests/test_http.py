@@ -908,12 +908,6 @@ async def test_the_refs_list_leaves_throwaways_out_and_lists_a_rejected_build_ap
     assert {r["name"]: r["label"] for r in body["refs"]} == {"main": "main", "edit": "edit"}
 
 
-async def test_a_label_can_be_changed_and_the_name_cannot(api, ide):
-    answered = await api.patch("/api/ide/refs/edit", json={"label": "Editing"})
-    assert {r["name"]: r["label"] for r in answered.json()["refs"]}["edit"] == "Editing"
-    assert (await api.patch("/api/ide/refs/edit", json={"name": "x"})).status_code == 422
-
-
 async def test_moving_the_default_answers_what_it_would_break_first(api, ide):
     from praxis.core import boards
     from praxis.modelstore.catalog import Catalog
@@ -1031,7 +1025,6 @@ async def test_an_editor_chat_for_a_gone_ref_is_a_410(api, ide):
         ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
         ("POST", "/api/ide/refs/check-1a2b3c4d/save", {}),
         ("POST", "/api/ide/refs/check-1a2b3c4d/default", None),
-        ("PATCH", "/api/ide/refs/check-1a2b3c4d", {"label": "x"}),
         ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
         ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
     ],
@@ -1083,7 +1076,6 @@ async def test_every_path_the_browser_calls_is_a_real_route():
     }
     called = {
         ("GET", "/api/onboarding/deployment"),
-        ("POST", "/api/onboarding/deployment/probe"),
         ("PUT", "/api/onboarding/deployment"),
         ("GET", "/api/onboarding/warehouses"),
         ("POST", "/api/onboarding/warehouses"),
@@ -1096,7 +1088,6 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         ("GET", "/api/ide/model/summary"),
         ("GET", "/api/ide/refs"),
         ("POST", "/api/ide/refs"),
-        ("PATCH", "/api/ide/refs/{ref}"),
         ("DELETE", "/api/ide/refs/{ref}"),
         ("POST", "/api/ide/refs/{ref}/default"),
         ("POST", "/api/ide/refs/{ref}/save"),

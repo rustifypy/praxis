@@ -55,12 +55,6 @@
       "answers": "array"
     },
     {
-      "method": "DELETE",
-      "path": "/api/agents/{agent}/files/{path:path}",
-      "name": "delete_file",
-      "answers": "Written"
-    },
-    {
       "method": "GET",
       "path": "/api/agents/{agent}/files/{path:path}",
       "name": "read_file",
@@ -373,12 +367,6 @@
       "answers": "object"
     },
     {
-      "method": "PATCH",
-      "path": "/api/ide/refs/{ref}",
-      "name": "patch_ref",
-      "answers": "object"
-    },
-    {
       "method": "POST",
       "path": "/api/ide/refs/{ref}/default",
       "name": "make_default",
@@ -436,12 +424,6 @@
       "method": "POST",
       "path": "/api/onboarding/deployment/applied",
       "name": "applied",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/onboarding/deployment/probe",
-      "name": "probe_now",
       "answers": "object"
     },
     {

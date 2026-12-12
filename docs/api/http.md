@@ -25,7 +25,6 @@ is missing from this page.
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/onboarding/deployment` | Addresses, health, what is being served, `pending_apply`, the default ref and every warehouse; `null` before the first warehouse is added |
-| POST | `/api/onboarding/deployment/probe` | Check health now, ignoring the 15 s cache |
 | POST | `/api/onboarding/deployment/applied` | "I've run the hand-over again": forgets removed keys from `pending_apply` and checks every key still pending, settling each that passes |
 | GET | `/api/onboarding/deployment/{service}/compose` | Download the compose file for `semantic` or `sandbox`. The semantic file declares every warehouse as a data source. **The only route that returns credential values.** No side effects. 404 before the first warehouse; 503 if it cannot be rendered |
 | PUT | `/api/onboarding/deployment` | Check and store `{store_url, sandbox_url}`. Returns `{checked, deployment}`; only addresses that pass are saved |
@@ -64,7 +63,6 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, the `warehouses` whose folders it holds, its `stray` paths (model files outside every warehouse's folders, which Cube still compiles), and what `uses` it (chats, boards, editor chats). `rejected` lists the check refs a build kept |
 | POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from, selection, warehouses, entities}`; `from` blank copies the default. `selection` is `everything` (the default), `warehouses` (each listed key's folders) or `entities` (the listed cubes and views of one warehouse, refused unless everything they name is listed too). 400 for a bad or taken name, 409 past `max_refs` or while a warehouse is being removed, 410 when `from` is gone |
 | GET | `/api/ide/refs/{ref}/selectable` | What a new ref may copy from this one, by warehouse: each entity's `name`, `kind` and `needs`, every entity it names transitively. 410 for a ref the store no longer has |
-| PATCH | `/api/ide/refs/{ref}` | Change `label` or `description`. The name cannot change |
 | DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. With it, deletes the ref, its draft and its editor chats; its other chats move to the default. 409 for `main`, the default, or a ref a build is writing |
 | POST | `/api/ide/refs/{ref}/default` | Make the ref the default. Answers `{moved, default, impact}`; with saved queries it would break it does not move unless `?force=true` |
 | POST | `/api/ide/refs/{ref}/save` | **Save**: compile the whole draft, check saved queries, store it as one revision. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` saves past the latter |
@@ -130,7 +128,6 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}` |
 | POST | `/api/agents/{agent}/structure/proposal` | What inserting or moving a Phase would do. Body `{op, phase, at, name}`, `op` one of `insert`, `move`. Returns `{order, renames, created, rewritten, refused}` and changes nothing |
 | POST | `/api/agents/{agent}/structure` | Do it: renumber the folders and rewrite every mention of a renamed one. 409 while a run is running or paused; 422 for any other refusal, having moved nothing |
-| DELETE | `/api/agents/{agent}/files/{path}` | Delete one; an emptied Phase folder goes too |
 | PATCH | `/api/agents/{agent}/phases/{dir_name}` | Connect inputs to one Phase — a connector drawn on the canvas — comments in its `phase.yml` kept. Body `{connect}`. 422 in the contract's words, writing nothing, for a connection it would refuse. Returns `{path, ok, errors, warnings}` |
 | GET | `/api/agents/{agent}/runs` | Its runs, newest first |
 | POST | `/api/agents/{agent}/runs` | Start a run. Body `{brief}`. Returns `{run_id, current}`. 422 if the Agent cannot run |

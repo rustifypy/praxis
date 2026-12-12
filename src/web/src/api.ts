@@ -276,11 +276,6 @@ export const revisePhase = (agent: string, phase: string, change: PhaseChange) =
     { method: "PATCH", body: JSON.stringify(change) },
   );
 
-export const deleteAgentFile = (agent: string, path: string) =>
-  json<{ ok: boolean; errors: string[] }>(`/api/agents/${agent}/files/${encodePath(path)}`, {
-    method: "DELETE",
-  });
-
 export const listRuns = (agent: string) => json<RunSummary[]>(`/api/agents/${agent}/runs`);
 
 export const beginRun = (agent: string, brief: string) =>

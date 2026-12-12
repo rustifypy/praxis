@@ -60,9 +60,6 @@ const post = (path: string, body?: unknown) =>
 /** The deployment, or null before the first warehouse has been added. */
 export const deployment = () => json<DeploymentRow | null>("/api/onboarding/deployment");
 
-/** Probe now rather than waiting out the server's 15s health cache. */
-export const probe = () => post("/api/onboarding/deployment/probe") as Promise<DeploymentRow>;
-
 export type Service = "semantic" | "sandbox";
 
 /** A download, not a fetch: it carries credentials, which should never land in the DOM. */

@@ -15,7 +15,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from ...agents import authoring, contract, layout, revise, runner, state, structure
+from ...agents import authoring, layout, revise, runner, state, structure
 from ...agents import chat as agent_chat
 from ...core import transcript
 from ..support.preview import FilePreview
@@ -97,23 +97,6 @@ async def propose_structure(agent: str, body: structure.Restructure) -> structur
 async def restructure(agent: str, body: structure.Restructure) -> structure.Proposal:
     """Insert or move a phase, renumbering the folders and rewriting what names them."""
     return controller.restructure(controller.agent_or_404(agent), body)
-
-
-@router.delete("/{agent}/files/{path:path}", response_model=dto.Written)
-async def delete_file(agent: str, path: str) -> dict:
-    directory = controller.agent_or_404(agent)
-    if refusal := layout.writable(path):
-        raise HTTPException(400, refusal)
-    target = directory / path
-    if not layout.contained(directory, target) or not target.is_file():
-        raise HTTPException(404, f"{path} is not there")
-    target.unlink()
-    # An empty `NN_name/` is a Phase with no contract, and `contract.load` refuses the whole Agent
-    # for it — so the folder goes when its last file does.
-    if target.parent != directory and not any(target.parent.iterdir()):
-        target.parent.rmdir()
-    _, report = contract.load(directory)
-    return {"path": path, "ok": report.ok, "errors": report.errors, "warnings": report.warnings}
 
 
 # --- the runs ----------------------------------------------------------------

@@ -275,8 +275,3 @@ async def test_deleting_a_row_moves_its_chats_and_boards_to_the_default(database
     assert (await boards.get(board.id)).ref == ""
     assert (await transcript.get(editor.id)).ref == "sales", "editor chats go with the ref"
     assert await ref_rows.get("sales") is None
-
-
-async def test_a_label_is_written_for_a_ref_with_no_row(database):
-    await ref_rows.update("sales", label="Sales")
-    assert (await ref_rows.get("sales")).label == "Sales"

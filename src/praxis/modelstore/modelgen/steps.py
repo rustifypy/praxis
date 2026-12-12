@@ -396,19 +396,3 @@ async def action(
             await warehouses.save_step(key, name, _record({}, failure=str(exc)))
         raise
     return result
-
-
-async def generate(
-    key: str,
-    schema: str = "",
-    tables: list[str] | None = None,
-    enrich: bool = False,
-    report: Report | None = None,
-    ref: str = "",
-) -> dict[str, StepResult]:
-    # Every action in order, stopping at the first failure.
-    planned = ["read", "cubes", *(["describe", "views"] if enrich else [])]
-    return {
-        name: await action(name, key=key, schema=schema, tables=tables, report=report, ref=ref)
-        for name in planned
-    }

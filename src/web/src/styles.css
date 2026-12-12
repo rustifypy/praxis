@@ -245,7 +245,6 @@ textarea {
 .conn-field select,
 .conn-field textarea,
 .served-filter,
-.deploy-where input,
 .dash-select {
   min-height: var(--control-md);
   padding: var(--space-2) var(--space-3);
@@ -699,7 +698,6 @@ textarea {
 /* Selector lists rather than a utility class, since the markup already exists — see `--control`.
    Inputs get the height but not the flex, which breaks the caret. */
 
-
 .app {
   display: grid;
   grid-template-columns: 56px 248px minmax(0, 1fr);
@@ -941,58 +939,6 @@ textarea {
 
 .chat-group:first-child h3 {
   margin-top: var(--space-05);
-}
-
-.nav-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  width: 100%;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--text-md);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--motion-fast),
-    color var(--motion-fast);
-}
-
-.nav-row:hover {
-  background: var(--raised);
-  color: var(--ink);
-}
-
-.nav-row.active {
-  background: var(--raised);
-  color: var(--ink);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.nav-row-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nav-row-count {
-  color: var(--faint);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.nav-row-sub {
-  grid-column: 1 / -1;
-  color: var(--faint);
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .chat-row {
@@ -2777,7 +2723,6 @@ textarea {
   border-color: var(--accent);
 }
 
-
 @keyframes pulse {
   0%,
   100% {
@@ -3047,7 +2992,6 @@ textarea {
   text-underline-offset: 2px;
 }
 
-
 .badge.accent {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--accent-soft);
@@ -3082,59 +3026,6 @@ textarea {
   font-size: var(--text-xs);
   line-height: 1.5;
   white-space: pre-wrap;
-}
-
-/* ---------- the four stages ---------- */
-
-.stepper {
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0 0 var(--space-4);
-  list-style: none;
-  overflow-x: auto;
-}
-
-.step {
-  flex: 1 1 0;
-  min-width: 108px;
-}
-
-.step button {
-  width: 100%;
-  color: var(--muted);
-  text-align: left;
-  transition:
-    border-color var(--motion-fast),
-    color var(--motion-fast),
-    background var(--motion-fast);
-}
-
-.step button:hover {
-  color: var(--ink);
-  border-color: var(--muted);
-}
-
-.step.on button {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-
-.step-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* `margin-left: auto` rather than a gap, so stages without a count do not shift. */
-.step-note {
-  margin-left: auto;
-  flex: 0 0 auto;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
 }
 
 .stage-cta {
@@ -3175,8 +3066,6 @@ textarea {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-
-
 
 .picker-filter {
   flex: 1;
@@ -3446,8 +3335,6 @@ textarea {
   font-size: var(--text-sm);
   flex-wrap: wrap;
 }
-
-
 
 /* ---------- connecting a database ---------- */
 /* Its own rules, not the drawer's: this form also renders inline in the wider first-run wizard. */
@@ -3719,8 +3606,6 @@ textarea {
   color: var(--muted);
 }
 
-
-
 .env-drop:hover {
   color: var(--bad);
 }
@@ -3919,8 +3804,6 @@ textarea {
 .served-filter:focus {
   border-color: var(--accent);
 }
-
-
 
 .group {
   margin-bottom: var(--space-5);
@@ -4265,28 +4148,6 @@ textarea {
   margin-bottom: 0;
   padding-bottom: var(--space-1);
 }
-
-/* ================================ dashboards ================================ */
-
-/* `.nav*` above is reused by DashboardNav as sidebar chrome; the rest is `dash-` prefixed. */
-
-
-
-.dash-fail {
-  padding: var(--space-7) var(--space-6);
-  color: var(--bad);
-}
-
-.dash-fail.muted {
-  color: var(--faint);
-}
-
-
-
-
-
-/* `>` so a control rendered by a child component is not restyled by this row. */
-
 
 .dash-select {
   color: var(--muted);
@@ -4767,19 +4628,6 @@ textarea {
   border-color: var(--warn);
 }
 
-/* No flex-basis: in a column it would set the height. */
-.editor-diff {
-  margin: 0;
-  padding: var(--space-3);
-  max-height: 300px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  font-size: var(--text-sm);
-  white-space: pre;
-}
-
 .editor-broken {
   margin: var(--space-1) 0 0;
   padding-left: var(--space-5);
@@ -4859,13 +4707,9 @@ textarea {
   line-height: 1.2;
 }
 
-/* In the detail header: it acts on the entity named beside it. */
-/* No `margin-left: auto`: `.served-detail-id` already carries one. */
-
-
 /* =============================== mcp =============================== */
 
-/* A switch, not the platform checkbox, which looked foreign. On state matches the stage rail. */
+/* A switch, not the platform checkbox, which looked foreign. */
 .mcp-toggle {
   display: inline-flex;
   align-items: center;
@@ -4980,50 +4824,6 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* ============= onboarding — connecting, handing over, first run ============= */
-
-/* ---------- the deployment hand-over ----------
-   `.panel-head` and `.stage-hint` are shared with the pipeline panel on purpose. */
-.deploy-lead {
-  margin: var(--space-3) 0 0;
-  color: var(--ink);
-  font-size: var(--text-md);
-}
-
-.deploy-steps {
-  margin: var(--space-4) 0 0;
-  padding-left: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  font-size: var(--text-md);
-}
-
-.deploy-steps p {
-  margin: 0 0 var(--space-3);
-}
-
-.deploy-steps .stage-hint {
-  display: block;
-  margin-top: var(--space-2);
-}
-
-/* Contents never rendered: it holds the warehouse password and all four secrets. */
-.deploy-get {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-4) var(--space-4);
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-items: flex-start;
-}
-
-.deploy-get strong {
-  font-size: var(--text-md);
-}
-
 /* An anchor so `Content-Disposition` saves the file; `button.primary` is scoped to the
    element, so the button styling is restated. */
 .deploy-download {
@@ -5052,40 +4852,6 @@ textarea {
   color: var(--muted);
   font-family: var(--mono);
   font-size: var(--text-xs);
-}
-
-.deploy-where {
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
-}
-
-.deploy-where h4 {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-md);
-}
-
-.deploy-where label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  font-size: var(--text-md);
-}
-
-.deploy-where label > span {
-  flex: 0 0 96px;
-  color: var(--muted);
-}
-
-.deploy-where input {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--mono);
-}
-
-.deploy-where button.primary {
-  margin-top: var(--space-4);
 }
 
 /* ---------- first-run setup ---------- */
@@ -5650,8 +5416,6 @@ textarea {
 .proposal-count .removed {
   color: var(--bad);
 }
-
-
 
 /* ---------- the ref sheets ----------
    `.modal` gives the scrim, box and footer; only the width and scrolling body are their own. */

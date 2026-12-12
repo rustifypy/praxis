@@ -129,15 +129,6 @@ export interface Impact {
 }
 
 /** What Cube makes of one ref's model. `entities` is what it serves for that ref. */
-export interface ModelValidation {
-  ref: string;
-  compiled: boolean;
-  compile_error: string;
-  entities: string[];
-  member_errors: Record<string, string>;
-  impact: Impact | null;
-}
-
 /** A ref's draft; `dirty`/`deleted` are against what was saved when it was opened. */
 export interface ModelFiles {
   ref: string;
@@ -220,9 +211,6 @@ export interface Selectable {
 }
 
 export const selectable = (ref: string) => json<Selectable>(`${refPath(ref)}/selectable`);
-
-export const updateRef = (ref: string, body: { label?: string; description?: string }) =>
-  json<Refs>(refPath(ref), { method: "PATCH", body: JSON.stringify(body) });
 
 /** Without `confirm`, answers what uses the ref and deletes nothing. */
 export const deleteRef = (ref: string, confirm = false) =>

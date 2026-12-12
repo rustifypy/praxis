@@ -28,7 +28,7 @@ from ..support import state
 from ..support.stream import turn_stream
 from . import controller
 from .controller import STATUS
-from .dto import Draft, FileBody, Message, NewRef, Question, RefPatch, SaveRef
+from .dto import Draft, FileBody, Message, NewRef, Question, SaveRef
 
 router = APIRouter(prefix="/api/ide")
 
@@ -230,16 +230,6 @@ async def create_ref(body: NewRef) -> dict:
             # one that did not, so the ref goes too.
             await workspace.forget(store, body.name)
             raise
-    return await list_refs()
-
-
-@router.patch("/refs/{ref}")
-async def patch_ref(ref: str, body: RefPatch) -> dict:
-    """Its label and description. The name never changes: every consumer stores it."""
-    controller.named(ref)
-    async with controller.store() as store:
-        await store.rev(ref)  # 404 for a ref the store does not have
-    await ref_rows.update(ref, label=body.label, description=body.description)
     return await list_refs()
 
 

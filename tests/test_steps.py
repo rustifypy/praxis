@@ -134,39 +134,6 @@ def test_a_rejected_model_is_named_where_it_can_still_be_read():
     assert "check-" not in steps._rejected("the model", steps.publish.Validation())
 
 
-def stubbed(monkeypatch, order: list[str]) -> None:
-    def stub(name):
-        async def call(*args, **kwargs):
-            order.append(name)
-            return {} if name == "read" else steps.StepResult()
-
-        return call
-
-    for name in ("cubes", "describe", "views"):
-        monkeypatch.setattr(steps, name, stub(name))
-    monkeypatch.setattr(steps, "introspect", stub("read"))
-
-
-async def test_generate_runs_the_actions_in_order(store, monkeypatch):
-    order: list[str] = []
-    stubbed(monkeypatch, order)
-    # The order rule reads the state each step needs, and the stubs never write it.
-    await warehouses.save_state(
-        KEY, {"introspection": {"public": {}}, "bodies": {"a": {}}, "enrichment": {}}
-    )
-
-    await steps.generate(KEY, enrich=True)
-    assert order == ["read", "cubes", "describe", "views"]
-
-
-async def test_generate_stops_before_the_llm_steps_without_enrich(store, monkeypatch):
-    order: list[str] = []
-    stubbed(monkeypatch, order)
-
-    await steps.generate(KEY)
-    assert order == ["read", "cubes"]
-
-
 async def test_a_stage_runs_against_the_ref_it_is_given(store, monkeypatch, no_store):
     """A build targets one ref, resolved once; `''` is the default."""
     seen = []
