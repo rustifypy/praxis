@@ -171,13 +171,16 @@ def explain(status: int, said: str) -> str:
     if found := UNDECLARED.search(said):
         # Cube fails the whole ref, not one cube, so this is worth saying plainly.
         return (
-            f"warehouse {found.group(1)!r} is not in the running deployment yet — download the "
-            "semantic hand-over again and run `docker compose up -d`, then retry"
+            f"warehouse {found.group(1)!r} {NOT_DECLARED} — add its lines to the semantic "
+            "compose file and run `docker compose up -d`, then retry"
         )
     if found := UNREACHABLE.search(said):
         return f"warehouse {found.group(1)!r} refused the connection: {said}"
     return said
 
+
+# How `explain` says a data source is undeclared, which `wait_until_compiled` reads as final.
+NOT_DECLARED = "is not in the running deployment yet"
 
 # Cube's words for a cube naming a data source the deployment does not declare, and for one it
 # declares but cannot connect to. Both carry the warehouse's key.
@@ -447,8 +450,10 @@ class ModelStore:
                 meta = await self._meta(ref, timeout=POLL_REQUEST_TIMEOUT_S)
             except StoreError as exc:
                 # Cube names the offending file in a compile error, and waiting out the deadline
-                # would throw that away. Anything else is a container still coming up.
-                if "Compile errors" in str(exc) or "Error: " in str(exc):
+                # would throw that away; an undeclared data source stays undeclared until someone
+                # runs the compose file. Anything else is a container still coming up.
+                said = str(exc)
+                if "Compile errors" in said or "Error: " in said or NOT_DECLARED in said:
                     raise
                 last = str(exc)[:300]
             else:

@@ -126,13 +126,14 @@ async def test_a_compile_error_ends_the_wait_rather_than_burning_the_deadline():
 async def test_an_undeclared_data_source_ends_the_wait_too():
     """A cube naming a data source the running Cube does not declare takes the whole ref to
     a 500. It is terminal — no amount of waiting declares it."""
-    respx.get(META_URL).mock(
+    route = respx.get(META_URL).mock(
         return_value=httpx.Response(
             500, json={"error": "Error: The db2 data source is missing in the declared"}
         )
     )
     with pytest.raises(StoreError, match="warehouse .db2. is not in the running deployment"):
         await client().wait_until_compiled(every=0, timeout=5)
+    assert route.call_count == 1, "ended on the first answer, not at the deadline"
 
 
 @pytest.mark.parametrize(
