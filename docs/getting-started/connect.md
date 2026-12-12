@@ -1,7 +1,7 @@
 # 2. Connect your warehouse
 
-Step 2 of 5 — setup step 1, **Your database or warehouse**. At the end of it, the portal has
-your connection settings stored. Nothing has contacted the warehouse yet.
+Step 2 of 5 — setup step 1, **Your warehouse**. At the end of it, the portal has your
+warehouse's settings stored under a key. Nothing has contacted the warehouse yet.
 { .ax-step }
 
 The form says: *"Stored in praxis.db, which is owner-readable only, and written into the file you run
@@ -11,7 +11,7 @@ the deployment with. Nothing is contacted yet."*
 <div class="ui">
 --8<-- "docs/.snippets/ui-setup.html"
 <div class="ui-main narrow">
-<div class="ui-h2">Your database or warehouse</div>
+<div class="ui-h2">Your warehouse</div>
 <div class="ui-chips"><span class="ui-chip on">PostgreSQL</span><span class="ui-chip">MySQL</span><span class="ui-chip">SQL Server</span><span class="ui-chip">Snowflake</span><span class="ui-chip">BigQuery</span><span class="ui-chip">Databricks</span><span class="ui-chip">…</span></div>
 <div class="ui-grid2">
 <label class="ui-field"><span>Host <b>*</b></span><span class="ui-input">host.docker.internal</span></label>
@@ -19,14 +19,26 @@ the deployment with. Nothing is contacted yet."*
 <label class="ui-field"><span>Database <b>*</b></span><span class="ui-input focus">retail</span></label>
 <label class="ui-field"><span>User <b>*</b></span><span class="ui-input">praxis</span></label>
 <label class="ui-field"><span>Password</span><span class="ui-input">••••••••••</span></label>
+<label class="ui-field"><span>Label · optional</span><span class="ui-input">Retail</span></label>
+<label class="ui-field"><span>Key</span><span class="ui-input">retail</span></label>
 <label class="ui-field"><span>Description · optional</span><span class="ui-input">Store sales and stock, daily</span></label>
 </div>
 <p class="ui-faint">▸ More settings</p>
 <p class="ui-faint">Stored in praxis.db, which is owner-readable only, and written into the file you run the deployment with. Nothing is contacted yet.</p>
-<span class="ui-btn primary">Store the connection</span>
+<span class="ui-btn primary">Store the warehouse</span>
 </div>
 </div>
 <p class="ui-caption">A Postgres database on this machine, as Docker reaches it: <code>host.docker.internal</code>, not <code>localhost</code>.</p>
+
+## Name it
+
+- **Label** — what the warehouse is called on every page. Change it whenever you like.
+- **Key** — short and permanent: a lowercase letter, then up to nine letters or digits. It is
+  suggested from the label. The warehouse's model lives in `cubes/<key>/` and `views/<key>/`,
+  and every cube and view in it is named `<key>_…` — `retail_fact_daily_sales` — so it cannot
+  change once stored. `default` is reserved.
+
+This version connects one warehouse.
 
 ## Pick the type
 
@@ -90,16 +102,17 @@ read by the agent.
 **Other settings** takes any extra `CUBEJS_DB_*` / `CUBEJS_AWS_*` setting by name, for a
 warehouse option the form does not list.
 
-Click **Store the connection**. If something required is blank, the form says
+Click **Store the warehouse**. If something required is blank, the form says
 *Still needed: …*. When it is stored, setup step 2 opens.
 
 **Next:** [3. Start the services](services.md)
 
 ## Changing it later
 
-**Data → … → Edit connection** opens the same form. Leave a box empty to keep what is stored.
-After changing credentials, download the semantic layer's compose file again and run
-`docker compose up -d` with it — the running services still have the old values.
+**Data → … → Edit the warehouse** opens the same form, with the key and type fixed. Leave a box
+empty to keep what is stored. After changing a setting the warehouse is marked pending: download
+the semantic layer's compose file again and run `docker compose up -d` with it — the running
+services still have the old values.
 
-**Test connection** on the Data page checks that both services answer. It does not prove the
-warehouse password: the first thing that connects to the warehouse is reading its tables.
+**Test connection** on the Data page asks the running Cube to query the warehouse, so it does
+prove the password. A test that passes settles a pending warehouse.

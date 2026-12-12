@@ -29,6 +29,7 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 
+from ...core import warehouses
 from ..client import ModelStore, RefBusy, StoreError, hidden
 from . import drafts, edits, impact, refs
 
@@ -112,13 +113,15 @@ def resolve(path: str) -> tuple[str, str]:
     ):
         return "", "a model file lives inside the model, so its path cannot leave it"
 
-    if not any(cleaned.startswith(head) and cleaned.endswith(tail) for head, tail in ALLOWED):
+    if len(parts) > 3 or not any(
+        cleaned.startswith(head) and cleaned.endswith(tail) for head, tail in ALLOWED
+    ):
         # Cube compiles every *.yml anywhere under the model mount, not just cubes/ and views/,
         # so a stray one elsewhere is not inert — verified live, a single misplaced file took a
         # 13-cube model to zero with `Unexpected YAML key: name`.
         return "", (
-            "a model file is cubes/*.yml or views/*.yml — Cube ignores anything else in the "
-            "model, so writing it would be a silent no-op"
+            "a model file is cubes/<key>/<name>.yml or views/<key>/<name>.yml — Cube ignores "
+            "anything else in the model, so writing it would be a silent no-op"
         )
     return cleaned, ""
 
@@ -219,7 +222,10 @@ async def stage(
             return Outcome(False, "missing", f"no model file at {', '.join(absent)}")
 
         result = edits.check(
-            model_yaml(drafts.origin_files(ref)), proposed(current, resolved, removing)
+            model_yaml(drafts.origin_files(ref)),
+            proposed(current, resolved, removing),
+            await warehouses.known_keys(),
+            await warehouses.removed_keys(),
         )
         if not result.ok:
             return Outcome(False, "rejected", result.as_message(), errors=result.errors)

@@ -131,7 +131,7 @@ async def test_an_undeclared_data_source_ends_the_wait_too():
             500, json={"error": "Error: The db2 data source is missing in the declared"}
         )
     )
-    with pytest.raises(StoreError, match="db2 data source is missing"):
+    with pytest.raises(StoreError, match="warehouse .db2. is not in the running deployment"):
         await client().wait_until_compiled(every=0, timeout=5)
 
 

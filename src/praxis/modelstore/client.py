@@ -168,7 +168,21 @@ def explain(status: int, said: str) -> str:
         )
     if status == 404 and said.startswith("unknown ref: "):
         return f"the ref {said.removeprefix('unknown ref: ')!r} does not exist; it was deleted"
+    if found := UNDECLARED.search(said):
+        # Cube fails the whole ref, not one cube, so this is worth saying plainly.
+        return (
+            f"warehouse {found.group(1)!r} is not in the running deployment yet — download the "
+            "semantic hand-over again and run `docker compose up -d`, then retry"
+        )
+    if found := UNREACHABLE.search(said):
+        return f"warehouse {found.group(1)!r} refused the connection: {said}"
     return said
+
+
+# Cube's words for a cube naming a data source the deployment does not declare, and for one it
+# declares but cannot connect to. Both carry the warehouse's key.
+UNDECLARED = re.compile(r"The (\w+) data source is missing")
+UNREACHABLE = re.compile(r"Unable to connect to the database \(\w[\w-]*#(\w+)\)")
 
 
 def _detail(response: httpx.Response) -> str:
@@ -304,7 +318,8 @@ class ModelStore:
 
     # --- reading ------------------------------------------------------------
 
-    async def _listing(self, ref: str) -> tuple[int, list[str]]:
+    async def tree(self, ref: str) -> tuple[int, list[str]]:
+        """The ref's rev and its paths, without a single body: one request."""
         body = (await self._send("GET", f"/refs/{ref}/tree")).json()
         return int(body["rev"]), [entry["path"] for entry in body["files"]]
 
@@ -321,7 +336,7 @@ class ModelStore:
             if await self.rev(ref) == at_rev:
                 _FILES[key] = (now, at_rev, files)
                 return dict(files)
-        at_rev, paths = await self._listing(ref)
+        at_rev, paths = await self.tree(ref)
         bodies = await asyncio.gather(*(self.file(path, ref) for path in paths))
         files = dict(zip(paths, bodies, strict=True))
         _FILES[key] = (now, at_rev, files)

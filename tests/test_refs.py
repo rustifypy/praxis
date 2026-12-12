@@ -11,7 +11,7 @@ import pytest
 from praxis.core import db
 from praxis.core import deployment as connection
 from praxis.core import refs as ref_rows
-from praxis.core.deployment import MAIN, Deployment
+from praxis.core.deployment import MAIN
 from praxis.modelstore.client import RefBusy, StoreError, hidden
 from praxis.modelstore.editing import refs
 
@@ -181,7 +181,8 @@ def test_a_taken_name_is_refused():
 @pytest.fixture
 async def database():
     await db.create_tables()
-    await connection.save(Deployment(store_url="http://store"))
+    await connection.ensure()
+    await connection.patch(store_url="http://store")
 
 
 async def test_the_default_is_main_until_moved(database):

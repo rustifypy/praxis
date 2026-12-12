@@ -43,8 +43,6 @@ def deployment() -> Deployment:
         store_url="http://localhost:8000",
         store_token="w" * 40,
         api_secret="s" * 40,
-        driver="postgres",
-        credentials={"CUBEJS_DB_NAME": "shop"},
     )
 
 
@@ -226,6 +224,12 @@ class FakeStore:
         if path not in files:
             raise StoreError("no such file", status=404)
         return files[path]
+
+    async def tree(self, ref: str) -> tuple[int, list[str]]:
+        self._answering()
+        if ref not in self.refs:
+            raise StoreError(f"unknown ref: {ref}", status=404)
+        return self.revs.get(ref, 1), sorted(self.refs[ref])
 
     async def rev(self, ref: str) -> int:
         self._answering()

@@ -31,8 +31,9 @@ interface Buffered {
 
 const typed = (entry: Buffered) => entry.text !== entry.saved;
 
-const NEW_VIEW = `views:
-- name: new_view
+/** A new view of warehouse `key`: one entity, named for its warehouse, in its folder. */
+const newView = (name: string) => `views:
+- name: ${name}
   cubes:
   - join_path:
     includes: []
@@ -46,10 +47,13 @@ const NEW_VIEW = `views:
  */
 export function ModelEditor({
   deployed,
+  warehouse,
   onChanged,
 }: {
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
+  /** The key a new view is made for. */
+  warehouse: string;
   /** The page's header shows the model's size, which a save changes. */
   onChanged: () => void;
 }) {
@@ -236,12 +240,14 @@ export function ModelEditor({
 
   const create = () => {
     // A name nothing has taken, so creating two in a row does not silently reopen the first.
-    let path = "views/new_view.yml";
-    for (let n = 2; files.includes(path) || buffer[path]; n += 1) {
-      path = `views/new_view-${n}.yml`;
+    // The file is named after its entity, so the name moves with the number.
+    let name = `${warehouse}_new_view`;
+    for (let n = 2; files.includes(`views/${warehouse}/${name}.yml`) || buffer[`views/${warehouse}/${name}.yml`]; n += 1) {
+      name = `${warehouse}_new_view${n}`;
     }
+    const path = `views/${warehouse}/${name}.yml`;
     // `saved: ""` means the file is not in the draft yet, so it reads as unsaved at once.
-    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: NEW_VIEW } }));
+    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name) } }));
     focus(path);
     setReviewing(null);
     setTab("files");
@@ -449,6 +455,18 @@ export function ModelEditor({
               }>
                 Discard draft
               </Button>
+            </p>
+          </div>
+        )}
+
+        {info && info.stray.length > 0 && (
+          <div className="editor-note warn">
+            <p>
+              {info.stray.length === 1 ? "One file" : `${info.stray.length} files`} on {label} {info.stray.length === 1 ? "is" : "are"}{" "}
+              outside every warehouse's folder, and Cube still compiles{" "}
+              {info.stray.length === 1 ? "it" : "them"}: {info.stray.join(", ")}. Each model file
+              belongs at <code>cubes/&lt;key&gt;/</code> or <code>views/&lt;key&gt;/</code>; delete
+              these, or move what they define into a warehouse's folder.
             </p>
           </div>
         )}

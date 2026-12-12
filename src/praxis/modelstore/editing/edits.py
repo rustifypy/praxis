@@ -1,11 +1,12 @@
 import re
 from dataclasses import dataclass, field
 
-from ..definitions import Definition, read
+from ..definitions import Definition, alias_fits, path_of, read, warehouse_of
 from ..modelgen.decide import IDENTIFIER, SQL_WORDS
 
-# What may change on something main already has. `public` is deliberately absent: hiding a member
-# leaves the queryable surface exactly as a deletion does, and a tile naming it breaks the same way.
+# What may change on something the ref already has. `public` is deliberately absent: hiding a
+# member leaves the queryable surface exactly as a deletion does, and a tile naming it breaks the
+# same way.
 DOC_FIELDS = frozenset({"description", "title", "meta", "format"})
 
 # Cube body keys holding named things. Everything else in a body is compared whole.
@@ -33,7 +34,8 @@ KEYWORDS = SQL_WORDS | frozenset(
 """A superset of `decide.SQL_WORDS`: that set gates what the model may emit and is deliberately
 tight, while this one only suppresses false warnings on hand-written SQL."""
 
-QUALIFIED = re.compile(r"\{CUBE\}\s*\.\s*" + IDENTIFIER)
+# `{CUBE}.col`, `{CUBE}."Order Total"` or `{CUBE}.\`order\``: one qualified column each.
+QUALIFIED = re.compile(r"\{CUBE\}\s*\.\s*(?:" + IDENTIFIER + r'|"(?:[^"]|"")+"|`(?:[^`]|``)+`)')
 CALL = re.compile(IDENTIFIER + r"\s*\(")
 
 
@@ -81,9 +83,9 @@ def shape_errors(entity: Definition, entities: dict[str, Definition]) -> list[st
 
 
 def frozen_violations(was: Definition, now: Definition) -> list[str]:
-    # Cubes are append-only: what main carries keeps its name and structure, documentation does
+    # Cubes are append-only: what the ref carries keeps its name and structure, documentation does
     # not count as structure, and anything genuinely new is welcome. Compared as a union rather
-    # than by walking what main had, so a member that gains `public: false` is caught too.
+    # than by walking what the ref had, so a member that gains `public: false` is caught too.
     editable = ", ".join(sorted(DOC_FIELDS))
     problems = []
     for key in sorted(set(was.body) | set(now.body)):
@@ -112,7 +114,7 @@ def frozen_violations(was: Definition, now: Definition) -> list[str]:
                     f"{was.name}: the join to {member!r} was removed — every view built on "
                     "that path depends on it"
                     if key == "joins"
-                    else f"{was.name}.{member} was removed — a member main carries is frozen, "
+                    else f"{was.name}.{member} was removed — a member the ref carries is frozen, "
                     "because a dashboard tile may name it"
                 )
                 continue
@@ -137,19 +139,91 @@ def unqualified_columns(expression: str) -> set[str]:
     # references, function names — so what is left to find is columns.
     masked = re.sub(r"'[^']*'", " ", text)
     masked = QUALIFIED.sub(" ", masked)
+    # A quoted identifier left over is unqualified, and is one column however many words.
+    quoted = {name for name in re.findall(r'"((?:[^"]|"")+)"', masked)}
+    masked = re.sub(r'"(?:[^"]|"")+"', " ", masked)
     masked = CALL.sub("(", masked)
-    return {word for word in re.findall(IDENTIFIER, masked) if word.upper() not in KEYWORDS}
+    return quoted | {
+        word for word in re.findall(IDENTIFIER, masked) if word.upper() not in KEYWORDS
+    }
 
 
-def check(base: dict[str, str], proposed: dict[str, str]) -> EditResult:
-    # Tiers 1-2. `base` is main's model files, `proposed` the whole model as it would be
-    # written, both as relative path -> YAML text. The base for every comparison is main and
-    # never the ref's own previous state: a member main carries is frozen because a tile or
-    # a dashboard tile may name it.
+def warehouse_errors(
+    entity: Definition, keys: set[str], removed: set[str], per_file: dict[str, int]
+) -> list[str]:
+    """Where an entity may live and what it may reach, given the warehouses that exist.
+
+    Asked only of entities in a path the edit changed, so a file a ref already holds — one
+    written before a rule existed — never blocks an edit to another."""
+    key = warehouse_of(entity.name)
+    if key in removed:
+        return [
+            f"warehouse {key!r} was removed; delete these files ({entity.file}) rather than "
+            "editing them"
+        ]
+    if key not in keys or "_" not in entity.name:
+        known = ", ".join(sorted(keys)) or "none yet"
+        return [
+            f"{entity.name!r} does not start with a warehouse's key — every name is "
+            f"<key>_<name>, and the keys are: {known}"
+        ]
+    problems = []
+    expected = path_of(entity.kind, entity.name)
+    if entity.file != expected:
+        problems.append(f"{entity.name!r} is in {entity.file}; it belongs at {expected}")
+    elif per_file[entity.file] > 1:
+        problems.append(f"{entity.file} holds more than one entity — one per file")
+
+    if entity.kind == "cube":
+        if entity.body.get("data_source") != key:
+            problems.append(f"cube {entity.name!r} needs `data_source: {key}`")
+        for target in entity.collection("joins"):
+            if warehouse_of(target) != key:
+                problems.append(
+                    f"cube {entity.name!r} joins {target!r}, in another warehouse — Cube cannot "
+                    "join across warehouses"
+                )
+    else:
+        for entry in entity.body.get("cubes") or []:
+            path = entry.get("join_path") if isinstance(entry, dict) else None
+            if not isinstance(path, str):
+                continue
+            if other := sorted({warehouse_of(part) for part in path.split(".")} - {key}):
+                problems.append(
+                    f"view {entity.name!r} draws on warehouse {', '.join(other)} through "
+                    f"{path!r} — a view draws from its own warehouse only"
+                )
+
+    alias = entity.body.get("sql_alias") or entity.name
+    for collection in ("dimensions", "measures", "segments"):
+        for member in entity.collection(collection):
+            if not alias_fits(str(alias), member):
+                problems.append(
+                    f"{entity.name}.{member}: the name is too long for the database's aliases — "
+                    "shorten it, or give the cube a short `sql_alias`"
+                )
+    return problems
+
+
+def check(
+    base: dict[str, str],
+    proposed: dict[str, str],
+    keys: set[str],
+    removed: set[str] = frozenset(),
+) -> EditResult:
+    # Tiers 1-2. `base` is the ref's model as the draft read it, `proposed` the whole model as
+    # it would be written, both as relative path -> YAML text. A member the ref carries is
+    # frozen because a tile or a dashboard tile may name it. `keys` are the warehouses that
+    # exist and `removed` those whose files must go.
     entities, errors = read(proposed)
     if errors:
         # Comparing a model that does not parse produces noise, not findings.
         return EditResult(ok=False, errors=errors)
+
+    changed = {path for path in set(base) | set(proposed) if base.get(path) != proposed.get(path)}
+    per_file: dict[str, int] = {}
+    for entity in entities.values():
+        per_file[entity.file] = per_file.get(entity.file, 0) + 1
 
     warnings: list[str] = []
     before, base_errors = read(base)
@@ -171,7 +245,7 @@ def check(base: dict[str, str], proposed: dict[str, str]) -> EditResult:
                 "this one would break with it"
             )
         elif now.kind != was.kind:
-            errors.append(f"{name!r} was a cube on main and is a view here")
+            errors.append(f"{name!r} was a cube and is a view here")
         else:
             errors += frozen_violations(was, now)
 
@@ -179,6 +253,11 @@ def check(base: dict[str, str], proposed: dict[str, str]) -> EditResult:
     # leading with the view's broken join_path sends someone to fix the wrong file.
     for entity in entities.values():
         errors += shape_errors(entity, entities)
+
+    # Last: a cube renamed is reported as the removal it is, not as a name in the wrong file.
+    for entity in entities.values():
+        if entity.file in changed:
+            errors += warehouse_errors(entity, keys, removed, per_file)
 
     for name, now in entities.items():
         if now.kind != "cube":

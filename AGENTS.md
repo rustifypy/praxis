@@ -114,13 +114,13 @@ file would be generated from within the model store's package.
 
 **`api/onboarding/reachable.py` is in `api/` although it asks about both integrations.** It speaks HTTP itself
 rather than borrowing either client, because it is asked about an address that is *not on the row
-yet* and a service that may not exist. `connection.py` is its only caller and renders both answers
+yet* and a service that may not exist. `controller.py` is its only caller and renders both answers
 into one panel, so the two halves must classify a timeout, a refusal and a wrong service
 *identically* — which is the pressure a split would work against.
 
 `modelstore/editing/drafts.py` is not a client at all — it imports only `core`, and a module's home
-is what it imports. It deliberately knows nothing about what a model file *may* be: that `cubes/*.yml` and
-`views/*.yml` are the only legal paths is `workspace`'s rule, kept there so the agent and the routes
+is what it imports. It deliberately knows nothing about what a model file *may* be: that `cubes/<key>/*.yml` and
+`views/<key>/*.yml` are the only legal paths is `workspace`'s rule, kept there so the agent and the routes
 are refused in the same words.
 
 ## The subsystems
@@ -387,10 +387,10 @@ using one, but it is the same noun, and nothing in it goes deeper than `/{chat_i
 shadow the other. And a result stays at `/api/results/{id}`: it belongs to a chat, but the browser
 addresses it by id alone from a `tool_end` event, so it is a permalink rather than a sub-resource.
 
-`onboarding` runs two routers because `POST /pipeline/{stage}` is as broad as a path parameter
-gets — under a shared `/api/onboarding` prefix it would have answered for `/connection`. **"Catalog" appears nowhere** — the name means
-`modelstore.catalog.Catalog` (the served model), and the warehouse's tables are
-`/api/onboarding/pipeline/tables`.
+`onboarding` runs two routers because `POST /pipeline/{key}/{stage}` is as broad as two path
+parameters get — under a shared `/api/onboarding` prefix it would have answered for
+`/warehouses/{key}`. **"Catalog" appears nowhere** — the name means `modelstore.catalog.Catalog`
+(the served model), and a warehouse's tables are `/api/onboarding/warehouses/{key}/tables`.
 
 The browser is separate products, so separate modes (`Rail.tsx` — chat / boards / data / agents /
 mcp), read off the hash and nowhere else. **`mcp` is the page that hands these tools out** to
@@ -418,7 +418,13 @@ observe a stop. **Two deployments, sharing nothing:**
   rather than left at the image's defaults, so `sandbox.client`'s caps can be held above them
   from this side — `test_timeouts` is what holds both pairs in order.
 
-**One deployment, one row** in `deployment` (`id = 1` is a CHECK). `core/deployenv.py` is the
+**One deployment, one row** in `deployment` (`id = 1` is a CHECK), holding addresses and
+secrets only; each **Warehouse** is a row of `warehouses` (`core/warehouses.py`), keyed by its
+**Key**, holding its settings, steps, cached tables and last check. The semantic hand-over
+declares every warehouse as a Cube data source — `CUBEJS_DATASOURCES` plus decorated
+`CUBEJS_DS_<KEY>_*` settings, and an undecorated, type-only `default` because Cube requires one.
+A changed warehouse is **Pending** (`deployment.state.pending_apply`) until a check through the
+running Cube passes. `core/deployenv.py` is the
 one place that decides what a deployment needs and **generates** the hand-over — no `.env`, nothing
 to disk. The templates are inlined there (`SEMANTIC`/`SANDBOX`) because `uv_build` ships only
 `src/praxis` and a wheel must be able to render a hand-over. `SEMANTIC` is now the *only*
@@ -429,8 +435,9 @@ sandbox's alone and `reachable.semantic` checks none.
 `GET /api/onboarding/deployment/{service}/compose` is the only route that returns credential *values* (that is
 its whole purpose) and answers `Content-Disposition: attachment`.
 
-Connecting is **two steps** because the portal can't do the middle one: `POST /connection` stores
-credentials and mints secrets with no addresses → someone runs the compose file → `PUT /deployment`
+Connecting is **two steps** because the portal can't do the middle one: `POST /warehouses` stores
+a warehouse and, the first time, mints secrets with no addresses → someone runs the compose file
+→ `PUT /deployment`
 receives `store_url` and `sandbox_url` and checks each before storing. Four conditions, and
 conflating them is the mistake the glossary exists to prevent: `deployed` (an address is stored) →
 `onboarded` (both are, plus a model) → *reachable* (something answers and it's the right thing) →
@@ -446,7 +453,7 @@ cost a request. `api/onboarding/reachable.py` holds both reachability questions.
 `boards.py`. That is the rule that keeps `core` from being a junk drawer despite its size — a module
 belongs here when it needs nothing from above, and a table's accessors never do.
 The file is **chmod 600** (`DeploymentStore.init` sets it) because `deployment.credentials` is
-plaintext JSON with the warehouse password. `DATA_DIR` scopes the whole install, connection
+plaintext JSON with the warehouse password. `DATA_DIR` scopes the whole install, warehouses
 included — a scratch dir is a scratch everything.
 
 **There is no migration mechanism, deliberately.** `CREATE TABLE IF NOT EXISTS` does not diff, so a
@@ -564,5 +571,5 @@ These cost real hours and are not guessable from the docs:
   un-doubled, a password containing `$` arrives truncated. This is also why `render`'s
   unresolved-variable guard skips the credentials block.
 - **A warehouse's settings are not all `CUBEJS_DB_*`** — Athena's are `CUBEJS_AWS_*`, which is why
-  `connection.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
+  `controller.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
   purpose: `deployenv.REQUIRED` refuses, and `AddSource.tsx`'s table draws the form.

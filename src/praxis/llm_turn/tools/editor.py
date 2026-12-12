@@ -103,7 +103,8 @@ def build_editor_tools(ctx: EditContext) -> list:
 
     @tool
     async def read_model_file(path: str) -> str:
-        """Read one model file, e.g. `cubes/invoice_line.yml` or `views/sales.yml`.
+        """Read one model file, e.g. `cubes/retail/retail_orders.yml` or
+        `views/retail/retail_sales.yml`.
 
         This is the file as it stands *including changes not yet saved* — your own proposals this
         turn, and anything the user has edited in the draft. Read before you propose: a proposal
@@ -137,8 +138,9 @@ def build_editor_tools(ctx: EditContext) -> list:
         Cubes are append-only: you may add measures, dimensions and segments, and edit
         `description`, `title`, `meta` and `format` on what exists — you may not rename or remove
         anything a cube already has, or change its `sql`, `type` or `sql_table`. Views are yours
-        to rewrite. A rejection comes back
-        with the reason; fix it and call again.
+        to rewrite. Each file holds one entity named `<key>_<name>`, at
+        `cubes/<key>/<name>.yml` or `views/<key>/<name>.yml`. A rejection comes back with the
+        reason; fix it and call again.
         """
         start("propose_model_file", f"Proposing {path}")
         relative, refused = workspace.resolve(path)

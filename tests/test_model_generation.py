@@ -1,5 +1,6 @@
 """The deterministic half of model generation — no containers, no model calls."""
 
+import pytest
 import yaml
 
 from praxis.modelstore.modelgen import build, publish
@@ -17,6 +18,9 @@ from praxis.modelstore.modelgen.decide import (
     validate_views,
 )
 from praxis.modelstore.modelgen.warehouse import Column, ForeignKey, Schema, Table
+
+N = build.Naming("shop", "postgres", "public")
+"""Every test builds for warehouse `shop` on Postgres, whose default schema is `public`."""
 
 
 def col(name, data_type="integer", distinct=None, null_fraction=None):
@@ -73,10 +77,10 @@ def test_warehouse_types_map_onto_cubes_four():
 
 
 def test_single_primary_key_is_marked_and_hidden():
-    key = build.primary_key_dimension(chinook().table("album"))
+    key = build.primary_key_dimension(chinook().table("album"), N)
     assert key == {
         "name": "album_id",
-        "sql": "album_id",
+        "sql": '{CUBE}."album_id"',
         "type": "number",
         "primary_key": True,
         "public": False,
@@ -84,14 +88,14 @@ def test_single_primary_key_is_marked_and_hidden():
 
 
 def test_composite_primary_key_is_concatenated():
-    key = build.primary_key_dimension(chinook().table("playlist_track"))
+    key = build.primary_key_dimension(chinook().table("playlist_track"), N)
     assert key["primary_key"] is True
     assert key["name"] == "id"
-    assert key["sql"] == "CONCAT({CUBE}.playlist_id, '-', {CUBE}.track_id)"
+    assert key["sql"] == """CONCAT({CUBE}."playlist_id", '-', {CUBE}."track_id")"""
 
 
 def test_table_without_primary_key_gets_none():
-    assert build.primary_key_dimension(Table(name="log", columns=[col("msg")])) is None
+    assert build.primary_key_dimension(Table(name="log", columns=[col("msg")]), N) is None
 
 
 # --- joins -----------------------------------------------------------------
@@ -100,11 +104,11 @@ def test_table_without_primary_key_gets_none():
 def test_join_is_emitted_from_the_foreign_key():
     schema = chinook()
     skipped: list[str] = []
-    joins = build.joins(schema.table("album"), schema, skipped)
+    joins = build.joins(schema.table("album"), schema, N, skipped)
     assert joins == [
         {
-            "name": "artist",
-            "sql": "{CUBE}.artist_id = {artist}.artist_id",
+            "name": "shop_artist",
+            "sql": '{CUBE}."artist_id" = {shop_artist}."artist_id"',
             "relationship": "many_to_one",
         }
     ]
@@ -114,7 +118,7 @@ def test_join_is_emitted_from_the_foreign_key():
 def test_self_referencing_join_is_skipped():
     schema = chinook()
     skipped: list[str] = []
-    assert build.joins(schema.table("employee"), schema, skipped) == []
+    assert build.joins(schema.table("employee"), schema, N, skipped) == []
     assert "self-referencing" in skipped[0]
 
 
@@ -131,14 +135,14 @@ def test_join_to_a_keyless_table_is_skipped():
         ]
     )
     skipped: list[str] = []
-    assert build.joins(schema.table("fact"), schema, skipped) == []
+    assert build.joins(schema.table("fact"), schema, N, skipped) == []
     assert "no primary key" in skipped[0]
 
 
 def test_every_emitted_cube_with_joins_has_a_primary_key():
     """The failure Cube reported on the GUI-generated model, asserted away."""
-    result = build.emit_cubes(chinook())
-    for path, body in publish.build_files(result.bodies).items():
+    result = build.emit_cubes(chinook(), N)
+    for path, body in publish.build_files(result.bodies, N).items():
         cube = yaml.safe_load(body)["cubes"][0]
         if "joins" in cube:
             keys = [d for d in cube.get("dimensions", []) if d.get("primary_key")]
@@ -146,7 +150,7 @@ def test_every_emitted_cube_with_joins_has_a_primary_key():
 
 
 def test_key_columns_are_not_offered_as_dimensions():
-    dims = {d["name"] for d in build.dimensions(chinook().table("album"))}
+    dims = {d["name"] for d in build.dimensions(chinook().table("album"), N)}
     assert dims == {"title"}
 
 
@@ -177,7 +181,7 @@ def retail() -> Schema:
 
 def test_a_composite_keys_date_is_still_a_dimension():
     """The synthesised key replaces the key, not the date — without it a daily fact has no time."""
-    dims = {d["name"]: d["type"] for d in build.dimensions(retail().table("fact_daily_sales"))}
+    dims = {d["name"]: d["type"] for d in build.dimensions(retail().table("fact_daily_sales"), N)}
     assert dims == {"sale_date": "time", "units_sold": "number"}
 
 
@@ -185,16 +189,16 @@ def test_two_keys_to_one_table_make_no_join_and_stay_dimensions():
     """Two joins called `dim_stores` is one name twice, and which id is the source is lost."""
     schema = retail()
     skipped: list[str] = []
-    assert build.joins(schema.table("transfer_routes"), schema, skipped) == []
+    assert build.joins(schema.table("transfer_routes"), schema, N, skipped) == []
     assert len(skipped) == 2 and "more than one key" in skipped[0]
-    dims = {d["name"] for d in build.dimensions(schema.table("transfer_routes"))}
+    dims = {d["name"] for d in build.dimensions(schema.table("transfer_routes"), N)}
     assert dims == {"from_store_id", "to_store_id", "lead_time_days"}
 
 
 def test_the_key_an_ambiguous_id_points_at_is_public():
     """A bare `to_store_id` means something only if `dim_stores.store_id` can be read too."""
     schema = retail()
-    body = build.cube(schema.table("dim_stores"), schema, [])
+    body = build.cube(schema.table("dim_stores"), schema, N, [])
     key = next(d for d in body["dimensions"] if d.get("primary_key"))
     assert key["public"] is True
     paths = build.join_paths(schema, schema.table("fact_daily_sales"))
@@ -246,6 +250,7 @@ def test_measure_over_an_unknown_column_is_rejected():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert decision.measures == []
     assert rejected[0].startswith("[candidate]")
@@ -260,6 +265,7 @@ def test_bad_aggregation_is_rejected():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert rejected[0].startswith("[aggregation]")
 
@@ -280,6 +286,7 @@ def test_expression_referencing_a_foreign_column_is_rejected():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert rejected[0].startswith("[expression]")
 
@@ -301,17 +308,45 @@ def test_a_kept_expression_comes_out_qualified():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert rejected == []
-    assert decision.measures[0].expression == "{CUBE}.quantity * {CUBE}.unit_price"
+    assert decision.measures[0].expression == '{CUBE}."quantity" * {CUBE}."unit_price"'
 
 
 def test_sql_functions_are_left_alone_when_qualifying():
     assert (
         qualify_expression("COALESCE(quantity, 0) * unit_price", {"quantity", "unit_price"})
-        == "COALESCE({CUBE}.quantity, 0) * {CUBE}.unit_price"
+        == 'COALESCE({CUBE}."quantity", 0) * {CUBE}."unit_price"'
     )
     assert qualify_expression("quantity * discount", {"quantity"}) is None
+
+
+def test_a_quoted_column_with_a_space_is_reachable_and_quoted_for_the_driver():
+    columns = {"Order Total", "qty"}
+    assert (
+        qualify_expression('"Order Total" / qty', columns, "postgres")
+        == '{CUBE}."Order Total" / {CUBE}."qty"'
+    )
+    assert qualify_expression("`Order Total` / qty", columns, "mysql") == (
+        "{CUBE}.`Order Total` / {CUBE}.`qty`"
+    )
+    assert qualify_expression('"Elsewhere" / qty', columns) is None
+    assert qualify_expression("qty * 'Order Total'", columns) == "{CUBE}.\"qty\" * 'Order Total'"
+
+
+def test_a_measure_name_cube_would_truncate_is_rejected():
+    schema = chinook()
+    _, rejected = validate_cube(
+        CubeDecision(
+            description="",
+            measures=[MeasureDecision(column="unit_price", name="p" * 60, aggregation="sum")],
+        ),
+        schema.table("invoice_line"),
+        _menu(schema),
+        N,
+    )
+    assert rejected[0].startswith("[alias]")
 
 
 def test_measure_may_take_its_own_column_name():
@@ -323,6 +358,7 @@ def test_measure_may_take_its_own_column_name():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert [m.name for m in decision.measures] == ["unit_price"]
     assert rejected == []
@@ -337,6 +373,7 @@ def test_measure_may_not_take_another_columns_name():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert decision.measures == []
     assert rejected[0].startswith("[shadowing]")
@@ -354,6 +391,7 @@ def test_two_measures_with_one_name_keep_the_first():
         ),
         schema.table("invoice_line"),
         _menu(schema),
+        N,
     )
     assert [(m.name, m.column) for m in decision.measures] == [("revenue", "unit_price")]
     assert rejected[0].startswith("[duplicate]")
@@ -365,6 +403,7 @@ def test_documentation_for_unknown_members_is_dropped():
         CubeDecision(description="", members=[MemberDescription(name="nope", description="x")]),
         schema.table("album"),
         _menu(schema),
+        N,
     )
     assert decision.members == []
 
@@ -389,7 +428,8 @@ def test_view_paths_must_descend_from_one_root():
 
 
 def test_a_view_named_like_a_cube_is_rejected():
-    """Cube fails the whole model on the clash without saying which name it was."""
+    """Cube fails the whole model on the clash without saying which name it was. The key is
+    added, so the clash is with the cube's emitted name."""
     roots = build.view_roots(chinook())
     view = ViewDecision(
         name="invoice_line",
@@ -397,27 +437,34 @@ def test_a_view_named_like_a_cube_is_rejected():
         ai_context="",
         cubes=[ViewCube(join_path="invoice_line", includes=["unit_price"])],
     )
-    kept, rejected = validate_views([view], roots, {"invoice_line": CubeDecision(description="")})
+    kept, rejected = validate_views(
+        [view], roots, {"invoice_line": CubeDecision(description="")}, N, {"shop_invoice_line"}
+    )
     assert kept == []
-    assert "a cube already has that name" in rejected[0]
+    assert "'shop_invoice_line' is already taken" in rejected[0]
 
 
-def test_joined_cubes_are_always_prefixed():
-    available = {"invoice_line": {"count"}, "invoice_line.album": {"title"}}
+def test_a_view_is_emitted_with_the_key_entity_paths_and_no_prefix():
+    roots = build.view_roots(chinook())
     view = ViewDecision(
         name="sales",
         description="",
         ai_context="",
         cubes=[
-            ViewCube(join_path="invoice_line", includes=["count"], prefix=True),
-            ViewCube(join_path="invoice_line.album", includes=["title"], prefix=False),
+            ViewCube(join_path="invoice_line", includes=["unit_price"]),
+            ViewCube(join_path="invoice_line.album", includes=["title"]),
         ],
     )
-    kept, _ = validate_paths(view, available)
-    assert [(e.join_path, e.prefix) for e in kept] == [
-        ("invoice_line", False),
-        ("invoice_line.album", True),
+    [kept], _ = validate_views([view], roots, {}, N, set())
+    assert kept.name == "shop_sales"
+    assert [entry.join_path for entry in kept.cubes] == [
+        "shop_invoice_line",
+        "shop_invoice_line.shop_album",
     ]
+    body = publish.view_body(kept)
+    assert body["sql_alias"].startswith("v_") and len(body["sql_alias"]) == 10
+    assert all("prefix" not in entry for entry in body["cubes"])
+    assert body["cubes"][1]["includes"] == ["title"], "no clash, so no alias"
 
 
 def test_the_same_cube_reached_twice_is_rejected():
@@ -441,23 +488,42 @@ def test_the_same_cube_reached_twice_is_rejected():
     assert "already reached" in rejected[-1]
 
 
-def test_colliding_member_is_aliased_not_dropped():
+def test_colliding_member_is_aliased_with_its_table_not_dropped():
     """Cube's own remedy for a name conflict is an alias, and it must reach the YAML."""
+    view = ViewDecision(
+        name="shop_v",
+        description="",
+        ai_context="",
+        cubes=[
+            ViewCube(join_path="shop_invoice_line", includes=["title"]),
+            ViewCube(join_path="shop_invoice_line.shop_album", includes=["title"]),
+        ],
+    )
+    assert [name for _, _, name, _ in exposed_members(view)] == ["title", "album_title"]
+    body = publish.view_body(view)
+    assert body["cubes"][1]["includes"] == [{"name": "title", "alias": "album_title"}]
+
+
+def test_a_member_whose_alias_clashes_too_is_left_out_and_said_so():
+    roots = [
+        build.ViewRoot(
+            cube="invoice_line",
+            is_fact=True,
+            paths={"invoice_line": ["title", "album_title"], "invoice_line.album": ["title"]},
+        )
+    ]
     view = ViewDecision(
         name="v",
         description="",
         ai_context="",
         cubes=[
-            ViewCube(join_path="invoice_line", includes=["album_title"], prefix=False),
-            ViewCube(join_path="invoice_line.album", includes=["title"], prefix=True),
+            ViewCube(join_path="invoice_line", includes=["title", "album_title"]),
+            ViewCube(join_path="invoice_line.album", includes=["title"]),
         ],
     )
-    assert [name for _, _, name, _ in exposed_members(view)] == [
-        "album_title",
-        "album_title_2",
-    ]
-    body = publish.view_body(view)
-    assert body["cubes"][1]["includes"] == [{"name": "title", "alias": "album_title_2"}]
+    kept, rejected = validate_views([view], roots, {}, N, set())
+    assert all("title" not in entry.includes for entry in kept[0].cubes[1:])
+    assert any("left out" in reason for reason in rejected)
 
 
 def test_folders_keep_only_exposed_members():
@@ -469,7 +535,7 @@ def test_folders_keep_only_exposed_members():
         cubes=[ViewCube(join_path="invoice_line", includes=["count", "quantity"])],
         folders=[FolderDecision(name="Volume", includes=["count", "ghost"])],
     )
-    kept, _ = validate_views([view], _fake_roots(available), {})
+    kept, _ = validate_views([view], _fake_roots(available), {}, N, set())
     assert kept[0].folders[0].includes == ["count"]
 
 
@@ -486,7 +552,7 @@ def _fake_roots(available):
 def test_measure_supersedes_the_dimension_of_the_same_name():
     """Cube rejects two members with one name; the raw numeric dimension gives way."""
     schema = chinook()
-    body = build.cube(schema.table("invoice_line"), schema, [])
+    body = build.cube(schema.table("invoice_line"), schema, N, [])
     assert "unit_price" in {d["name"] for d in body["dimensions"]}
 
     applied = publish.apply_cube(
@@ -495,6 +561,7 @@ def test_measure_supersedes_the_dimension_of_the_same_name():
             description="One sold line.",
             measures=[MeasureDecision(column="unit_price", name="unit_price", aggregation="avg")],
         ),
+        N,
     )
     assert "unit_price" not in {d["name"] for d in applied["dimensions"]}
     assert "unit_price" in {m["name"] for m in applied["measures"]}
@@ -502,7 +569,7 @@ def test_measure_supersedes_the_dimension_of_the_same_name():
 
 def test_primary_key_survives_a_measure_of_the_same_name():
     schema = chinook()
-    body = build.cube(schema.table("invoice_line"), schema, [])
+    body = build.cube(schema.table("invoice_line"), schema, N, [])
     applied = publish.apply_cube(
         body,
         CubeDecision(
@@ -513,6 +580,7 @@ def test_primary_key_survives_a_measure_of_the_same_name():
                 )
             ],
         ),
+        N,
     )
     keys = [d for d in applied["dimensions"] if d.get("primary_key")]
     assert len(keys) == 1
@@ -520,7 +588,7 @@ def test_primary_key_survives_a_measure_of_the_same_name():
 
 def test_descriptions_and_ai_context_land_on_members():
     schema = chinook()
-    body = build.cube(schema.table("album"), schema, [])
+    body = build.cube(schema.table("album"), schema, N, [])
     applied = publish.apply_cube(
         body,
         CubeDecision(
@@ -531,6 +599,7 @@ def test_descriptions_and_ai_context_land_on_members():
                 )
             ],
         ),
+        N,
     )
     assert applied["description"] == "One album."
     title = next(d for d in applied["dimensions"] if d["name"] == "title")
@@ -546,7 +615,7 @@ def test_measure_expression_is_written_as_sql():
         expression="{CUBE}.unit_price * {CUBE}.quantity",
         ai_context="Default for revenue.",
     )
-    body = publish.measure_body(measure)
+    body = publish.measure_body(measure, N)
     assert body == {
         "name": "revenue",
         "type": "sum",
@@ -555,23 +624,58 @@ def test_measure_expression_is_written_as_sql():
     }
 
 
-def test_measure_without_an_expression_stays_a_bare_column():
-    """What Cube's own generator writes. Cube resolves a single identifier itself."""
+def test_measure_without_an_expression_is_its_column_qualified_and_quoted():
     body = publish.measure_body(
-        MeasureDecision(column="unit_price", name="avg_price", aggregation="avg")
+        MeasureDecision(column="unit_price", name="avg_price", aggregation="avg"), N
     )
-    assert body["sql"] == "unit_price"
+    assert body["sql"] == '{CUBE}."unit_price"'
 
 
-def test_single_column_sql_is_left_bare_like_cubes_own_generator():
-    """Cube resolves a single identifier against this cube, so bare is safe and idiomatic.
-    Multi-column SQL is the exception — Cube passes that through verbatim."""
-    files = publish.build_files(build.emit_cubes(chinook()).bodies)
+def test_every_column_is_qualified_and_quoted():
+    """A column named `order`, or one with capitals, reaches Postgres intact only quoted; and
+    qualified, because Cube passes a quoted identifier through as an expression."""
+    files = publish.build_files(build.emit_cubes(chinook(), N).bodies, N)
     for path, body in files.items():
         cube = yaml.safe_load(body)["cubes"][0]
+        assert cube["sql_table"].startswith('"public".'), path
         for dimension in cube.get("dimensions", []):
-            sql, name = dimension["sql"], dimension["name"]
-            if dimension.get("primary_key") and name == "id":
-                assert "{CUBE}" in sql, f"{path}: synthesised key must qualify"
-            else:
-                assert sql == name, f"{path}: {name} should be a bare column, got {sql!r}"
+            assert '{CUBE}."' in dimension["sql"], f"{path}: {dimension['sql']!r}"
+
+
+def test_every_file_is_one_entity_in_its_warehouses_folder():
+    files = publish.build_files(build.emit_cubes(chinook(), N).bodies, N)
+    for path, body in files.items():
+        [cube] = yaml.safe_load(body)["cubes"]
+        assert path == f"cubes/shop/{cube['name']}.yml"
+        assert cube["data_source"] == "shop"
+        assert cube["sql_alias"].startswith("c_") and len(cube["sql_alias"]) == 10
+
+
+def test_an_awkward_table_is_named_safely_and_still_read_by_its_real_name():
+    weird = Table(
+        name="Order Items",
+        columns=[col("OrderTotal", "numeric"), col("order", "text"), col("user", "text")],
+        primary_key=["order"],
+    )
+    body = build.cube(weird, Schema(tables=[weird]), N, [])
+    assert body["name"].startswith("shop_order_items_")
+    assert body["sql_table"] == '"public"."Order Items"'
+    assert {d["name"]: d["sql"] for d in body["dimensions"]} == {
+        "order": '{CUBE}."order"',
+        "OrderTotal": '{CUBE}."OrderTotal"',
+        "user": '{CUBE}."user"',
+    }
+
+
+def test_two_tables_that_would_be_one_cube_fail_the_build():
+    schema = Schema(tables=[Table(name="orders"), Table(name="orders")])
+    with pytest.raises(build.NameClash, match="deselect one"):
+        build.emit_cubes(schema, N)
+
+
+def test_two_warehouses_with_one_table_make_two_cubes():
+    table = Table(name="orders", columns=[col("id")], primary_key=["id"])
+    one = build.cube(table, Schema(tables=[table]), N, [])
+    crm = build.Naming("crm", "postgres", "public")
+    other = build.cube(table, Schema(tables=[table]), crm, [])
+    assert (one["name"], other["name"]) == ("shop_orders", "crm_orders")

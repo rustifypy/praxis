@@ -55,7 +55,9 @@ class Job:
     done: bool = False
     error: str = ""
     current: str = ""
-    # The ref a build writes, so deleting that ref can be refused while it runs.
+    # The warehouse a build is for and the ref it writes, so deleting that ref can be refused
+    # while it runs.
+    key: str = ""
     ref: str = ""
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
     watchers: set[asyncio.Queue] = field(default_factory=set)
@@ -66,6 +68,8 @@ class Job:
             "id": self.id,
             "steps": self.steps,
             "current": self.current,
+            "key": self.key,
+            "ref": self.ref,
             "started_at": self.started_at,
             "done": self.done,
             "error": self.error,
@@ -133,6 +137,7 @@ class Runner:
         self,
         steps: list[str],
         work: Callable[[Job], Awaitable[None]],
+        key: str = "",
     ) -> Job:
         if self.busy:
             raise Busy(self.job.current or "starting")
@@ -142,7 +147,7 @@ class Runner:
         guard = hold(", ".join(steps))
         guard.__enter__()
 
-        job = Job(id=uuid.uuid4().hex, steps=list(steps), started_at=time.time())
+        job = Job(id=uuid.uuid4().hex, steps=list(steps), started_at=time.time(), key=key)
         self.job = job
         self._seq = 0
         self.emit("job_start", steps=job.steps)

@@ -10,6 +10,7 @@ import { Empty } from "./Empty";
  * from the server, so the picker can't disagree with what the job builds.
  */
 export function TablePicker({
+  warehouse,
   catalog,
   busy,
   label,
@@ -18,6 +19,8 @@ export function TablePicker({
   onRun,
   onReread,
 }: {
+  /** The warehouse's key: its tables, and the joins between them, are its own. */
+  warehouse: string;
   catalog: TableCache;
   busy: boolean;
   label: string;
@@ -59,7 +62,7 @@ export function TablePicker({
     let live = true;
     const timer = window.setTimeout(() => {
       void api
-        .closure(schema, [...picked])
+        .closure(warehouse, schema, [...picked])
         .then((result) => live && setClosure(result))
         .catch(() => live && setClosure(null));
     }, 200);
@@ -67,7 +70,7 @@ export function TablePicker({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [schema, picked]);
+  }, [warehouse, schema, picked]);
 
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();

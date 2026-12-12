@@ -15,9 +15,27 @@ from praxis.core.deployment import MAIN
 from praxis.llm_turn.tools import editor as tools
 from praxis.llm_turn.tools import trace
 
+
+@pytest.fixture(autouse=True)
+def warehouse_keys(monkeypatch):
+    """One warehouse, `shop`, which every entity here belongs to. Patched where `workspace`
+    reads it, so no database is needed."""
+    from praxis.modelstore.editing import workspace as door
+
+    async def known():
+        return {"shop"}
+
+    async def removed():
+        return set()
+
+    monkeypatch.setattr(door.warehouses, "known_keys", known)
+    monkeypatch.setattr(door.warehouses, "removed_keys", removed)
+
+
 ALBUM = {
-    "name": "album",
+    "name": "shop_album",
     "sql_table": "public.album",
+    "data_source": "shop",
     "measures": [{"name": "count", "type": "count"}],
     "dimensions": [{"name": "title", "sql": "title", "type": "string"}],
 }
@@ -29,7 +47,7 @@ def dumped(cube: dict) -> str:
 
 @pytest.fixture
 def store(model_store):
-    model = {"cubes/album.yml": dumped(ALBUM), "views/sales.yml": "views: []\n"}
+    model = {"cubes/shop/shop_album.yml": dumped(ALBUM), "views/shop/shop_sales.yml": "views: []\n"}
     return model_store(main=model, edit=dict(model))
 
 
@@ -66,8 +84,8 @@ def proposals(monkeypatch):
 
 async def test_listing_reports_the_ref_and_the_files(ctx):
     out = await named(build := tools.build_editor_tools(ctx), "list_model_files").ainvoke({})
-    assert "ref: edit" in out and "cubes/album.yml" in out
-    assert "views/sales.yml" in out
+    assert "ref: edit" in out and "cubes/shop/shop_album.yml" in out
+    assert "views/shop/shop_sales.yml" in out
     assert build  # the tool set is what the agent gets
 
 
@@ -84,10 +102,10 @@ async def test_reading_sees_what_is_staged_and_not_what_is_committed(store):
     ctx = tools.EditContext(
         store=store,
         ref="edit",
-        staged={"cubes/album.yml": dumped({**ALBUM, "description": "One album."})},
+        staged={"cubes/shop/shop_album.yml": dumped({**ALBUM, "description": "One album."})},
     )
     out = await named(tools.build_editor_tools(ctx), "read_model_file").ainvoke(
-        {"path": "cubes/album.yml"}
+        {"path": "cubes/shop/shop_album.yml"}
     )
     assert "One album." in out
 
@@ -98,8 +116,8 @@ async def test_reading_sees_what_is_staged_and_not_what_is_committed(store):
 async def test_main_is_proposed_to_like_any_ref(store):
     """Every ref is editable now, main included; a proposal still writes nothing."""
     propose = named(tools.build_editor_tools(tools.EditContext(store, MAIN)), "propose_model_file")
-    out = await propose.ainvoke({"path": "views/sales.yml", "text": "views: []\n"})
-    assert "Proposed views/sales.yml" in out
+    out = await propose.ainvoke({"path": "views/shop/shop_sales.yml", "text": "views: []\n"})
+    assert "Proposed views/shop/shop_sales.yml" in out
     assert store.puts == []
 
 
@@ -107,7 +125,7 @@ async def test_a_throwaway_is_never_proposed_to(store):
     store.refs["check-1a2b3c4d"] = {}
     ctx = tools.EditContext(store, "check-1a2b3c4d")
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
-    out = await propose.ainvoke({"path": "views/sales.yml", "text": "views: []\n"})
+    out = await propose.ainvoke({"path": "views/shop/shop_sales.yml", "text": "views: []\n"})
     assert "no ref named" in out
 
 
@@ -117,20 +135,20 @@ async def test_a_proposal_that_breaks_a_cube_is_refused_with_the_reason(ctx):
     who has to explain it back."""
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
     renamed = {**ALBUM, "measures": [{"name": "total", "type": "count"}]}
-    out = await propose.ainvoke({"path": "cubes/album.yml", "text": dumped(renamed)})
-    assert "EDIT REJECTED" in out and "album.count was removed" in out
+    out = await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": dumped(renamed)})
+    assert "EDIT REJECTED" in out and "shop_album.count was removed" in out
     assert ctx.staged == {}, "a refused proposal must not enter the overlay"
 
 
 async def test_an_allowed_proposal_is_staged_and_nothing_is_committed(ctx, store):
     described = dumped({**ALBUM, "description": "One album."})
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
-    out = await propose.ainvoke({"path": "cubes/album.yml", "text": described})
+    out = await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": described})
 
-    assert "Proposed cubes/album.yml" in out and "nothing is saved" in out
-    assert ctx.staged == {"cubes/album.yml": described}
+    assert "Proposed cubes/shop/shop_album.yml" in out and "nothing is saved" in out
+    assert ctx.staged == {"cubes/shop/shop_album.yml": described}
     # The whole point of the change: the ref is exactly as it was.
-    assert store.refs["edit"]["cubes/album.yml"] == dumped(ALBUM)
+    assert store.refs["edit"]["cubes/shop/shop_album.yml"] == dumped(ALBUM)
     assert store.puts == []
 
 
@@ -139,16 +157,16 @@ async def test_a_second_proposal_builds_on_the_first(ctx):
     committed file and silently drop the first."""
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
     described = dumped({**ALBUM, "description": "One album."})
-    await propose.ainvoke({"path": "cubes/album.yml", "text": described})
+    await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": described})
 
     read = named(tools.build_editor_tools(ctx), "read_model_file")
-    assert "One album." in await read.ainvoke({"path": "cubes/album.yml"})
+    assert "One album." in await read.ainvoke({"path": "cubes/shop/shop_album.yml"})
 
 
 async def test_an_added_measure_carries_the_ambiguity_warning(ctx):
     body = {**ALBUM, "measures": [*ALBUM["measures"], {"name": "m", "type": "sum", "sql": "a * b"}]}
     out = await named(tools.build_editor_tools(ctx), "propose_model_file").ainvoke(
-        {"path": "cubes/album.yml", "text": dumped(body)}
+        {"path": "cubes/shop/shop_album.yml", "text": dumped(body)}
     )
     assert "Proposed" in out and "unqualified" in out
 
@@ -158,29 +176,31 @@ async def test_an_added_measure_carries_the_ambiguity_warning(ctx):
 
 async def test_proposing_to_delete_a_cube_file_is_refused(ctx, store):
     out = await named(tools.build_editor_tools(ctx), "propose_delete").ainvoke(
-        {"path": "cubes/album.yml"}
+        {"path": "cubes/shop/shop_album.yml"}
     )
     assert "EDIT REJECTED" in out
-    assert "cubes/album.yml" in store.refs["edit"]
+    assert "cubes/shop/shop_album.yml" in store.refs["edit"]
     assert ctx.staged == {}
 
 
 async def test_proposing_to_delete_a_view_stages_the_removal(ctx, store):
-    store.refs["edit"]["views/sales.yml"] = "views:\n- name: sales\n  cubes: []\n"
+    store.refs["edit"]["views/shop/shop_sales.yml"] = "views:\n- name: shop_sales\n  cubes: []\n"
     out = await named(tools.build_editor_tools(ctx), "propose_delete").ainvoke(
-        {"path": "views/sales.yml"}
+        {"path": "views/shop/shop_sales.yml"}
     )
-    assert "Proposed deleting views/sales.yml" in out
+    assert "Proposed deleting views/shop/shop_sales.yml" in out
     # Staged as None, which is how one overlay carries both writes and removals.
-    assert ctx.staged == {"views/sales.yml": None}
-    assert "views/sales.yml" in store.refs["edit"], "nothing is deleted until the user saves"
+    assert ctx.staged == {"views/shop/shop_sales.yml": None}
+    assert "views/shop/shop_sales.yml" in store.refs["edit"], (
+        "nothing is deleted until the user saves"
+    )
 
 
 async def test_a_staged_delete_disappears_from_the_listing(ctx, store):
-    store.refs["edit"]["views/sales.yml"] = "views:\n- name: sales\n  cubes: []\n"
-    ctx.staged["views/sales.yml"] = None
+    store.refs["edit"]["views/shop/shop_sales.yml"] = "views:\n- name: shop_sales\n  cubes: []\n"
+    ctx.staged["views/shop/shop_sales.yml"] = None
     out = await named(tools.build_editor_tools(ctx), "list_model_files").ainvoke({})
-    assert "views/sales.yml" not in out
+    assert "views/shop/shop_sales.yml" not in out
 
 
 # --- what reaches the transcript ----------------------------------------------
@@ -192,7 +212,7 @@ async def test_the_body_travels_on_the_proposal_and_not_on_the_trace(ctx, traced
     would grow every event by the size of the file. The body has exactly one carrier."""
     described = dumped({**ALBUM, "description": "One album."})
     await named(tools.build_editor_tools(ctx), "propose_model_file").ainvoke(
-        {"path": "cubes/album.yml", "text": described}
+        {"path": "cubes/shop/shop_album.yml", "text": described}
     )
 
     assert traced, "the tool put nothing on the trace"
@@ -201,24 +221,32 @@ async def test_the_body_travels_on_the_proposal_and_not_on_the_trace(ctx, traced
         assert not extra, f"{event['data'].get('tool')} leaked {extra} into the transcript"
 
     assert [event["type"] for event in proposals] == ["proposal"]
-    assert proposals[0]["data"] == {"path": "cubes/album.yml", "text": described, "ref": "edit"}
+    assert proposals[0]["data"] == {
+        "path": "cubes/shop/shop_album.yml",
+        "text": described,
+        "ref": "edit",
+    }
 
 
 async def test_a_proposed_delete_says_so_with_a_null_body(ctx, store, proposals):
     """One event type for both, because the browser's question is the same — show me what would
     change — and a null body is what "this file goes" looks like as a diff."""
-    store.refs["edit"]["views/sales.yml"] = "views:\n- name: sales\n  cubes: []\n"
+    store.refs["edit"]["views/shop/shop_sales.yml"] = "views:\n- name: shop_sales\n  cubes: []\n"
     await named(tools.build_editor_tools(ctx), "propose_delete").ainvoke(
-        {"path": "views/sales.yml"}
+        {"path": "views/shop/shop_sales.yml"}
     )
-    assert proposals[0]["data"] == {"path": "views/sales.yml", "text": None, "ref": "edit"}
+    assert proposals[0]["data"] == {
+        "path": "views/shop/shop_sales.yml",
+        "text": None,
+        "ref": "edit",
+    }
 
 
 async def test_a_refused_proposal_emits_no_proposal_event(ctx, proposals):
     """Otherwise the editor would open a diff for a change it can never save."""
     renamed = {**ALBUM, "measures": [{"name": "total", "type": "count"}]}
     await named(tools.build_editor_tools(ctx), "propose_model_file").ainvoke(
-        {"path": "cubes/album.yml", "text": dumped(renamed)}
+        {"path": "cubes/shop/shop_album.yml", "text": dumped(renamed)}
     )
     assert proposals == []
 

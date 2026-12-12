@@ -133,7 +133,8 @@ def writable(path: str) -> str:
     An Agent's folder holds two unrelated things: the definition, which people and the authoring
     agent edit, and everything a Run produced, which is a record. This is the line between them,
     kept here so the authoring agent and the HTTP route are refused in the same words — the rule
-    `workspace` applies to `cubes/*.yml` and `views/*.yml`, for the reason it applies it.
+    `workspace` applies to `cubes/<key>/*.yml` and `views/<key>/*.yml`, for the reason it applies
+    it.
 
     `runs/` is the interesting refusal. A Run's artifacts *are* editable, but at a **Gate** and
     through the route that knows which Phase is paused — not as a file in the Agent, which would

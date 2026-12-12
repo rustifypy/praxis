@@ -3,10 +3,12 @@ from copy import deepcopy
 
 import yaml
 
+from .. import definitions
 from ..client import Bound, ModelStore, StoreError, open_store
 from ..editing import drafts, refs
 from ..editing.refs import Validation
 from ..schema import CubeQuery
+from .build import Naming
 from .decide import CubeDecision, Enrichment, MeasureDecision, ViewDecision, exposed_members
 
 COMPILE_TIMEOUT_S = 90.0
@@ -26,11 +28,11 @@ def dump(document: dict) -> str:
     return yaml.safe_dump(document, sort_keys=False, default_flow_style=False, width=100)
 
 
-def measure_body(decision: MeasureDecision) -> dict:
+def measure_body(decision: MeasureDecision, naming: Naming) -> dict:
     body: dict = {"name": decision.name, "type": decision.aggregation}
-    # A bare column stays bare, as Cube's own generator writes it. An expression arrives from
-    # `validate_cube` already qualified, since Cube passes multi-column SQL through verbatim.
-    body["sql"] = decision.expression or decision.column
+    # An expression arrives from `validate_cube` already qualified and quoted, since Cube passes
+    # multi-column SQL through verbatim; a bare column is qualified and quoted here.
+    body["sql"] = decision.expression or naming.column(decision.column)
     if decision.description:
         body["description"] = decision.description
     if decision.ai_context:
@@ -38,13 +40,14 @@ def measure_body(decision: MeasureDecision) -> dict:
     return body
 
 
-def apply_cube(body: dict, decision: CubeDecision | None) -> dict:
+def apply_cube(body: dict, decision: CubeDecision | None, naming: Naming) -> dict:
     if decision is None:
         return body
     if decision.description:
         body["description"] = decision.description
 
-    docs = {member.name: member for member in decision.members}
+    # Documentation is keyed by column, so it is found through the member each column became.
+    docs = {naming.member(member.name): member for member in decision.members}
     for dimension in body.get("dimensions", []):
         doc = docs.get(dimension["name"])
         if not doc:
@@ -55,7 +58,7 @@ def apply_cube(body: dict, decision: CubeDecision | None) -> dict:
             dimension["meta"] = {"ai_context": doc.ai_context}
 
     # A measure named after its own column supersedes that dimension: Cube rejects two members
-    # with one name. The primary key is exempt.
+    # with one name, compared as emitted. The primary key is exempt.
     taken = {measure.name for measure in decision.measures}
     body["dimensions"] = [
         dimension
@@ -66,12 +69,14 @@ def apply_cube(body: dict, decision: CubeDecision | None) -> dict:
     existing = {measure["name"] for measure in body.get("measures", [])}
     for measure in decision.measures:
         if measure.name not in existing:
-            body["measures"].append(measure_body(measure))
+            body["measures"].append(measure_body(measure, naming))
     return body
 
 
 def view_body(view: ViewDecision) -> dict:
-    body: dict = {"name": view.name}
+    """A view as `decide.validate_views` emitted it. Never `prefix`: a clash is an explicit
+    alias, so every exposed name is visible in the file."""
+    body: dict = {"name": view.name, "sql_alias": definitions.sql_alias_of(view.name, "view")}
     if view.description:
         body["description"] = view.description
     if view.ai_context:
@@ -80,7 +85,6 @@ def view_body(view: ViewDecision) -> dict:
     body["cubes"] = [
         {
             "join_path": entry.join_path,
-            **({"prefix": True} if entry.prefix else {}),
             "includes": [
                 {"name": member, "alias": aliases[(entry.join_path, member)]}
                 if (entry.join_path, member) in aliases
@@ -97,17 +101,33 @@ def view_body(view: ViewDecision) -> dict:
     return body
 
 
-def build_files(bodies: dict[str, dict], enrichment: Enrichment | None = None) -> dict[str, str]:
-    # Without an enrichment this is the deterministic model.
+def build_files(
+    bodies: dict[str, dict], naming: Naming, enrichment: Enrichment | None = None
+) -> dict[str, str]:
+    """One warehouse's model, one entity per file under its key's folders. Without an
+    enrichment this is the deterministic model."""
     files = {
-        f"cubes/{name}.yml": dump(
-            {"cubes": [apply_cube(deepcopy(body), enrichment and enrichment.cubes.get(name))]}
+        definitions.path_of("cube", body["name"]): dump(
+            {
+                "cubes": [
+                    apply_cube(deepcopy(body), enrichment and enrichment.cubes.get(table), naming)
+                ]
+            }
         )
-        for name, body in bodies.items()
+        for table, body in bodies.items()
     }
     for view in enrichment.views if enrichment else []:
-        files[f"views/{view.name}.yml"] = dump({"views": [view_body(view)]})
+        files[definitions.path_of("view", view.name)] = dump({"views": [view_body(view)]})
     return files
+
+
+def scoped(current: dict[str, str], key: str, files: dict[str, str]) -> dict[str, str]:
+    """`current` with warehouse `key`'s folders replaced by `files`, every other path kept."""
+    folders = (f"cubes/{key}/", f"views/{key}/")
+    return {
+        **{path: text for path, text in current.items() if not path.startswith(folders)},
+        **files,
+    }
 
 
 # --- getting it in front of Cube --------------------------------------------
@@ -116,44 +136,69 @@ def build_files(bodies: dict[str, dict], enrichment: Enrichment | None = None) -
 async def install(
     files: dict[str, str],
     *,
+    scope: str,
     ref: str,
     members: bool = True,
     every_measure: bool = False,
     enrichment: Enrichment | None = None,
 ) -> Validation:
-    """Replace `ref`'s model with `files`, through `refs.save`: compiled and probed on a check
-    ref first, and saved only if Cube compiles it.
+    """Replace warehouse `scope`'s folders on `ref` with `files`, keeping every other path the
+    ref holds, through `refs.save`: compiled and probed on a check ref first, and saved only if
+    Cube compiles it.
 
     Member errors are not fatal, so compilation alone decides whether this lands: a model that
     compiles with fewer measures beats one that breaks at query time. A model Cube refuses is
     kept at its check ref, read-only, and `rejected_at` names it.
 
-    A build waits for the ref's lock rather than being refused. Afterwards a clean draft of the
-    ref is re-read; a dirty one is left stale, so its edits are refused at Save rather than
-    silently written over what the build installed.
+    A build waits for the ref's lock rather than being refused. Afterwards each draft of the ref
+    has the key's folders replaced with what was saved; its rev is re-stamped only if it was the
+    ref's rev just before, so a draft that had fallen behind stays stale, and unsaved edits in
+    other warehouses' folders are kept.
     """
 
     async def probed(_store: ModelStore, at: str) -> Validation:
         return await check(
-            every_measure=every_measure, members=members, enrichment=enrichment, ref=at
+            every_measure=every_measure,
+            members=members,
+            enrichment=enrichment,
+            scope=scope,
+            ref=at,
         )
 
-    def follow(rev: int) -> None:
-        if drafts.exists(ref) and not drafts.changes(ref).dirty:
-            drafts.sync(ref, files, rev)
-
     async with await open_store() as store:
+        # The rev the other warehouses' files were read at: a save landing meanwhile is refused
+        # rather than overwritten with what was read before it.
+        try:
+            was = await store.rev(ref)
+            current = await store.files(ref)
+        except StoreError as exc:
+            if not exc.missing:
+                raise
+            was, current = 0, {}
+
+        def follow(rev: int) -> None:
+            if drafts.exists(ref):
+                drafts.replace_scope(ref, scope, files, rev, was=was)
+
         landed = await refs.save(
             store,
             ref,
-            files,
-            if_rev=None,
+            scoped(current, scope, files),
+            if_rev=was,
             check=probed,
             keep_rejected=True,
             after=follow,
             wait=True,
         )
+    if landed.kind == "changed":
+        raise Moved(
+            f"{ref!r} was saved while this build ran, so nothing was installed — run it again"
+        )
     return landed.validation
+
+
+class Moved(RuntimeError):
+    """The target ref was saved by someone else between reading it and installing."""
 
 
 async def check(
@@ -161,10 +206,13 @@ async def check(
     every_measure: bool = False,
     members: bool = True,
     enrichment: Enrichment | None = None,
+    scope: str = "",
     *,
     ref: str,
 ) -> Validation:
-    # Compile errors from /v1/meta, then queries through /v1/sql.
+    # Compile errors from /v1/meta, then queries through /v1/sql. Members are probed only for
+    # warehouse `scope` when one is given: the others were checked when they were built, and a
+    # build should not fail on a member it did not write.
     try:
         validation = Validation()
 
@@ -182,7 +230,12 @@ async def check(
             # (member, context, executed, query). Compile probes come first, so when a measure
             # fails both ways the plain compile error is the one reported.
             probes: list[tuple[str, str, bool, dict]] = []
-            for entity in catalog.entities:
+            mine = [
+                entity
+                for entity in catalog.entities
+                if not scope or definitions.warehouse_of(entity.name) == scope
+            ]
+            for entity in mine:
                 measures = [member.id for member in entity.members if member.kind == "measure"]
                 # The names meta reports, rather than assuming `<entity>.count` exists: a cube
                 # always has one, a view only if it includes one.
@@ -200,7 +253,7 @@ async def check(
                     view.name: {name: path for path, _, name, _ in exposed_members(view)}
                     for view in enrichment.views
                 }
-                for entity in catalog.entities:
+                for entity in mine:
                     paths = origins.get(entity.name)
                     if not paths:
                         continue

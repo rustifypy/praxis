@@ -3,6 +3,7 @@ import platform
 import re
 
 from .deployment import Deployment
+from .warehouses import Warehouse
 
 CUBE_VERSION = "v1.7.26"
 
@@ -18,6 +19,9 @@ CUBE_TIMEOUT_S = 120.0
 # whichever machine happened to re-pull.
 MODELSTORE_IMAGE = "skshmjn/modelstore:0.2.0"
 CUBE_IMAGE = f"cubejs/cube:{CUBE_VERSION}"
+# Databricks' driver is a JDBC one and runs only in Cube's JDK build, published for amd64 alone.
+CUBE_JDK_IMAGE = f"cubejs/cube:{CUBE_VERSION}-jdk"
+JDK_DRIVERS = frozenset({"databricks-jdbc"})
 
 # Cube Store publishes one architecture per tag and no multi-arch manifest, so a pull for the
 # wrong one fails with "no matching manifest" instead of falling back — the hand-over cannot
@@ -95,7 +99,7 @@ REQUIRED: dict[str, dict[str, str]] = {
         "CUBEJS_DB_DATABRICKS_URL": "a JDBC URL",
         "CUBEJS_DB_DATABRICKS_ACCEPT_POLICY": "the accepted driver licence",
     },
-    # Athena is why `connection.ENV_PREFIXES` has a second entry: its variables are AWS ones
+    # Athena is why `controller.ENV_PREFIXES` has a second entry: its variables are AWS ones
     # rather than database ones, and a query has nowhere to write its result without the output
     # location.
     "athena": {
@@ -117,6 +121,14 @@ REQUIRED: dict[str, dict[str, str]] = {
 # which CUBEJS_DB_* keys a warehouse needs is per-connection, so no fixed set of lines could
 # serve every one of them.
 CREDENTIALS = "# PRAXIS:CREDENTIALS"
+
+# Where `platform: linux/amd64` goes when the JDK image is needed, and nothing otherwise.
+CUBE_PLATFORM = "# PRAXIS:CUBE_PLATFORM"
+
+# The data source Cube requires to exist. Declared by type alone: no cube names it (every
+# generated cube carries `data_source: <key>`), and a type is all Cube needs to start.
+DEFAULT_SOURCE = "default"
+DEFAULT_TYPE = "postgres"
 
 # Cube's config, shipped as an inline compose config rather than baked into an image of ours —
 # so the hand-over needs no registry but Docker Hub. A block for the same reason as the
@@ -201,8 +213,9 @@ SEMANTIC = """\
 # pre-aggregations — the portal reads the warehouse through the production Cube instead, and
 # builds no pre-aggregations. There is deliberately no port here that must never be exposed.
 #
-# To move the published port, change the left-hand number only. A driver whose Cube build needs
-# the JDK (Databricks) runs `cubejs/cube:VERSION-jdk` with `platform: linux/amd64`.
+# To move the published port, change the left-hand number only. A warehouse whose Cube driver
+# needs the JDK (Databricks) runs `cubejs/cube:VERSION-jdk` with `platform: linux/amd64` — on an
+# arm machine that emulates Cube for every warehouse, not only that one.
 #
 # The images were chosen for the architecture this file was generated on. Cube Store publishes
 # one architecture per tag with no multi-arch manifest, so running this on a machine of the
@@ -216,7 +229,8 @@ name: praxis-semantic
 
 x-cube-env: &cube-env
   CUBEJS_API_SECRET: ${CUBEJS_API_SECRET}
-  # The warehouse, as it was configured in the portal.
+  # Every warehouse, as configured in the portal. Each one's variables carry its key
+  # (`CUBEJS_DS_<KEY>_…`), and `default` is declared by type alone because Cube requires it.
   # PRAXIS:CREDENTIALS
   CUBEJS_CUBESTORE_HOST: cubestore
   CUBEJS_CUBESTORE_PORT: "3030"
@@ -242,8 +256,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      # The git repo, the worktrees and the model snapshots. This is the source of truth for
-      # every data model you have — back it up.
+      # Every ref's model snapshots. This is the source of truth for every data model you
+      # have — back it up.
       - model:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"]
@@ -254,6 +268,7 @@ services:
 
   cube-api:
     image: ${CUBE_IMAGE}
+    # PRAXIS:CUBE_PLATFORM
     restart: unless-stopped
     # The store bootstraps the volume first: with no snapshot and no revision on disk, Cube's
     # repository_factory has nothing to serve.
@@ -346,29 +361,55 @@ def missing(driver: str, credentials: dict[str, str]) -> list[str]:
     ]
 
 
-def semantic(deployment: Deployment) -> str:
+def decorate(key: str, name: str) -> str:
+    """`CUBEJS_DB_HOST` as warehouse `key` spells it: `CUBEJS_DS_<KEY>_DB_HOST`. Cube's own rule
+    for a data source's variables, and the one place this side knows it."""
+    return f"CUBEJS_DS_{key.upper()}_{name.removeprefix('CUBEJS_')}"
+
+
+def credential_lines(warehouses: list[Warehouse]) -> list[str]:
+    """The environment for every warehouse, each decorated with its key.
+
+    Every value is quoted, and quoted as JSON because YAML's double-quoted style takes the same
+    escapes: a service-account key is a JSON object, whose bare `{` would parse as a YAML flow
+    mapping, and a certificate is several lines, which is not a scalar at all. Both reach the
+    container intact through `"...\\n..."` — YAML unescapes it and Cube reads real newlines.
+    Then `$` doubles, because compose interpolates its own variables after parsing the YAML, so
+    a password containing one would otherwise arrive truncated with a warning about an
+    environment nobody set."""
+
+    def line(name: str, value: str) -> str:
+        return f"{name}: {json.dumps(value).replace('$', '$$')}"
+
+    sources = ",".join([DEFAULT_SOURCE, *(found.key for found in warehouses)])
+    lines = [line("CUBEJS_DATASOURCES", sources), line("CUBEJS_DB_TYPE", DEFAULT_TYPE)]
+    for found in warehouses:
+        lines.append(line(decorate(found.key, "CUBEJS_DB_TYPE"), found.driver))
+        lines += [
+            line(decorate(found.key, name), value)
+            for name, value in found.credentials.items()
+            if name != "CUBEJS_DB_TYPE"
+        ]
+    return lines
+
+
+def semantic(deployment: Deployment, warehouses: list[Warehouse]) -> str:
+    """The semantic layer's compose file, with every warehouse row — a `removing` one included,
+    since a ref may still hold cubes naming it until the removal finishes."""
+    jdk = any(found.driver in JDK_DRIVERS for found in warehouses)
     return render(
         SEMANTIC,
         {
             "CUBEJS_API_SECRET": deployment.api_secret,
             "MODELSTORE_SERVICE_TOKEN": deployment.store_token,
             "MODELSTORE_IMAGE": MODELSTORE_IMAGE,
-            "CUBE_IMAGE": CUBE_IMAGE,
+            "CUBE_IMAGE": CUBE_JDK_IMAGE if jdk else CUBE_IMAGE,
             "CUBESTORE_IMAGE": CUBESTORE_IMAGE,
             "CUBE_TIMEOUT_S": f"{CUBE_TIMEOUT_S:.0f}",
         },
-        # Every value is quoted, and quoted as JSON because YAML's double-quoted style takes the
-        # same escapes: a service-account key is a JSON object, whose bare `{` would parse as a
-        # YAML flow mapping, and a certificate is several lines, which is not a scalar at all.
-        # Both reach the container intact through `"...\n..."` — YAML unescapes it and Cube reads
-        # real newlines. Then `$` doubles, because compose interpolates its own variables after
-        # parsing the YAML, so a password containing one would otherwise arrive truncated with a
-        # warning about an environment nobody set.
         blocks={
-            CREDENTIALS: [
-                f"{key}: {json.dumps(value).replace('$', '$$')}"
-                for key, value in deployment.credentials.items()
-            ],
+            CREDENTIALS: credential_lines(warehouses),
+            CUBE_PLATFORM: ["platform: linux/amd64"] if jdk else [],
             # Doubled for the same reason, and a block for the same reason: compose interpolates
             # the config's content too, so the `$` anchoring SAFE_REF would arrive as a warning
             # about an environment nobody set and a regex that matches the wrong things.

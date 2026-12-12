@@ -1,114 +1,75 @@
-"""The twelve onboarding routes, in the order the work happens.
+"""The onboarding routes, in the order the work happens.
 
-Connecting is **two steps**, and the portal cannot do the middle one: `POST /connection` stores
-credentials and mints secrets with no addresses, someone runs the compose file the hand-over
-renders, and `PUT /deployment` receives the addresses and checks each before storing. Building the
-model is what finishes it.
+Connecting is **two steps**, and the portal cannot do the middle one: `POST /warehouses` stores a
+warehouse's credentials (minting the deployment's secrets with the first), someone runs the
+compose file the hand-over renders, and `PUT /deployment` receives the addresses and checks each
+before storing. Building the model is what finishes it.
 
-Two prefixes, because the nouns are two: `/api/connection` and `/api/deployment` are the
-deployment, `/api/pipeline` is the model being built out of it.
+Two routers, because the nouns are two: `/deployment` and `/warehouses` are what is deployed,
+`/pipeline` is the model being built out of it.
 
-**Order is load-bearing on the pipeline router.** `POST /{stage}` is as broad as a path parameter
-gets, so it must stay below `/tables` and `/job` — registered first it would answer for both.
-`test_surface.py` asserts that; it still has to read as deliberate.
+**Order is load-bearing on the pipeline router.** `POST /{key}/{stage}` is as broad as two path
+parameters get, so it must stay below `/job` and `/job/stream`. `test_surface.py` asserts that;
+it still has to read as deliberate.
 """
-
-import secrets
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
-from ...core import deployenv
+from ...core import deployenv, warehouses
 from ...core import deployment as connection
 from ...core import jobs as job_runner
-from ...core.deployment import Deployment
+from ...core.warehouses import Warehouse
 from ...modelstore.modelgen.evidence import STAGES
 from ..support import state
 from ..support.stream import sse
 from . import controller, reachable
-from .controller import COMPOSE_FILE, RENDERERS
+from .controller import COMPOSE_FILE, SERVICES
 from .dto import (
     Addresses,
     Cancelled,
     Closure,
-    EditConnection,
+    EditWarehouse,
     JobSnapshot,
-    NewConnection,
+    NewWarehouse,
     StageRequest,
     TableCatalog,
 )
 
 router = APIRouter(prefix="/api/onboarding")
 
-# The model being built out of the connection. Its own router so `POST /{stage}` cannot reach
-# past `/pipeline`, where a single `/api` prefix would have let it answer for `/connection`.
+# The model being built out of a warehouse. Its own router so `POST /{key}/{stage}` cannot reach
+# past `/pipeline`.
 pipeline = APIRouter(prefix="/api/onboarding/pipeline")
-
-
-@router.get("/connection")
-async def get_connection(request: Request) -> dict | None:
-    found = await connection.current()
-    if found is None:
-        return None
-    return await controller.view(request, found, await connection.steps())
-
-
-@router.post("/connection")
-async def connect(body: NewConnection, request: Request) -> dict:
-    # Nothing is running after this: the addresses arrive later from whoever ran the compose
-    # file, which is the whole reason connecting is two steps.
-    state.idle(request.app)
-    driver = body.driver.strip()
-    if not driver:
-        raise HTTPException(400, "pick the kind of database this is")
-
-    credentials = {**controller.envs(body.values), "CUBEJS_DB_TYPE": driver}
-    if owed := deployenv.missing(driver, credentials):
-        raise HTTPException(400, f"still needs {', '.join(owed)}")
-
-    built = Deployment(
-        api_secret=secrets.token_urlsafe(36),
-        store_token=secrets.token_urlsafe(32),
-        sandbox_token=secrets.token_urlsafe(32),
-        driver=driver,
-        description=body.description,
-        credentials=credentials,
-    )
-    await connection.save(built)
-    state.reloaded(request.app)
-    return await controller.view(request, built, steps={})
-
-
-@router.patch("/connection")
-async def edit(body: EditConnection, request: Request) -> dict:
-    deployment = await controller.find()
-    merged = None
-    if body.values:
-        state.idle(request.app)
-        merged = {**deployment.credentials, **controller.envs(body.values)}
-
-    await connection.patch(description=body.description, credentials=merged)
-    state.reloaded(request.app)
-    return await controller.read(request)
-
-
-@router.post("/connection/probe")
-async def probe_now(request: Request) -> dict:
-    # Probe now, ignoring HEALTH_TTL_S.
-    state.reloaded(request.app)
-    return await controller.read(request)
 
 
 # --- the deployment ----------------------------------------------------------
 
 
+@router.get("/deployment")
+async def get_deployment(request: Request) -> dict | None:
+    """Addresses, what answers, what the running deployment owes, the default ref and every
+    warehouse. None before the first warehouse is added."""
+    found = await connection.current()
+    if found is None:
+        return None
+    return await controller.view(request, found)
+
+
+@router.post("/deployment/probe")
+async def probe_now(request: Request) -> dict:
+    # Probe now, ignoring HEALTH_TTL_S.
+    state.reloaded(request.app)
+    return await controller.read_view(request)
+
+
 @router.get("/deployment/{service}/compose")
 async def compose(service: str) -> Response:
+    """The compose file for one service, credentials included, as a download. No side effects."""
     try:
-        if service not in RENDERERS:
-            raise HTTPException(404, f"no such service {service!r} — one of {', '.join(RENDERERS)}")
-        deployment = await controller.find()
-        text = RENDERERS[service](deployment)
+        if service not in SERVICES:
+            raise HTTPException(404, f"no such service {service!r} — one of {', '.join(SERVICES)}")
+        text = await controller.render(service, await controller.find())
         return Response(
             text,
             media_type="application/yaml",
@@ -140,28 +101,131 @@ async def deployed(body: Addresses, request: Request) -> dict:
     state.reloaded(request.app)
     return {
         "checked": {service: result.as_dict() for service, result in checked.items()},
-        "connection": await controller.read(request),
+        "deployment": await controller.read_view(request),
     }
 
 
-# --- building the model ------------------------------------------------------
+# --- warehouses --------------------------------------------------------------
 
 
-@pipeline.get("/tables", response_model=TableCatalog)
-async def read_tables() -> TableCatalog:
+@router.get("/warehouses")
+async def list_warehouses() -> list[dict]:
+    """Every warehouse, with its last check, the refs holding it, the ref it was last built on,
+    and its steps."""
+    return await controller.listed()
+
+
+@router.post("/warehouses")
+async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
+    """Add a warehouse; the first one creates the deployment and mints its secrets. Starts
+    nothing: the running deployment learns of it when the hand-over is run again."""
+    state.idle(request.app)
+    key = body.key.strip()
+    if refusal := warehouses.valid_key(key):
+        raise HTTPException(400, refusal)
+    driver = controller.checked_driver(body.driver)
+    existing = await warehouses.get(key)
+    if existing is not None:
+        raise HTTPException(
+            409,
+            f"removal of {key!r} is incomplete — retry it"
+            if existing.removing
+            else f"there is already a warehouse {key!r}",
+        )
+    if len(await warehouses.listed()) >= warehouses.MAX_WAREHOUSES:
+        raise HTTPException(409, "this version connects one warehouse")
+
+    credentials = controller.envs(body.values)
+    if owed := deployenv.missing(driver, credentials):
+        raise HTTPException(400, f"still needs {', '.join(owed)}")
+
+    await connection.ensure()
+    await warehouses.add(
+        Warehouse(
+            key=key,
+            driver=driver,
+            label=body.label.strip(),
+            description=body.description,
+            credentials=credentials,
+        )
+    )
+    await connection.mark_pending(key)
+    state.reloaded(request.app)
+    return await controller.read_view(request)
+
+
+@router.patch("/warehouses/{key}")
+async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dict:
+    """Label, description and settings. A changed setting resets the check and marks the key
+    pending, since the running deployment still has the old one.
+
+    A new driver is a different database: its settings replace the stored ones rather than
+    merging, and every step, cached table and check goes with the old one. Refused once the
+    warehouse is modelled, because every name and quoted identifier was decided for its driver.
+    """
+    found = await controller.found_warehouse(key)
+    if found.removing:
+        raise HTTPException(409, f"warehouse {key!r} is being removed")
+    credentials = None
+    driver = None
+    if body.driver is not None and body.driver.strip() != found.driver:
+        if found.modelled:
+            raise HTTPException(
+                409,
+                f"warehouse {key!r} is modelled, so its driver is fixed — remove it and add it "
+                "again to change the kind of database",
+            )
+        state.idle(request.app)
+        driver = controller.checked_driver(body.driver)
+        credentials = controller.envs(body.values)
+        if owed := deployenv.missing(driver, credentials):
+            raise HTTPException(400, f"still needs {', '.join(owed)}")
+    elif body.values:
+        state.idle(request.app)
+        credentials = {**found.credentials, **controller.envs(body.values)}
+
+    await warehouses.update(
+        key,
+        label=body.label.strip() if body.label is not None else None,
+        description=body.description,
+        driver=driver,
+        credentials=credentials,
+    )
+    if driver is not None:
+        await warehouses.reset(key)
+    elif credentials is not None:
+        await warehouses.forget_check(key)
+    if credentials is not None:
+        await connection.mark_pending(key)
+    state.reloaded(request.app)
+    return await controller.read_view(request)
+
+
+@router.post("/warehouses/{key}/check")
+async def check_warehouse(key: str) -> dict:
+    """Whether the running Cube reaches the warehouse, recorded as its last check. A check that
+    passes after the key was marked pending is what settles the pending Apply."""
+    return await controller.check(key)
+
+
+@router.get("/warehouses/{key}/tables", response_model=TableCatalog)
+async def read_tables(key: str) -> TableCatalog:
     """The warehouse's tables as the `read` stage cached them, one row per table for the picker.
     Never opens the database: this is answered on every page build and on every checkbox tick."""
-    return await controller.cached_tables()
+    return await controller.cached_tables(key)
 
 
-@pipeline.post("/tables/closure", response_model=Closure)
-async def read_closure(body: StageRequest) -> Closure:
+@router.post("/warehouses/{key}/closure", response_model=Closure)
+async def read_closure(key: str, body: StageRequest) -> Closure:
     """The tables a selection drags in through its joins, plus what it cannot join at all.
     404 when that schema has not been read — there is nothing cached to close over."""
-    found = await controller.close_over(body.schema_name, body.tables)
+    found = await controller.close_over(key, body.schema_name, body.tables)
     if found is None:
         raise HTTPException(404, f"schema {body.schema_name!r} has not been read")
     return found
+
+
+# --- building the model ------------------------------------------------------
 
 
 @pipeline.get("/job", response_model=JobSnapshot)
@@ -187,14 +251,18 @@ async def stream_job(request: Request) -> StreamingResponse:
 
 
 # Below every fixed-segment route above it. See the module docstring.
-@pipeline.post("/{stage}", response_model=JobSnapshot)
-async def run_stage(stage: str, body: StageRequest, request: Request) -> JobSnapshot:
-    """Start one stage as a job and answer with its snapshot as soon as the job exists.
-    404 for a name that is not one of the four stages, and 409 when a job is already running —
-    one at a time, machine-wide."""
+@pipeline.post("/{key}/{stage}", response_model=JobSnapshot)
+async def run_stage(key: str, stage: str, body: StageRequest, request: Request) -> JobSnapshot:
+    """Start one stage for one warehouse as a job, on `ref` (blank: the default ref), and answer
+    with its snapshot as soon as the job exists. 404 for a name that is not one of the four
+    stages or a warehouse that does not exist, and 409 when a job is already running — one at a
+    time, machine-wide."""
     if stage not in STAGES:
         raise HTTPException(404, f"no such stage {stage!r} — one of {', '.join(STAGES)}")
+    await controller.found_warehouse(key)
     try:
-        return await controller.start(request.app, stage, body.schema_name, body.tables)
+        return await controller.start(
+            request.app, key, stage, body.schema_name, body.tables, body.ref
+        )
     except job_runner.Busy as exc:
         raise HTTPException(409, f"a job is already running — {exc}") from None

@@ -1,5 +1,5 @@
 /**
- * The connection, its deployment, the model-building pipeline and the model. A job is
+ * The deployment, its warehouses, the model-building pipeline and the model. A job is
  * subscribed to, not awaited, so a page refresh re-attaches instead of losing progress.
  */
 
@@ -42,33 +42,74 @@ interface StepRecord {
   error?: string;
 }
 
-export interface SourceRow {
-  /** The database this connection opens, or the driver's name when it has none. */
+/** The last time the running Cube was asked to query a warehouse. Empty: never asked. */
+export interface WarehouseCheck {
+  status?: "running" | "ok" | "failed";
+  detail?: string;
+  started_at?: number;
+  finished_at?: number;
+}
+
+/** One warehouse. Every field but its credential values. */
+export interface WarehouseRow {
+  /** Short and permanent: the folder its model lives in and the prefix of every name. */
+  key: string;
+  /** Shown in place of the key; the key itself when none was given. */
   label: string;
   description: string;
   driver: string;
+  credential_keys: string[];
+  /** Half removed: its folders or its row are still there. Retrying finishes it. */
+  removing: boolean;
+  /** Its cubes have been built at least once, which fixes its driver. */
+  modelled: boolean;
+  steps: Partial<Record<StepName, StepRecord>>;
+  last_check: WarehouseCheck;
+  /** The ref the last build targeted. */
+  built_on: string;
+  /** Every ref holding this warehouse's folders. */
+  refs: string[];
+  /** On the default ref. */
+  cubes: string[];
+  views: string[];
+}
+
+/** Why a key is owed a re-run of the semantic hand-over. */
+export interface Pending {
+  since?: number;
+  removed?: boolean;
+}
+
+export interface DeploymentRow {
   /** The model store's address, which also proxies Cube; "" until deployed. */
   store_url: string;
   /** Where the agent runs Python, or "". Optional, and not part of `deployed`. */
   sandbox_url: string;
-  credential_keys: string[];
-  steps: Partial<Record<StepName, StepRecord>>;
   /** Whether the semantic layer's address is set — told, not arranged, by the portal. */
   deployed: boolean;
   /** Both addresses **and** a model in the store: whether the wizard is still owed. */
   onboarded: boolean;
+  /** What a chat, a dashboard and a build use when they name no ref. */
+  default_ref: string;
+  /** Warehouses changed since the running deployment was last checked against them. */
+  pending_apply: Record<string, Pending>;
+  warehouses: WarehouseRow[];
   health: Reached;
   /** What Cube is serving now, from /v1/meta; `steps` is only what this portal did. */
   serving: { cubes: number; views: string[]; described: number } | null;
   /** Why `serving` is null: a stopped container and a model that won't compile look alike. */
   serving_state: ServingState;
-  /** What the model store holds, so a disagreement with `serving` is visible. */
-  cubes: string[];
-  views: string[];
   /** Why the model store did not answer, or "". */
   store_error: string;
   /** Why the sandbox is unavailable, or "". Never fatal. */
   sandbox_reason: string;
+}
+
+/** What a page names the deployment by: its warehouse, while there is one. */
+export function deploymentName(source: DeploymentRow): string {
+  const [first, ...rest] = source.warehouses;
+  if (!first) return "No warehouse";
+  return rest.length ? `${source.warehouses.length} warehouses` : first.label;
 }
 
 interface TableInfo {
@@ -169,6 +210,9 @@ export interface JobEvent {
 
 export interface JobState {
   id: string | null;
+  /** The warehouse a build job is for, and the ref it writes. */
+  key?: string;
+  ref?: string;
   steps?: string[];
   current?: string;
   started_at?: number;
@@ -181,28 +225,45 @@ const post = (path: string, body?: unknown) =>
   json(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 
 
-/** The connection, or null before one has been made. */
-export const connection = () => json<SourceRow | null>("/api/onboarding/connection");
-export const tables = () => json<TableCache>("/api/onboarding/pipeline/tables");
+/** The deployment, or null before the first warehouse has been added. */
+export const deployment = () => json<DeploymentRow | null>("/api/onboarding/deployment");
+/** The tables `read` cached for one warehouse. */
+export const tables = (key: string) =>
+  json<TableCache>(`/api/onboarding/warehouses/${encodeURIComponent(key)}/tables`);
 
 /** The compiled model for one ref; blank is the default ref. */
 export const model = (ref = "") =>
   json<ServedModel>(`/api/ide/model?ref=${encodeURIComponent(ref)}`);
 
 /** Probe now rather than waiting out the server's 15s health cache. */
-export const probe = () => post("/api/onboarding/connection/probe") as Promise<SourceRow>;
+export const probe = () => post("/api/onboarding/deployment/probe") as Promise<DeploymentRow>;
 
-/** Store the credentials and mint the secrets. **Starts nothing.** Resets steps and cached
- *  tables, since they describe the previous database. */
-export const connect = (body: {
+export interface NewWarehouse {
+  key: string;
+  label: string;
   description: string;
   driver: string;
   values: Record<string, string>;
-}) => post("/api/onboarding/connection", body) as Promise<SourceRow>;
+}
 
-/** Credentials only. Invalidates nothing: a changed host may be the same database moved. */
-export const edit = (body: { description?: string; values?: Record<string, string> }) =>
-  json<SourceRow>("/api/onboarding/connection", { method: "PATCH", body: JSON.stringify(body) });
+/** Store a warehouse's settings; the first one mints the deployment's secrets. **Starts
+ *  nothing**: the running deployment learns of it when the hand-over is run again. */
+export const addWarehouse = (body: NewWarehouse) =>
+  post("/api/onboarding/warehouses", body) as Promise<DeploymentRow>;
+
+/** A blank value keeps what is stored. A changed setting is owed a re-run of the hand-over. */
+export const editWarehouse = (
+  key: string,
+  body: { label?: string; description?: string; values?: Record<string, string> },
+) =>
+  json<DeploymentRow>(`/api/onboarding/warehouses/${encodeURIComponent(key)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+
+/** Whether the running Cube can query the warehouse. Passing settles a pending hand-over. */
+export const checkWarehouse = (key: string) =>
+  post(`/api/onboarding/warehouses/${encodeURIComponent(key)}/check`) as Promise<WarehouseCheck>;
 
 export type Service = "semantic" | "sandbox";
 
@@ -223,19 +284,28 @@ export interface Reached {
 /** Step two of connecting. Each address is checked before it is stored; `checked` says which
  *  failed and why. */
 export const deployed = (body: { store_url?: string; sandbox_url?: string }) =>
-  json<{ checked: Partial<Record<Service, Reached>>; connection: SourceRow }>("/api/onboarding/deployment", {
+  json<{ checked: Partial<Record<Service, Reached>>; deployment: DeploymentRow }>("/api/onboarding/deployment", {
     method: "PUT",
     body: JSON.stringify(body),
   });
 
-export const closure = (schema_name: string, tables: string[]) =>
-  post("/api/onboarding/pipeline/tables/closure", { schema_name, tables }) as Promise<Closure>;
+export const closure = (key: string, schema_name: string, tables: string[]) =>
+  post(`/api/onboarding/warehouses/${encodeURIComponent(key)}/closure`, {
+    schema_name,
+    tables,
+  }) as Promise<Closure>;
 
-/** Start one action. Answers as soon as the job exists, not when it finishes. */
+/** Start one stage for one warehouse. Answers as soon as the job exists, not when it finishes.
+ *  A blank ref is the default ref; the build replaces only that warehouse's folders on it. */
 export const runStage = (
+  key: string,
   stage: StageName,
-  body: { schema_name?: string; tables?: string[] | null } = {},
-) => post(`/api/onboarding/pipeline/${stage}`, body) as Promise<JobState>;
+  body: { schema_name?: string; tables?: string[] | null; ref?: string } = {},
+) =>
+  post(
+    `/api/onboarding/pipeline/${encodeURIComponent(key)}/${stage}`,
+    body,
+  ) as Promise<JobState>;
 
 export const job = () => json<JobState>("/api/onboarding/pipeline/job");
 export const cancelJob = () =>
@@ -263,6 +333,10 @@ export interface RefInfo {
   rev: number;
   /** The draft on this machine differs from what is saved. */
   dirty: boolean;
+  /** The warehouses whose folders this ref holds. */
+  warehouses: string[];
+  /** Model files outside every warehouse's folders. Cube still compiles them. */
+  stray: string[];
   uses: RefUses;
 }
 
@@ -438,14 +512,14 @@ export function watchJob(onEvent: (event: JobEvent) => void): () => void {
 
 /** The model in one phrase. Uses `serving_state`, since a null `serving` can't tell a compile
  *  failure from a stopped container. */
-export function servingNote(source: SourceRow): string {
+export function servingNote(source: DeploymentRow): string {
   return source.serving_state === "ok" && source.serving
     ? servingSummary(source.serving)
     : SERVING_NOTE[source.serving_state as Exclude<ServingState, "ok">];
 }
 
 /** "11 cubes, 3 views, all described". */
-function servingSummary(serving: NonNullable<SourceRow["serving"]>): string {
+function servingSummary(serving: NonNullable<DeploymentRow["serving"]>): string {
   const total = serving.cubes + serving.views.length;
   const parts = [`${serving.cubes} cube${serving.cubes === 1 ? "" : "s"}`];
   if (serving.views.length) {
@@ -463,7 +537,7 @@ function servingSummary(serving: NonNullable<SourceRow["serving"]>): string {
   return parts.join(", ");
 }
 
-export function healthOf(source: SourceRow): {
+export function healthOf(source: DeploymentRow): {
   tone: "ok" | "warn" | "bad";
   label: string;
 } {

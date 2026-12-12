@@ -112,6 +112,26 @@ def adopt(ref: str, content: dict[str, str], rev: int) -> Origin:
     return stamped
 
 
+def replace_scope(ref: str, key: str, content: dict[str, str], rev: int, *, was: int) -> None:
+    """After a save that replaced warehouse `key`'s folders on the ref (a build, or a removal):
+    the draft's copies of those folders, in `origin/` and `model/`, become `content`; every
+    other path, unsaved edits included, is kept.
+
+    The rev is re-stamped only if the draft was at `was`, the ref's rev just before that save.
+    A draft that had already fallen behind stays stale, so its edits are refused at Save rather
+    than written over what this save installed."""
+    root = _dir(ref)
+    folders = (f"cubes/{key}/", f"views/{key}/")
+    for tree in ("origin", "model"):
+        current = _tree(root / tree)
+        kept = {path: text for path, text in current.items() if not path.startswith(folders)}
+        _replace(root / tree, {**kept, **content})
+    found = origin_at(ref)
+    if found is not None and found.rev == was:
+        stamped = Origin(ref, rev, time.time())
+        _write(root / MARKER, json.dumps(stamped.__dict__, indent=2) + "\n")
+
+
 def files(ref: str) -> dict[str, str]:
     return _tree(_dir(ref) / "model")
 

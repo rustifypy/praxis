@@ -15,7 +15,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from ...core import boards, transcript
+from ...core import boards, transcript, warehouses
 from ...core import refs as ref_rows
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
@@ -143,15 +143,18 @@ async def list_refs() -> dict:
     """The store's refs, labelled from this machine's rows. The store is the list: a ref with no
     row is shown under its name. Throwaways are left out, except the `check-` refs a build kept
     because Cube refused their model, which are listed apart."""
+    rows = {found.key for found in await warehouses.listed()}
     async with controller.store() as store:
         found = await store.refs()
         default = await store.resolve("")
+        trees = {ref.name: (await store.tree(ref.name))[1] for ref in found if not hidden(ref.name)}
     labels = await ref_rows.rows()
     out = []
     for ref in found:
         if hidden(ref.name):
             continue
         row = labels.get(ref.name)
+        paths = trees[ref.name]
         out.append(
             {
                 "name": ref.name,
@@ -161,6 +164,9 @@ async def list_refs() -> dict:
                 "default": ref.name == default,
                 "rev": ref.rev,
                 "dirty": drafts.exists(ref.name) and drafts.changes(ref.name).dirty,
+                # Which warehouses it holds, and files outside every warehouse's folders.
+                "warehouses": sorted(definitions.warehouses_in(paths)),
+                "stray": definitions.stray(paths, rows),
                 "uses": await controller.uses(ref.name, is_default=ref.name == default),
             }
         )

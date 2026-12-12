@@ -13,8 +13,31 @@ how anything works.
 ### What a deployment is
 
 **Deployment**:
-The one connected database, together with the addresses that serve it. There is exactly one.
+The addresses that serve the model and the secrets they share, together with every **Warehouse**
+the model reads. There is exactly one.
 _Avoid_: source, connection, environment, instance
+
+**Warehouse**:
+One database the model reads, with its settings. A deployment holds one or more; this version
+connects one. Its cubes are Cube's data source of the same name.
+_Avoid_: source, data source, connection, database — "data source" is Cube's word for what a
+warehouse is declared as, and the other three each meant the whole deployment once
+
+**Key**:
+A warehouse's short, permanent name: a lowercase letter and up to nine more letters or digits.
+It is the folder its model lives in (`cubes/<key>/`, `views/<key>/`), the start of every cube and
+view name (`<key>_orders`), and the data source those cubes declare. Fixed once stored, because
+every saved query names it.
+_Avoid_: id, slug, name — the **Label** is the name a person reads
+
+**Label**:
+What a warehouse or a ref is called on screen. Free to change; nothing refers to it.
+_Avoid_: title, display name
+
+**Pending**:
+A warehouse whose settings changed after the running deployment last proved it could query it.
+Settled by a check that passes; the fix is to run the semantic hand-over again.
+_Avoid_: unapplied, dirty, out of date
 
 **Semantic deployment**:
 The model store and the Cube behind it, reached at a single address. Cube has no address of its
@@ -22,7 +45,8 @@ own.
 _Avoid_: Cube, the cube service, the semantic service
 
 **Store**:
-The model store: owner of the data model's files and their history, and the only door to Cube.
+The model store: owner of the data model's files, every ref of them, and the only door to Cube.
+It keeps no history: a ref holds its current model and nothing earlier.
 _Avoid_: repo, model service, registry
 
 The word points at two sizes of thing, and both are correct. **A Store** is the service — one of

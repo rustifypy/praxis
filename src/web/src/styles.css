@@ -4685,6 +4685,10 @@ textarea {
   color: var(--bad);
 }
 
+.editor-note.warn {
+  border-color: var(--warn);
+}
+
 /* No flex-basis: in a column it would set the height. */
 .editor-diff {
   margin: 0;
@@ -5399,6 +5403,14 @@ textarea {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A warehouse's folder, shown once a group spans more than one, or holds a stray flat file. */
+.tree-folder {
+  padding: var(--space-1) var(--space-2) 0;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
 }
 
 /* Styled by name, not container, so a button added to a tree row later does not inherit it. */

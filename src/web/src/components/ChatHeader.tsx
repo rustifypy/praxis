@@ -1,5 +1,5 @@
-import type { SourceRow } from "../sources";
-import { healthOf, servingNote } from "../sources";
+import type { DeploymentRow } from "../sources";
+import { deploymentName, healthOf, servingNote } from "../sources";
 
 /** What this conversation is querying, in one line; the chip links to the data page. */
 export function ChatHeader({
@@ -8,7 +8,7 @@ export function ChatHeader({
   cubeUrl,
   onShowData,
 }: {
-  source: SourceRow | null;
+  source: DeploymentRow | null;
   /** The connection has not been read yet, which is not the same as there being none. */
   reading: boolean;
   cubeUrl: string;
@@ -29,7 +29,7 @@ export function ChatHeader({
       <header className="chat-head">
         <button className="src-chip warn" onClick={onShowData}>
           <span className="health-dot warn" />
-          <span className="src-chip-name">No database connected</span>
+          <span className="src-chip-name">No warehouse connected</span>
           <span className="src-chip-meta">
             {cubeUrl
               ? `${cubeUrl.replace(/^https?:\/\//, "")} — connect one`
@@ -44,9 +44,9 @@ export function ChatHeader({
 
   return (
     <header className="chat-head">
-      <button className="src-chip" onClick={onShowData} title="Manage the data source">
+      <button className="src-chip" onClick={onShowData} title="Manage the data">
         <span className={`health-dot ${health.tone}`} />
-        <span className="src-chip-name">{source.label}</span>
+        <span className="src-chip-name">{deploymentName(source)}</span>
         <span className="src-chip-meta">{servingNote(source)}</span>
       </button>
     </header>

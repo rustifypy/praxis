@@ -7,15 +7,18 @@ import { JobProgress } from "./JobProgress";
 import { TablePicker } from "./TablePicker";
 
 /**
- * Building the data model, for onboarding and the data page's Rebuild. Stages are queued here
- * and started one per finished job, since the server refuses a stage before its predecessor.
+ * Building one warehouse's model, for onboarding and the data page's Rebuild. Stages are queued
+ * here and started one per finished job, since the server refuses a stage before its
+ * predecessor. Every stage writes the default ref, and only this warehouse's folders on it.
  */
 export function BuildModel({
+  warehouse,
   job,
   rebuilding,
   onJob,
   onRunning,
 }: {
+  warehouse: string;
   job: JobState | null;
   rebuilding: boolean;
   onJob: (job: JobState) => void;
@@ -44,13 +47,13 @@ export function BuildModel({
     async (stage: StageName, body: { schema_name?: string; tables?: string[] | null } = {}) => {
       setError("");
       try {
-        onJob(await api.runStage(stage, body));
+        onJob(await api.runStage(warehouse, stage, body));
       } catch (err) {
         setError(String(err instanceof Error ? err.message : err));
         setQueue([]);
       }
     },
-    [onJob],
+    [warehouse, onJob],
   );
 
   // Read on arrival. `asked`, not `catalog`: an empty database would be re-read forever.
@@ -59,7 +62,7 @@ export function BuildModel({
     asked.current = true;
     void (async () => {
       try {
-        const current = await api.tables();
+        const current = await api.tables(warehouse);
         setCatalog(current);
         if (!current.read) await run("read");
       } catch (err) {
@@ -73,7 +76,7 @@ export function BuildModel({
     settled.current = job.id ?? "";
     const stage = job.steps?.[0] ?? "";
 
-    void api.tables().then(setCatalog).catch(() => {});
+    void api.tables(warehouse).then(setCatalog).catch(() => {});
 
     if (job.error) {
       setQueue([]);
@@ -142,14 +145,16 @@ export function BuildModel({
       ) : (
         <>
           <TablePicker
+            warehouse={warehouse}
             catalog={catalog}
             busy={running}
             label="Build the model from {n} tables"
             confirm={
               rebuilding
-                ? "Rebuilding saves a new model to the default ref, replacing every file in it. " +
-                  "There is no history to restore it from, so hand edits there are overwritten. " +
-                  "Continue?"
+                ? "Rebuilding saves a new model for this warehouse to the default ref, replacing " +
+                  "its files there. Other warehouses' files are left as they are. There is no " +
+                  "history to restore from, so hand edits to this warehouse's files are " +
+                  "overwritten. Continue?"
                 : ""
             }
             extra={

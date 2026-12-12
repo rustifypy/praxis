@@ -16,7 +16,7 @@ import { Welcome } from "./components/Welcome";
 import { applyEvent, buildTranscript } from "./events";
 import { useHash } from "./hooks";
 import * as sourcesApi from "./sources";
-import type { JobState, SourceRow } from "./sources";
+import type { DeploymentRow, JobState } from "./sources";
 import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
 import { lazyPart } from "./components/Stale";
 
@@ -73,7 +73,9 @@ export default function App() {
     : null;
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [dashboards, setDashboards] = useState<DashboardRow[]>([]);
-  const [source, setSource] = useState<SourceRow | null>(null);
+  const [source, setSource] = useState<DeploymentRow | null>(null);
+  // One warehouse in this version; the data page and its drawer are about it.
+  const warehouse = source?.warehouses[0];
   const [job, setJob] = useState<JobState | null>(null);
   // Reported by `BuildModel`: the gap between stages is invisible from here.
   const [building, setBuilding] = useState(false);
@@ -165,7 +167,7 @@ export default function App() {
 
   const refreshSource = useCallback(async () => {
     const [connected, current] = await Promise.all([
-      sourcesApi.connection(),
+      sourcesApi.deployment(),
       sourcesApi.job(),
     ]);
     setSource(connected);
@@ -380,16 +382,16 @@ export default function App() {
       <Suspense fallback={null}>
         {drawer && (
           <AddSource
-            editing={drawer === "edit" && source ? source : undefined}
+            editing={drawer === "edit" ? warehouse : undefined}
             onCancel={() => setDrawer(null)}
             onConnect={async (body) => {
-              await sourcesApi.connect(body);
+              await sourcesApi.addWarehouse(body);
               setDrawer(null);
               showData();
               await refreshSource();
             }}
             onSave={async (body) => {
-              await sourcesApi.edit(body);
+              if (warehouse) await sourcesApi.editWarehouse(warehouse.key, body);
               setDrawer(null);
               await refreshSource();
             }}
@@ -458,11 +460,12 @@ export default function App() {
             <McpPage />
           </main>
         ) : view === "data" ? (
-          // `source` is non-null here: setup owns the screen until a connection exists.
+          // Non-null here: setup owns the screen until a warehouse is modelled.
           <main className="main">
-            {source && (
+            {source && warehouse && (
               <SourceDetail
                 source={source}
+                warehouse={warehouse}
                 job={job}
                 onJob={setJob}
                 onRefresh={() => void refreshSource()}

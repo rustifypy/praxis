@@ -15,9 +15,11 @@ than a chain nobody else will ever run.
 
 import json
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import sqlalchemy as sa
 from sqlalchemy import (
     JSON,
     CheckConstraint,
@@ -188,14 +190,31 @@ deployment = Table(
     Column("api_secret", String, nullable=False, default=""),
     Column("sandbox_url", String, nullable=False, default=""),
     Column("sandbox_token", String, nullable=False, default=""),
-    Column("driver", String, nullable=False),
-    Column("description", String, nullable=False, default=""),
-    Column("credentials", JSON, nullable=False, default=dict),
-    Column("steps", JSON, nullable=False, default=dict),
+    # `pending_apply` and `default_ref`: what the deployment owes and which ref `''` means.
     Column("state", JSON, nullable=False, default=dict),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
     CheckConstraint("id = 1"),
+)
+
+# One row per warehouse the one Cube serves, keyed by the name its cubes are prefixed with.
+# `steps`, `state` and `last_check` are separate columns, written a sub-key at a time, so a check
+# and a rebuild of one warehouse never overwrite each other.
+warehouses = Table(
+    "warehouses",
+    metadata,
+    Column("key", String, primary_key=True),
+    Column("label", String, nullable=False, default=""),
+    Column("description", String, nullable=False, default=""),
+    Column("driver", String, nullable=False),
+    # Undecorated `CUBEJS_*` names; the hand-over decorates them with the key.
+    Column("credentials", JSON, nullable=False, default=dict),
+    Column("removing", Integer, nullable=False, default=0),
+    Column("steps", JSON, nullable=False, default=dict),
+    Column("state", JSON, nullable=False, default=dict),
+    Column("last_check", JSON, nullable=False, default=dict),
+    Column("created_at", Float, nullable=False),
+    Column("updated_at", Float, nullable=False),
 )
 
 
@@ -204,7 +223,7 @@ deployment = Table(
 # Bumped by any change to the tables above. There is no migration, so a file made by another
 # version is refused at startup rather than half-working: `create_all` adds a new table and
 # silently never a new column. Recorded in `PRAGMA user_version`.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class StaleDatabase(RuntimeError):
@@ -303,3 +322,25 @@ async def create_tables(path: Path | None = None) -> None:
         if not tables:
             await conn.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
     target.chmod(0o600)
+
+
+async def set_keys(table: Table, where, column: str, patched: dict) -> None:
+    """Set each dotted key of `patched` inside the JSON `column`, in one `json_set` statement.
+
+    Never a read and a write: two writers to different sub-keys — a check of one warehouse and a
+    rebuild of it, or two warehouses marked pending at once — would otherwise lose one write."""
+    if not patched:
+        return
+    pairs: list = []
+    for dotted, value in patched.items():
+        # Every segment quoted, so a key is never read as path syntax.
+        pairs += [
+            "$." + ".".join(f'"{part}"' for part in dotted.split(".")),
+            sa.func.json(json.dumps(value, default=str)),
+        ]
+    async with connect() as conn:
+        await conn.execute(
+            sa.update(table)
+            .where(where)
+            .values({column: sa.func.json_set(table.c[column], *pairs), "updated_at": time.time()})
+        )

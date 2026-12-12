@@ -404,32 +404,20 @@
     },
     {
       "method": "GET",
-      "path": "/api/onboarding/connection",
-      "name": "get_connection",
+      "path": "/api/onboarding/deployment",
+      "name": "get_deployment",
       "answers": ""
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/onboarding/connection",
-      "name": "edit",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/onboarding/connection",
-      "name": "connect",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
-      "path": "/api/onboarding/connection/probe",
-      "name": "probe_now",
-      "answers": "object"
     },
     {
       "method": "PUT",
       "path": "/api/onboarding/deployment",
       "name": "deployed",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/deployment/probe",
+      "name": "probe_now",
       "answers": "object"
     },
     {
@@ -457,22 +445,46 @@
       "answers": ""
     },
     {
+      "method": "POST",
+      "path": "/api/onboarding/pipeline/{key}/{stage}",
+      "name": "run_stage",
+      "answers": "JobSnapshot"
+    },
+    {
       "method": "GET",
-      "path": "/api/onboarding/pipeline/tables",
-      "name": "read_tables",
-      "answers": "TableCatalog"
+      "path": "/api/onboarding/warehouses",
+      "name": "list_warehouses",
+      "answers": "array"
     },
     {
       "method": "POST",
-      "path": "/api/onboarding/pipeline/tables/closure",
+      "path": "/api/onboarding/warehouses",
+      "name": "add_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/onboarding/warehouses/{key}",
+      "name": "edit_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/check",
+      "name": "check_warehouse",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/closure",
       "name": "read_closure",
       "answers": "Closure"
     },
     {
-      "method": "POST",
-      "path": "/api/onboarding/pipeline/{stage}",
-      "name": "run_stage",
-      "answers": "JobSnapshot"
+      "method": "GET",
+      "path": "/api/onboarding/warehouses/{key}/tables",
+      "name": "read_tables",
+      "answers": "TableCatalog"
     },
     {
       "method": "GET",
