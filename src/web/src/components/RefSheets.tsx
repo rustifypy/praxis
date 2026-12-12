@@ -102,8 +102,8 @@ export function NewRefDialog({
         <h2>New ref</h2>
         <div className="modal-body">
           <p>
-            A copy of another ref's model that you edit and save on its own. Nothing is merged
-            back: to make chats and dashboards use it, make it the default.
+            A copy of another ref's model that you edit and save on its own. Saving it changes
+            no other ref: to make chats and dashboards use it, make it the default.
           </p>
         </div>
         <label>

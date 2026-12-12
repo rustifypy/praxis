@@ -18,10 +18,10 @@ the model reads. There is exactly one.
 _Avoid_: source, connection, environment, instance
 
 **Warehouse**:
-One database the model reads, with its settings. A deployment holds one or more; this version
-connects one. Its cubes are Cube's data source of the same name.
+One database the model reads, with its settings. A deployment holds up to eight. Its cubes are
+Cube's data source of the same name.
 _Avoid_: source, data source, connection, database — "data source" is Cube's word for what a
-warehouse is declared as, and the other three each meant the whole deployment once
+warehouse is declared as, and the other three read as the whole deployment
 
 **Key**:
 A warehouse's short, permanent name: a lowercase letter and up to nine more letters or digits.
@@ -83,12 +83,11 @@ _Avoid_: configured, ready, complete
 **Reachable**:
 The address answers, and what answers is the thing we think it is — the right kind of service, a
 matching **Contract**, and a token it accepts. Asked about an address someone just pasted.
-_Avoid_: healthy, up, alive — each is vague enough to absorb the other three conditions, which
-is how they came to be conflated
+_Avoid_: healthy, up, alive — each is vague enough to absorb the other three conditions
 
 **Serving**:
 What Cube is compiling and exposing right now. The truth about the model, as against what the
-portal once did to it.
+portal last did to it.
 _Avoid_: built, compiled, live, deployed
 
 ### The model
@@ -105,7 +104,7 @@ that is a **Rev**
 A **Ref**'s revision number, which moves on every **Save** that changes something. What a
 **Draft** was opened at, and so what makes a save over someone else's a refusal rather than a
 silent overwrite.
-_Avoid_: sha, commit — there is no git in the store
+_Avoid_: sha, commit — a rev counts saves; it is not a content hash
 
 **Default ref**:
 The **Ref** a new chat, a dashboard, an Agent's Run and a model build use when they name none.
@@ -118,31 +117,32 @@ A `check-…` or `probe-…` **Ref** praxis makes underneath something else and 
 compiles a draft on a `check-` ref before storing it, and `read` probes the warehouse on a
 `probe-` one. Never listed, never named by a person, and every route answers 404 for one. A
 build Cube refuses keeps its `check-` ref so the rejected model can be read.
-_Avoid_: candidate, preview — the two names the same thing had when one was a rebuild landing
-and the other a question being asked
+_Avoid_: candidate, preview — each names only one of its two uses
 
 **Draft**:
 A **Ref**'s model files on this machine while they are being edited, beside a copy of what the
 store had at the **Rev** they were opened from — its **Origin**. A draft holds no history, and it
 is a working copy, never a second source of truth.
-_Avoid_: workspace, working tree, checkout, clone — there is no git on either side
+_Avoid_: workspace, working tree, checkout, clone — each implies version control, which neither
+side has
 
 **Origin**:
 What the store held for a **Draft**'s **Ref** at the **Rev** it was opened from. What makes an
 edit reversible and staleness a comparison rather than a guess.
-_Avoid_: base, head, remote — the first is the browser's old word for it, the last two imply git
+_Avoid_: base, head, remote — each implies version control
 
 **Save**:
 Storing a **Draft** as its **Ref**'s next **Rev**, whole: compiled on a **Throwaway ref** first,
 checked against saved queries, then written in one request. This is the deploy, and the only way
 a ref changes. **Validate** is the same check without the write.
-_Avoid_: publish, commit, merge, push — each names a step of the git flow this replaced
+_Avoid_: publish, commit, merge, push — each names a version-control step, and a save is none of
+them
 
 **Unsaved**:
 Text typed into the editor and not yet written to the **Draft**. It exists in one tab and nowhere
 else; a reload discards it, and nothing else does.
-_Avoid_: staged — the browser held a checked-but-uncommitted set under that name until the
-**Draft** replaced it, and reusing the word would name two different states
+_Avoid_: staged — it implies a checked set held between the editor and the **Draft**, and there is
+none
 
 **Proposal**:
 A model file the editor agent wants written, waiting for a person to accept it. It is on no
@@ -161,7 +161,7 @@ The folder defining one AI agent's pipeline: its numbered **Phases**, the prose 
 reference material they share. The folder *is* the definition — nothing else describes an Agent,
 and editing the files is how an Agent is changed.
 _Avoid_: pipeline — that is the model build (`/api/onboarding/pipeline`); workspace — that is a
-**Draft**'s tree; flow, workflow
+**Draft**'s tree; workflow
 
 "The agent" also means the model answering in a chat — the question chat's, the model
 editor's, or the one that authors an Agent — and its code is `praxis.llm_turn`. Where the two

@@ -3,8 +3,8 @@
 **It writes nothing.** Every change it makes goes into an overlay held for the turn and is
 emitted as a `proposal` event; a person accepts it hunk by hunk in the editor, and the editor's
 own Save is what reaches the store. That is the whole reason the overlay exists — an agent whose
-writes were saves gave a person nothing to approve, because Cube was already serving them by the
-time the sentence explaining them was written.
+writes were saves would give a person nothing to approve, because Cube would already be serving
+them by the time the sentence explaining them was written.
 
 The overlay is also why `read_model_file` reads it before the store: a second proposal in the
 same turn has to build on the first, or "and add another one" quietly reverts the first.

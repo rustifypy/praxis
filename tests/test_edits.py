@@ -249,8 +249,8 @@ def test_a_member_the_draft_added_is_not_frozen():
     own, so reshaping or dropping it before the save is not a removal."""
     added = deepcopy(ALBUM)
     added["measures"].append({"name": "titles", "type": "count_distinct", "sql": "title"})
-    branch = with_cube(added)
-    assert check(base(), branch).ok
+    edited = with_cube(added)
+    assert check(base(), edited).ok
 
     reshaped = deepcopy(added)
     reshaped["measures"][1]["type"] = "count"
@@ -260,7 +260,8 @@ def test_a_member_the_draft_added_is_not_frozen():
 
 
 def test_an_unparseable_saved_model_warns_rather_than_blocking():
-    """Nothing guarantees a ref saved before a rule existed parses, so this is a real state."""
+    """Nothing guarantees a saved ref parses — it may have been written outside praxis — so this
+    is a real state."""
     broken = {**base(), CUBE: "cubes:\n- name: [\n"}
     result = check(broken, base())
     assert result.ok
@@ -312,9 +313,9 @@ def test_unqualified_columns_reads_a_quoted_identifier_as_one_column():
 
 
 def test_every_clause_applies_only_to_paths_the_draft_changed():
-    """A file the ref already holds — written before a rule existed — never blocks an edit to
+    """A file the ref already holds — even one a clause would refuse — never blocks an edit to
     another."""
-    flat = {**base(), "cubes/legacy.yml": cube_file({"name": "legacy", "sql_table": "t"})}
+    flat = {**base(), "cubes/flat.yml": cube_file({"name": "flat", "sql_table": "t"})}
     body = deepcopy(ALBUM)
     body["description"] = "One album."
     assert check(flat, with_cube(body, dict(flat))).ok

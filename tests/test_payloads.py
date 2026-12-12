@@ -1,11 +1,10 @@
 """What the browser actually receives, byte for byte, snapshotted.
 
-`test_surface.py` records the route *table* and each route's declared schema. That is not enough
-for the migration in `mvc-migration.md`: Phase 2 gives every route a `response_model`, which
-changes the declared schema **on purpose** — so the one artefact that could have caught a payload
-changing at the same time is the one artefact guaranteed to be full of expected noise.
+`test_surface.py` records the route *table* and each route's declared schema. That is not enough:
+giving a route a `response_model` changes its declared schema **on purpose**, so the schema
+snapshot cannot tell an intended change from a payload changing at the same time.
 
-This is the missing half. It calls the routes and records the JSON, so "the shape is unchanged" is
+This is the other half. It calls the routes and records the JSON, so "the shape is unchanged" is
 an assertion rather than a hope. A `response_model` that drops a key, renames one, coerces a type
 or starts emitting `null` where the dict emitted nothing fails here with a diff of the payload.
 
@@ -14,7 +13,7 @@ change per run and would make the snapshot worthless. Everything else is compare
 that list short is deliberate: each entry is a field this file has stopped watching.
 
 Regenerate deliberately: `UPDATE_PAYLOADS=1 uv run pytest tests/test_payloads.py`, then read the
-diff. Anything in it during Phases 1-3 is a bug in the migration, not a new baseline.
+diff. Anything in it a change did not mean to make is a bug, not a new baseline.
 """
 
 import json
@@ -252,8 +251,8 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
 async def test_no_payload_changed(api, monkeypatch, catalog, model_store, opening):
     """Every reachable payload against the committed snapshot.
 
-    A failure means the wire format moved. During the routes/controllers/DTO migration that is a
-    bug by definition — Phases 1-3 are supposed to change where code lives and nothing else.
+    A failure means the wire format moved. A refactor that only changes where code lives makes
+    that a bug by definition.
     """
     found = stable(await collect(api, monkeypatch, catalog, model_store, opening))
     if os.environ.get("UPDATE_PAYLOADS"):

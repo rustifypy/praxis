@@ -1,9 +1,6 @@
 # One Cube serves many warehouses, and a query reads one
 
-A deployment used to be one warehouse: the deployment row held its driver and credentials, Cube
-had one data source, and the model's files sat flat under `cubes/` and `views/`.
-
-Now a deployment holds up to eight **Warehouses**, each a row of `warehouses` keyed by an
+A deployment holds up to eight **Warehouses**, each a row of `warehouses` keyed by an
 immutable **Key** (`^[a-z][a-z0-9]{0,9}$`, `default` reserved) with an editable **Label**. The
 semantic hand-over declares each one as a Cube data source (`CUBEJS_DATASOURCES` plus
 `CUBEJS_DS_<KEY>_*`), and one Cube serves them all. Every cube and view a build writes is named

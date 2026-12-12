@@ -1,10 +1,9 @@
 """`publish.install` — the check ref, which is what makes a rebuild non-destructive, and the
 scope, which is what lets one warehouse be rebuilt without touching another.
 
-Re-running the cubes step used to unlink every `*.yml` in the served model and write the new
-one over it, so a model Cube then refused left nothing running. Now the rebuild is saved to a
-check ref nothing is querying, and the ref is saved only once Cube has compiled it. No store and
-no container: a fake store holds the refs, and `check` is stubbed to be the verdict.
+A rebuild is saved to a check ref nothing is querying, and the target ref is saved only once Cube
+has compiled it, so a model Cube refuses leaves the served one running. No store and no
+container: a fake store holds the refs, and `check` is stubbed to be the verdict.
 """
 
 import re

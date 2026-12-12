@@ -141,7 +141,7 @@ def test_model_yaml_is_every_yml_and_nothing_else(store):
 
 
 async def test_main_is_edited_and_saved_like_any_ref(store):
-    """No ref is generated behind an editor's back any more: a ref is an independent model."""
+    """A ref is an independent model, and main is one like any other."""
     verdict = await saved(store, MAIN, {"cubes/shop/shop_album.yml": ADDED})
     assert verdict.ok and verdict.saved, verdict.reason
     assert "titles" in store.refs[MAIN]["cubes/shop/shop_album.yml"]
@@ -389,8 +389,8 @@ async def test_the_sweep_drops_a_swept_ref_s_draft(store):
 
 
 async def test_deleting_a_ref_takes_its_working_copy_with_it(store):
-    """The two must not come apart. A draft outliving its ref is what let a reused name
-    resurrect the old one."""
+    """The two must not come apart: a draft outliving its ref would let a reused name resurrect
+    the deleted one."""
     await workspace.ensure(store, "edit")
     drafts.save("edit", "views/shop/shop_sales.yml", SALES)
     assert drafts.exists("edit")

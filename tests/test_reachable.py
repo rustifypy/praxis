@@ -200,8 +200,8 @@ async def test_querying_survives_a_connection_reset_while_booting(deployment):
 
 @respx.mock
 async def test_a_rejected_token_is_not_reported_as_a_warehouse_outage(deployment):
-    """The bug this consolidation existed to fix: a 401 fell through to the default detail and
-    blamed the database for a file rendered against another connection."""
+    """A 401 is its own status, not the default detail that would blame the database for a file
+    rendered against another connection."""
     respx.get(SERVING).mock(return_value=httpx.Response(401))
     found = await reachable.querying(deployment)
     assert not found.ok and found.status == "rejected"

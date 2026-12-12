@@ -174,18 +174,6 @@ def test_an_input_names_exactly_one_root(tmp_path):
     assert any("exactly one" in line for line in report.errors), report.errors
 
 
-@pytest.mark.parametrize("body", ["kind: model\n", "kind: script\nscript: fetch.py\n"])
-def test_a_phase_that_names_a_kind_is_told_what_to_write_instead(tmp_path, body):
-    """Every Phase is a model turn. A folder written when there were two kinds is refused in
-    words that say what to change, not pydantic's "extra inputs are not permitted"."""
-    agent = build(tmp_path, {"01_fetch": body}, **{"phases__01_fetch__CONTEXT.md": "Fetch."})
-    _, report = contract.load(agent)
-    assert not report.ok
-    assert any("Delete 'kind:'" in line and "'scripts:'" in line for line in report.errors), (
-        report.errors
-    )
-
-
 def test_a_model_phase_needs_prose_to_run_on(tmp_path):
     agent = build(tmp_path, {"01_pull": MODEL})
     _, report = contract.load(agent)
@@ -607,8 +595,8 @@ def test_editing_an_artifact_is_refused_unless_the_run_is_paused_at_that_phase(t
 
     for path, expected in [
         # Two different mistakes, so two different refusals — a later phase has not run, an
-        # earlier one has already been read. The first live test of this said "already been read"
-        # about a phase that had not run yet, which sends a person looking in the wrong place.
+        # earlier one has already been read. Saying the wrong one sends a person looking in the
+        # wrong place.
         ("02_write/output/a.md", "has not run yet"),
         ("01_pull/scratch/chart.png", "not a phase's output"),
         ("../../etc/passwd", "outside the run folder"),
@@ -670,9 +658,9 @@ def test_a_phase_that_cannot_run_code_is_not_told_to_read_the_file():
 
 async def test_write_output_refuses_an_empty_declared_output(tmp_path):
     """A Phase that writes an empty declared output looks like it succeeded and produced nothing.
-    Seen live: told not to re-type a CSV a tool had already made, the model called `write_output`
-    with an empty string instead of not calling it — and only the sandbox's copy overwriting the
-    file kept the artifact correct. Refused here so that rescue is not what the design rests on.
+    A model told not to re-type a CSV a tool already made may call `write_output` with an empty
+    string instead of not calling it. Refused here, so the artifact's correctness does not rest
+    on the sandbox's copy overwriting the file.
     """
     from praxis.agents import tools
     from praxis.llm_turn.session import Session
@@ -960,8 +948,8 @@ async def _ignore(turn_id, event):
 
 
 async def test_a_declared_csv_with_only_a_header_fails_the_phase(tmp_path, monkeypatch):
-    """Seen live: an agent that could not find the routes wrote a header-only `routes.csv`, the
-    Phase passed, and the next Phase would have read it as "there are no routes"."""
+    """An agent that cannot find its data may write a header-only `routes.csv`; passing it would
+    let the next Phase read it as "there are no routes"."""
     from praxis.agents import runner
 
     with_sandbox(monkeypatch, runner, None)
@@ -1138,8 +1126,8 @@ async def test_extract_prepared_runs_the_stored_query_into_its_named_file(
 async def test_a_prepared_script_runs_without_asking_and_an_edited_one_asks(
     catalog, cube, tmp_path, monkeypatch
 ):
-    """Reviewed when it was saved into the Agent, like a `kind: script` Phase. Matched on the whole
-    text, so the agent changing one character makes it a new script that asks like any other."""
+    """Reviewed when it was saved into the Agent. Matched on the whole text, so the agent
+    changing one character makes it a new script that asks like any other."""
     from praxis.agents import prompt, tools
     from praxis.llm_turn.session import Session
     from praxis.llm_turn.tools import code, trace
@@ -1237,8 +1225,8 @@ async def test_validate_agent_checks_prepared_queries_against_the_model(
 async def test_write_output_refuses_a_file_a_script_already_wrote(
     catalog, cube, tmp_path, monkeypatch
 ):
-    """Seen live: a prepared script wrote demand_forecast.csv, and the agent printed it and
-    re-typed it with write_output — reading every row to do so. The script's file is the output."""
+    """A prepared script's declared file is the output, so the agent need not print it and
+    re-type it with write_output — reading every row to do so."""
     from praxis.agents import prompt, tools
     from praxis.llm_turn.session import Session
     from praxis.llm_turn.tools import code

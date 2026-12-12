@@ -116,7 +116,7 @@ async def test_a_save_is_the_whole_model_in_one_request(store):
 
 @respx.mock
 async def test_an_older_store_is_explained_as_the_image_to_move(store):
-    """A store from before the whole-model save answers 405; the fix is the image line."""
+    """A store image without the whole-model save answers 405; the fix is the image line."""
     respx.put(f"{URL}/refs/main/model").mock(
         return_value=httpx.Response(405, json={"detail": "Method Not Allowed"})
     )

@@ -307,8 +307,8 @@ async def _one_phase(
         if absent:
             raise RunFailed(f"declared output not produced: {', '.join(absent)}")
         # A delimited file with a header and nothing under it is present and empty, and the next
-        # Phase reads it as "there is nothing". Seen live: an agent that could not find the
-        # routes wrote a header-only `routes.csv`, and the Phase passed. Only .csv/.tsv are
+        # Phase reads it as "there is nothing" — an agent that cannot find its data writes just
+        # the header, and without this the Phase passes. Only .csv/.tsv are
         # checked — a line count means nothing for parquet or xlsx — and `may_be_empty` names the
         # files for which no rows is a correct answer.
         headless = []
@@ -411,8 +411,7 @@ async def _gather(
         # renames on collision — a second upload of `revenue.csv` lands as `revenue-2.csv` — and
         # one workspace per Run means the file is already there from the Phase that made it. So
         # without this, a person's edit at the Gate uploads to a *new* path and the next Phase's
-        # script, asking for the name it was told, reads the version from before the edit. Found
-        # by running a two-Phase agent and looking at what was in the workspace.
+        # script, asking for the name it was told, reads the version from before the edit.
         found, _ = await sandbox.listing(workspace)
         existing = {path.rsplit("/", 1)[-1]: path for path in found}
         landed: set[str] = set()
@@ -540,9 +539,9 @@ async def _collect(
     extract under the same name is not collected — it should write a new name, which says what
     it did.
 
-    **A file that came back from the sandbox wins over one `write_output` wrote.** Seen on the
-    first real run: the agent made `revenue.csv` with a tool and then wrote the same name with
-    `write_output`, having retyped the rows out of a query's reply. One is data that went
+    **A file that came back from the sandbox wins over one `write_output` wrote.** An agent can
+    make `revenue.csv` with a tool and then write the same name with `write_output`, having
+    retyped the rows out of a query's reply. One is data that went
     through Cube and one is data a model transcribed, and the transcription must not be the copy
     the next Phase reads.
     """

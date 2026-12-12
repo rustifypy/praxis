@@ -4,7 +4,7 @@ import { useDismiss } from "../hooks";
 import { Button } from "./Button";
 
 /**
- * Naming or renaming something, in the app's own sheet. `window.prompt` was this once: a browser
+ * Naming or renaming something, in the app's own sheet rather than `window.prompt`: a browser
  * dialog that looks like neither the app nor the platform, and blocks every other tab's scripts.
  */
 export function NameDialog({

@@ -212,8 +212,8 @@ def warehouses_in(paths: list[str]) -> set[str]:
 
 
 def stray(paths: list[str], keys: set[str]) -> list[str]:
-    """Model files outside every warehouse's folders: a flat file left from before warehouses,
-    or one under a key no row names. Cube still compiles them, so they are worth deleting."""
+    """Model files outside every warehouse's folders: a flat file, or one under a key no row
+    names. Cube still compiles them, so they are worth deleting."""
     return sorted(
         path
         for path in paths

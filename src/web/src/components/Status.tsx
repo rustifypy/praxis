@@ -3,9 +3,8 @@ import type { RunPhase, RunSummary } from "../types";
 /**
  * One word for each state, and one way to draw it.
  *
- * The same run used to be "paused" in the list, "waiting for review" in its header and a pause
- * glyph in its story, and an Agent was "runs", "will not run" or "needs work" depending on where
- * you looked. Each state is named here once; every surface that shows a state asks this file.
+ * Each state is named here once, and every surface that shows a state asks this file, so a run
+ * is not "paused" in the list and "waiting for review" in its header.
  */
 export type Tone = "default" | "accent" | "ok" | "bad" | "warn";
 export interface State {

@@ -2,8 +2,8 @@
 
 Almost every test here asserts the same thing from a different angle: **the agent writes
 nothing**. It proposes, the gate still runs on the proposal, and the store is untouched until a
-person saves. That was not true before — a write was a commit and Cube was serving it seconds
-later — so these exist to keep it from quietly becoming true again.
+person saves. A saved model is served by Cube within seconds, so nothing the agent does may
+reach the store.
 """
 
 import pytest
@@ -96,8 +96,8 @@ async def test_reading_a_file_that_is_not_there_points_at_the_listing(ctx):
     assert "list_model_files" in out
 
 
-async def test_reading_sees_what_is_staged_and_not_what_is_committed(store):
-    """The buffer arrives with the message. An agent reading only the committed ref would propose
+async def test_reading_sees_what_is_staged_and_not_what_is_saved(store):
+    """The buffer arrives with the message. An agent reading only the saved ref would propose
     a change that reverts whatever the user accepted a minute ago."""
     ctx = tools.EditContext(
         store=store,
@@ -140,7 +140,7 @@ async def test_a_proposal_that_breaks_a_cube_is_refused_with_the_reason(ctx):
     assert ctx.staged == {}, "a refused proposal must not enter the overlay"
 
 
-async def test_an_allowed_proposal_is_staged_and_nothing_is_committed(ctx, store):
+async def test_an_allowed_proposal_is_staged_and_nothing_is_saved(ctx, store):
     described = dumped({**ALBUM, "description": "One album."})
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
     out = await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": described})
@@ -154,7 +154,7 @@ async def test_an_allowed_proposal_is_staged_and_nothing_is_committed(ctx, store
 
 async def test_a_second_proposal_builds_on_the_first(ctx):
     """Two proposals in one turn: without the overlay the second would be written against the
-    committed file and silently drop the first."""
+    saved file and silently drop the first."""
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
     described = dumped({**ALBUM, "description": "One album."})
     await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": described})
@@ -255,8 +255,7 @@ async def test_a_refused_proposal_emits_no_proposal_event(ctx, proposals):
 
 
 async def test_the_editor_can_only_propose(ctx):
-    """No write, no commit, no merge, no ref creation. Landing work is the user's, and after this
-    change so is saving it."""
+    """No write, no save, no ref creation. Saving is the user's."""
     names = {t.name for t in tools.build_editor_tools(ctx)}
     assert names == {
         "list_model_files",

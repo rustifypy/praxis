@@ -4,8 +4,8 @@ The row is addresses and secrets: where the model store and the sandbox answer, 
 their compose files are rendered with. The warehouses Cube reads are rows of their own
 (`core.warehouses`), so connecting a second one never touches this row's secrets.
 
-Functions and not a store class: the only state one held was a path, every caller in the app
-used the default, and nothing ever substituted a double for it. `id = 1` is enforced by a CHECK
+Functions and not a store class: the only state one would hold is a path, every caller uses
+the default, and nothing substitutes a double for it. `id = 1` is enforced by a CHECK
 rather than by convention — there is one deployment, so there is one row.
 """
 

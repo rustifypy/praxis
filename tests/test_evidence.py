@@ -1,8 +1,8 @@
 """Where the pipeline stands, read off the model files rather than off `steps`.
 
-The case that matters is a model this portal did not build — a clone, a colleague's branch, a
-deployment already serving thirteen cubes. `steps` is empty for all of them, and a rail keyed on
-it reports a working model as unstarted.
+The case that matters is a model this portal did not build — a copy from another deployment, a
+colleague's ref, a deployment already serving thirteen cubes. `steps` is empty for all of them,
+and a pipeline keyed on it would report a working model as unstarted.
 """
 
 import json
@@ -67,7 +67,7 @@ def test_read_is_the_cached_introspection_and_not_a_recorded_run():
 
 def test_a_partly_described_model_still_counts_as_described():
     """Nobody re-describes a whole model to finish the last two, so one description is enough for
-    the step to have run. The count that used to be reported with it went with the stage rail."""
+    the step to have run."""
     assert evidence.of(model({"a": True, "b": False, "c": False}), BUILT).done("describe")
     assert not evidence.of(model({"a": False, "b": False}), BUILT).done("describe")
 
@@ -77,7 +77,7 @@ def test_a_partly_described_model_still_counts_as_described():
 
 def test_a_step_is_held_up_by_the_state_it_reads_not_by_a_recorded_tick():
     """Cubes on disk whose bodies are gone cannot be described — `steps.describe` reads those
-    bodies, so offering it would fail on its inputs however complete the rail looks."""
+    bodies, so offering it would fail on its inputs however complete the pipeline looks."""
     without = evidence.of(model({"a": False}), {"introspection": {"public": {}}})
     assert without.done("cubes")
     assert without.blocked("describe") == "cubes"

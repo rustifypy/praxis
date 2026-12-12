@@ -17,8 +17,8 @@ from ...modelstore.client import Bound, ModelStore, StoreError
 
 
 async def init_state(app) -> None:
-    # One creator for the schema and the file mode, called once — every store used to call it,
-    # which was forty reflection round trips to create nothing.
+    # One creator for the schema and the file mode, called once here rather than by each store,
+    # where every call would be reflection round trips to create nothing.
     await db.create_tables()
     app.state.jobs = jobs.Runner()
     # (monotonic time, probe), or None. See `connection.HEALTH_TTL_S`.

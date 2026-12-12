@@ -64,7 +64,7 @@ class RunState(BaseModel):
 
 def begin(run_id: str, agent: str, dir_names: list[str], ref: str = "") -> RunState:
     """A Run at Phase one, with every Phase pending — and `paused`, because nothing runs until
-    someone advances it. `running` here was a Run nobody was running, listed as if it were.
+    someone advances it. `running` here would be a Run nobody is running, listed as if it were.
 
     The Phase list is fixed here, from the folders as they are *now*. An Agent edited mid-Run would
     otherwise change what the Run is, and "which Phases did this Run have" is a question its own
@@ -119,9 +119,9 @@ def write(run: Path, state: RunState) -> None:
 def read(run: Path) -> RunState | None:
     """The Run's state, or `None` if there is none to read.
 
-    A folder without a readable `run.json` is not an error here. It is either a Run from a build
-    that wrote a different shape or a directory somebody made by hand, and the Runs list has to
-    keep rendering either way — so the caller gets `None` and shows what it can.
+    A folder without a readable `run.json` is not an error here. It is a directory somebody made
+    or edited by hand, and the Runs list has to keep rendering either way — so the caller gets
+    `None` and shows what it can.
     """
     try:
         return RunState.model_validate_json((run / layout.RUN_JSON).read_text())

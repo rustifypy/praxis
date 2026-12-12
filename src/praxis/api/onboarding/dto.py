@@ -8,8 +8,7 @@ Two of these mirror a shape another tier builds, and the reason is different in 
 - `TableRow` mirrors `modelgen.selection.describe()`, which returns dicts rather than a dataclass.
   Given a dataclass there, this would name it the way `result/dto.py` names `Column`.
 
-`StageRequest` is one model for both writes. The old code had two — identical fields, on the
-argument that "the shape matches today, the question does not" — and the second was never used
+`StageRequest` is one model for both writes: their fields are identical and nothing reads them
 differently.
 """
 

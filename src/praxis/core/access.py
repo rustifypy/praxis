@@ -6,9 +6,8 @@ token the first time access is asked for, so a fresh install has one to show rat
 panel and a button. Another ref gets a connection when someone switches one on for it. A token
 names its ref, so a client holding one can never be pointed at another ref's model.
 
-It lives here rather than beside the MCP routes because it *is* a table — `web/` was the only
-tier doing SQLAlchemy, which made it the only tier that could not be read without knowing the
-schema.
+It lives here rather than beside the MCP routes because it *is* a table, and a table's
+accessors live beside the schema, so `api/` can be read without knowing it.
 
 Off is the meaningful state: a token opens its ref's warehouses to whatever holds it. **Rotating
 is destructive on purpose.** It invalidates every config already pasted anywhere, which is how

@@ -57,8 +57,8 @@ def _failed(
 
 
 def _rejected(who: str, warnings: list[str] | None = None) -> Reached:
-    # One branch for all four callers: this used to be reported as a warehouse outage, blaming
-    # the database for a file rendered against another connection.
+    # One branch for all four callers, so a rejected token is never reported as a warehouse
+    # outage, blaming the database for a file rendered against another connection.
     return Reached(
         False,
         "rejected",
@@ -134,7 +134,7 @@ async def semantic(url: str, token: str) -> Reached:
 def _not_serving(answered: httpx.Response) -> str:
     # 409 is the store refusing before Cube is involved — a ref with nothing saved to it,
     # which is a model that was never built rather than a Cube that is down. 502 and 504 are the
-    # store reporting on Cube. Blaming the warehouse for either is how this used to mislead.
+    # store reporting on Cube. Blaming the warehouse for either would mislead.
     said = _body(answered)
     reason = next(
         (str(said[key])[:200] for key in ("error", "message", "detail") if said.get(key)), ""

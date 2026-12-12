@@ -1,16 +1,14 @@
 """One file, one metadata: every table this process creates.
 
-SQLAlchemy Core and not the ORM, deliberately. What the raw SQL cost was the JSON columns —
-twenty-nine hand-written `dumps`/`loads` pairs and three row-mappers that existed only to undo
-them — and typed columns fix that. What an ORM would add on top is a session lifecycle, an
-identity map and lazy relationships, and the access patterns here are all "by id" or "the
-children of one parent", so it would buy traversal that async SQLAlchemy then makes you annotate
-anyway.
+SQLAlchemy Core and not the ORM, deliberately. Typed columns carry the JSON columns, so no
+accessor hand-writes a `dumps`/`loads` pair or a row-mapper to undo one. What an ORM would add
+on top is a session lifecycle, an identity map and lazy relationships, and the access patterns
+here are all "by id" or "the children of one parent", so it would buy traversal that async
+SQLAlchemy then makes you annotate anyway.
 
-`create_all` does not diff, exactly as `CREATE TABLE IF NOT EXISTS` did not: a new table appears
-on an existing file and a new *column* silently does not. There is no migration mechanism and
-deliberately so — this runs on one machine for one person, and recreating the file is cheaper
-than a chain nobody else will ever run.
+`create_all` does not diff: a new table appears on an existing file and a new *column* silently
+does not. There is no migration mechanism and deliberately so — this runs on one machine for one
+person, and recreating the file is cheaper than a chain nobody else will ever run.
 """
 
 import json
@@ -235,7 +233,7 @@ class StaleDatabase(RuntimeError):
 def stale_message(path: Path, found: int) -> str:
     drafts = path.parent / "drafts"
     return (
-        f"{path} was made by an older version of praxis (schema {found}, this one is "
+        f"{path} was made by another version of praxis (schema {found}, this one is "
         f"{SCHEMA_VERSION}), and nothing migrates it. To start again:\n"
         f"  1. stop praxis, then delete {path}, {path}-wal, {path}-shm and {drafts}/;\n"
         "  2. run `docker compose down -v` on the semantic deployment and bring it up again on "
@@ -304,8 +302,8 @@ async def connect(path: Path | None = None):
 async def create_tables(path: Path | None = None) -> None:
     """Create every table, or refuse a file another version made.
 
-    Decided before `create_all`: a new file and a file made before the version was recorded both
-    read `user_version` 0, so the version alone cannot tell them apart. A file with no tables is
+    Decided before `create_all`: a new file and a file with no version recorded both read
+    `user_version` 0, so the version alone cannot tell them apart. A file with no tables is
     new. LangGraph creates its own tables only on first use, and the lifespan does that after
     this, so a new file has none here.
 

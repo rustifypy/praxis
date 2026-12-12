@@ -76,8 +76,8 @@ def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
 def clock_relative(query: dict) -> list[str]:
     """A prepared query's date ranges that Cube resolves against the machine clock.
 
-    Seen on the first Agent written with prepared work: "last 14 days" on data ending a week
-    before today held eight days, so "last week" was one day and the digest reported a 650% rise.
+    "Last 14 days" on data ending a week before today holds eight days, so "last week" is one
+    day and a digest reports a 650% rise.
     A prepared query runs on every Run, months apart, and the clock moves while the data may not —
     so a window meant as "the latest N days in the data" belongs in the script, from the data's
     own latest date. A range of two fixed dates does not move, and is not flagged.

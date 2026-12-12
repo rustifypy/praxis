@@ -54,8 +54,7 @@ the removed folder or a renamed one — a phase still reading the removed one is
 
 ## phase.yml
 
-Every phase is one model turn on its `CONTEXT.md`. There is no `kind:` and no `script:` — writing
-either is refused.
+Every phase is one model turn on its `CONTEXT.md`.
 
 ```yaml
 review: required       # or: none — required is the default and usually right
@@ -260,8 +259,7 @@ def summary(agent_name: str) -> dict:
         "title": agent.spec.title if agent else agent_name,
         "description": agent.spec.description if agent else "",
         # Every phase folder, parsed or not: a phase whose phase.yml is broken is still one of
-        # this agent's phases, and counting only the parsed ones is how the list once said 2
-        # beside a canvas drawing 3.
+        # this agent's phases, and the list must count what the canvas draws.
         "phases": layout.phase_dirs(directory),
         "ok": report.ok,
         "errors": report.errors,

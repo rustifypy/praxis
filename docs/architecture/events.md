@@ -45,8 +45,8 @@ not `EventSource`. Closing the connection sets the turn's cancel flag.
 ## Shared seams
 
 All three agents — question chat, model editor, agent chat — share `run_turn`, `api.streamTurn`,
-`events.applyEvent`, `Transcript.tsx` and `Approval.tsx`. Each was two copies once, and the copy
-always dropped something.
+`events.applyEvent`, `Transcript.tsx` and `Approval.tsx`. A second copy
+would drift and drop something.
 
 An Agent run shares `run_turn` (with its own sink and checkpointer thread), `api.streamTurn` and
 `Approval`, but **not** `Transcript`: a run answers in its files, and `RunStory.tsx` renders it

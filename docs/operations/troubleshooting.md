@@ -50,8 +50,7 @@ A database on the same machine as Docker is `host.docker.internal`, not `localho
 | `… changed since you opened it` (409) | Someone saved the ref, or a build rewrote it, after the draft was opened | Your edit is kept: copy what you need, **Discard**, and re-apply it |
 | `… is busy` (409) | Another save of the same ref is in progress | Try again in a moment |
 | `ref '…' does not exist` (410) | The ref was deleted, or the default pointed at a ref the store no longer has | Pick another ref; the default falls back to `main` |
-| `the model store … answered 405` | The store image is older than the portal (before 0.2.0 it had no whole-model save) | Move `MODELSTORE_IMAGE`, download the file again, `docker compose up -d` |
-| The store exits at startup with `repo.git` in the message | A volume from a store before 0.2.0 | See [Upgrading](upgrading.md#020-the-store-drops-git) |
+| `the model store … answered 405` | The store image does not match the portal's pin | Move `MODELSTORE_IMAGE`, download the file again, `docker compose up -d` |
 
 ## Asking questions
 

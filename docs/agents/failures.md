@@ -16,7 +16,6 @@ write.
 | `phases/` holds no `NN_name` folders | Add a Phase |
 | A `phase.yml` field is unknown or has a wrong value | See [phase.yml reference](reference.md) |
 | A Phase with no or empty `CONTEXT.md` | Write its instructions |
-| A `phase.yml` with `kind:` or `script:` | Delete `kind:`; move a script under `scripts:` with `python` in `tools:`, and tell `CONTEXT.md` to run it |
 | A prepared script or query that is not there | Add it, or remove it from the list |
 | A prepared query that is not a Cube query | Fix the JSON so it parses as a Cube query |
 | Two Phases with the same number | Renumber |

@@ -7,8 +7,8 @@ chat, whose model is built one tier up.
 The reason is a cycle. Running a model **Phase** means calling `run_turn`, so the Agent runner
 sits above `llm_turn/`. A tool in `llm_turn/tools/` that started a Run would have to import that runner,
 which is an upward import — the thing `tests/test_layering.py` exists to refuse. The tier table is
-not a convention that can be bent for one convenient tool; `agents/` is tier 3 and `api/` moved to
-tier 4 to make room for it.
+not a convention that can be bent for one convenient tool; `agents/` is tier 3, with `api/` at
+tier 4 above it.
 
 The alternative considered was injecting the runner into the tool as a callback at build time.
 That works and would satisfy the import graph, because the edge would no longer be visible to a

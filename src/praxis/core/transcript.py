@@ -1,7 +1,7 @@
 """The chats, their events and their results — the transcript, and the checkpointer beside it.
 
-Functions and not a store class: the only state such a class held was a path, every caller in
-the app used the default, and no test ever substituted a double for it. Which database this
+Functions and not a store class: the only state such a class would hold is a path, every caller
+uses the default, and nothing substitutes a double for it. Which database this
 talks to is `settings.db_path`, in one place.
 
 Storage only. Turning a transcript back into provenance is `llm_turn.session.replay`.
@@ -20,9 +20,9 @@ from . import db
 from .config import settings
 from .events import Event
 
-# TODO: this file does not survive the refactor. Not to the chat controller though —
+# In `core/` beside the other accessors over tables `core.db` owns, not beside the chat routes:
 # `llm_turn/turn.py` and the query and code tools all append here, and `llm_turn` sits below
-# `web`. It goes to `core/`, beside the other accessors over tables `core.db` already owns.
+# `api`.
 
 
 @dataclass

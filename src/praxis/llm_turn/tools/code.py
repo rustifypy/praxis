@@ -55,8 +55,8 @@ def build_code_tools(session: Session) -> list:
     spent_chars = 0
     approving = session.approvals is not None
     # One script at a time. A model can ask for two in one step, and both would then wait on the
-    # one approval queue: a click answers one of them and the other waits for ever. Seen on an
-    # Agent's Phase. Taken in turn, each asks and is answered on its own.
+    # one approval queue: a click answers one of them and the other waits for ever. Taken in
+    # turn, each asks and is answered on its own.
     one_at_a_time = asyncio.Lock()
 
     @tool

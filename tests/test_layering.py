@@ -37,8 +37,8 @@ TIERS: dict[str, int] = {
 }
 
 # Rows the model store must never read. `impact` is handed the saved queries it checks against
-# rather than looking them up — the edge this arrangement exists to cut, and the one that gets
-# re-added by accident the first time someone needs a tile inside a verdict.
+# rather than looking them up — the edge this arrangement exists to cut, and the one most easily
+# added by accident when someone needs a tile inside a verdict.
 FORBIDDEN = {"modelstore": {"core.boards"}}
 
 

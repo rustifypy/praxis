@@ -54,7 +54,7 @@ async def test_no_secret_is_the_only_unauthenticated_path():
 
 
 def test_no_token_is_a_first_run_rather_than_a_mistake():
-    """Nothing is minted here any more — the store signs Cube's token, so a short secret is its
+    """Nothing is minted here — the store signs Cube's token, so a short secret is its
     error to raise and this side only carries a bearer token."""
 
     async def unauthenticated():
@@ -124,7 +124,7 @@ async def test_a_compile_error_ends_the_wait_rather_than_burning_the_deadline():
 
 @respx.mock
 async def test_an_undeclared_data_source_ends_the_wait_too():
-    """F4: a cube naming a data source the running Cube does not declare takes the whole ref to
+    """A cube naming a data source the running Cube does not declare takes the whole ref to
     a 500. It is terminal — no amount of waiting declares it."""
     respx.get(META_URL).mock(
         return_value=httpx.Response(

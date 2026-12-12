@@ -1,11 +1,9 @@
 """Both agents are constructible.
 
 Nothing here calls a model — `build_model` is replaced with a fake, because what these assert is
-the wiring `create_agent` is handed, not an answer. The editor agent shipped for one commit with
-`AuditLog(user="local")` in its middleware list, and `AgentMiddleware.__init__` is
-`object.__init__`, so every edit turn died at construction with "AuditLog() takes no arguments"
-while the query agent — the same middleware, called with no arguments — was fine. Constructing
-both is the only thing that catches an argument one of them cannot take.
+the wiring `create_agent` is handed, not an answer. `AgentMiddleware.__init__` is
+`object.__init__`, so a middleware given an argument it cannot take fails only at construction,
+and only for the agent that passes it. Constructing both is the only thing that catches that.
 """
 
 import pytest

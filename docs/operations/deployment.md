@@ -97,7 +97,7 @@ itself.
 
 ## Inside the semantic deployment
 
-- **`modelstore`** owns the data model's files and their history, and is the **only door to
+- **`modelstore`** owns the data model's files on every ref, and is the **only door to
   Cube**. It serves queries at `/refs/{ref}/query`, `/refs/{ref}/sql` and `/refs/{ref}/meta`,
   minting a short-lived JWT for Cube that names the ref and its revision. Health check:
   `GET /healthz`.

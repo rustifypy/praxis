@@ -175,9 +175,9 @@ async def stream_edit_turn(
     # it was not editing.
     chat = await transcript.get(chat_id)
     ref = (chat and chat.ref) or MAIN
-    # The store and nothing else. There is no Cube session here any more: the one tool that needs
-    # Cube is `validate_model`, and it goes through `workspace.validate`, which compiles on
-    # the throwaway ref it compiles — a session pinned to this ref would be the wrong one.
+    # The store and nothing else: the one tool that needs Cube is `validate_model`, and it goes
+    # through `workspace.validate`, which compiles on the throwaway ref it compiles — a session
+    # pinned to this ref would be the wrong one.
     async with await open_store() as model_store:
 
         async def build(_turn_id: str):

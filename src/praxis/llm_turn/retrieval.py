@@ -11,9 +11,8 @@ class LexicalRetriever:
     def search(self, question: str, limit: int = 3) -> list[Entity]:
         # Views first: they are the governed consumption surface. A cube whose every member a view
         # re-exports stays behind it — but a member no view carries can only be found on its
-        # cube, so that cube is searched too. With any view present, such members were simply
-        # never returned. Seen on an Agent whose transfer routes were a cube no view covered: the
-        # agent searched eight times for them, then typed the routes CSV itself.
+        # cube, so that cube is searched too. Otherwise, with any view present, such members are
+        # never returned, and an agent that cannot find them types the data itself.
         uncovered = [
             cube
             for cube in self.catalog.cubes

@@ -42,8 +42,8 @@ def test_nearest_returns_candidates(catalog):
 
 
 def test_nearest_ranks_on_the_member_not_the_cube_prefix(catalog):
-    """Scoring the whole id ranked by the shared `orders.` prefix, so an invented
-    name came back with arbitrary members of the right cube and not the one meant."""
+    """Scoring the whole id would rank by the shared `orders.` prefix, so an invented name
+    would get arbitrary members of the right cube rather than the one meant."""
     assert catalog.nearest("orders.revenue")[0] == "orders.net_revenue"
 
 

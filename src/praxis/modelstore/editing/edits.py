@@ -153,8 +153,8 @@ def warehouse_errors(
 ) -> list[str]:
     """Where an entity may live and what it may reach, given the warehouses that exist.
 
-    Asked only of entities in a path the edit changed, so a file a ref already holds — one
-    written before a rule existed — never blocks an edit to another."""
+    Asked only of entities in a path the edit changed, so a file a ref already holds never
+    blocks an edit to another."""
     key = warehouse_of(entity.name)
     if key in removed:
         return [
@@ -228,8 +228,8 @@ def check(
     warnings: list[str] = []
     before, base_errors = read(base)
     if base_errors:
-        # The saved model is what the edit is compared with, and nothing guarantees a ref saved
-        # before this gate existed parses. Check what parsed and say so.
+        # The saved model is what the edit is compared with, and nothing guarantees it parses.
+        # Check what parsed and say so.
         warnings.append(
             f"the saved model does not fully parse ({base_errors[0]}), so some members could "
             "not be checked for removal"

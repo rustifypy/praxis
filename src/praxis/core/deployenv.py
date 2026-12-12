@@ -181,7 +181,7 @@ def context_to_app_id(ctx):
 
 @config("repository_factory")
 def repository_factory(ctx):
-    return file_repository(str(resolve(ctx)[1]))  # immutable snapshot, never the worktree
+    return file_repository(str(resolve(ctx)[1]))  # the revision's immutable snapshot
 
 
 @config("pre_aggregations_schema")
@@ -195,7 +195,7 @@ config.compiler_cache_size = 32
 '''
 
 # The hand-over is rendered from here rather than read off disk, so a wheel can produce one.
-# Nothing is built from this repository any more: every image named below is published elsewhere.
+# Nothing is built from this repository: every image named below is published elsewhere.
 SEMANTIC = """\
 # The semantic layer. Paste this wherever it should run — the workspace only ever talks to one
 # URL here, the model store's.
@@ -208,10 +208,10 @@ SEMANTIC = """\
 # Cube Store is here because production mode makes it the queue/cache driver and refuses to
 # run a query without it.
 #
-# CUBEJS_DEV_MODE is false and there is no second Cube. Dev mode disables JWT verification
-# outright, and it exists upstream only to serve warehouse introspection and to build
-# pre-aggregations — the portal reads the warehouse through the production Cube instead, and
-# builds no pre-aggregations. There is deliberately no port here that must never be exposed.
+# CUBEJS_DEV_MODE is false. Dev mode disables JWT verification outright, and it exists upstream
+# only to serve warehouse introspection and to build pre-aggregations — the portal reads the
+# warehouse through the production Cube instead, and builds no pre-aggregations. There is
+# deliberately no port here that must never be exposed.
 #
 # To move the published port, change the left-hand number only. A warehouse whose Cube driver
 # needs the JDK (Databricks) runs `cubejs/cube:VERSION-jdk` with `platform: linux/amd64` — on an

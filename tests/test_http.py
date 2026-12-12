@@ -6,8 +6,8 @@ derived fields the browser is forbidden from recomputing.
 
 No containers and no model calls, per the repo's rule. `app.state` is populated directly
 rather than by running the lifespan, because the real one opens `~/.praxis` — the databases
-here are all under tmp_path. Nothing needs a container stubbed any more: the portal does not
-run the deployment, so "is it up" is an HTTP probe and respx answers it.
+here are all under tmp_path. Nothing needs a container stubbed: the portal does not run the
+deployment, so "is it up" is an HTTP probe and respx answers it.
 """
 
 import httpx
@@ -687,14 +687,6 @@ async def test_a_passing_check_settles_the_pending_apply(api, monkeypatch):
     assert (await api.get("/api/onboarding/deployment")).json()["pending_apply"] == {}
 
 
-async def test_there_is_no_way_to_discard_what_was_built(api):
-    """It existed for re-pointing a connection at a different database, which is re-onboarding
-    now — and a rebuild runs every stage from `read`, so clearing the records first bought
-    nothing."""
-    await api.post(WAREHOUSES, json=CHINOOK)
-    assert (await api.delete("/api/onboarding/pipeline")).status_code == 404
-
-
 async def test_a_variable_that_is_not_a_warehouse_setting_is_refused(api):
     """The one rule about a name, and what keeps arbitrary keys safe: everything else the
     compose file sets is CUBEJS_ without the DB, so a typed key cannot overwrite the API
@@ -777,8 +769,8 @@ async def test_there_is_no_way_to_rotate_the_secrets(api):
 async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, monkeypatch):
     """503 and not 500, because it is the state every install starts in — nothing is broken.
 
-    The browser must not treat it as fatal either: for a while it did, and the page it replaced
-    with "cannot reach the server" was the data panel that is the only way to configure one.
+    The browser must not treat it as fatal either: the data panel that answers it is the only way
+    to configure one.
     """
 
     from praxis.api.support import state
@@ -791,9 +783,8 @@ async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, m
 
 
 async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
-    """With the store stopped, the summary route raised `StoreError` straight through and the
-    page said only "Internal Server Error". A route that does not catch it gets the app's
-    handler: 503 for no answer, 502 for an answer that refused."""
+    """A `StoreError` a route does not catch gets the app's handler rather than an "Internal
+    Server Error": 503 for no answer, 502 for an answer that refused."""
     from praxis.api.support import state
     from praxis.modelstore.client import StoreError
 
@@ -1118,14 +1109,11 @@ async def test_a_stage_name_is_validated_rather_than_accepted(api):
 
 
 # --- the routes nothing else exercises ---------------------------------------
-# Written before `web/` is split into routes, controllers and DTOs (see mvc-migration.md, Phase
-# 0): these payloads become pydantic response models, and a shape nothing asserts is a shape the
-# split is free to change by accident. Each of these locks the keys the browser reads, not the
-# machinery underneath — that has its own suite.
+# A shape nothing asserts is a shape a refactor is free to change by accident. Each of these
+# locks the keys the browser reads, not the machinery underneath — that has its own suite.
 #
-# The monkeypatches target the *route module's* attribute rather than the defining module,
-# because the routes do `from ..modelstore import model_files`, which binds the name at import.
-# The same trap applies to the controllers this code is about to become.
+# The monkeypatches target the *importing* module's attribute rather than the defining module,
+# because `from x import name` binds the name at import.
 
 
 async def test_the_served_model_reports_entities_members_and_which_file_defined_each(
@@ -1420,12 +1408,10 @@ async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
 
 
 async def test_a_phase_that_does_not_parse_is_still_counted(api):
-    """The list said 2 phases beside a canvas drawing 3, because it counted only the parsed
-    ones. A broken phase is still one of the agent's phases; it is just one that cannot run."""
+    """The list counts every phase the canvas draws, parsed or not. A broken phase is still one
+    of the agent's phases; it is just one that cannot run."""
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
-    await api.put(
-        "/api/agents/weekly/files/phases/01_pull/phase.yml", json={"text": "kind: agent\n"}
-    )
+    await api.put("/api/agents/weekly/files/phases/01_pull/phase.yml", json={"text": "inputs: [\n"})
     listed = next(a for a in (await api.get("/api/agents")).json() if a["name"] == "weekly")
     assert listed["phases"] == ["01_pull"] and listed["ok"] is False
     graph = (await api.get("/api/agents/weekly")).json()["graph"]
@@ -1546,7 +1532,7 @@ async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):
 
 async def test_a_purpose_under_a_subheading_is_found_and_a_numbered_step_is_not(api):
     """`## Goal` with its paragraph on the next line is one block, and the paragraph is the
-    purpose. A sales digest once showed "2. Inspect the brief…" because the heading hid it."""
+    purpose, not the first numbered step under the heading."""
     await api.post("/api/agents", json={"name": "digest", "title": "Digest"})
     await api.put(
         "/api/agents/digest/files/phases/01_pull/phase.yml",

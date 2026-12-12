@@ -45,8 +45,7 @@ scripts: [forecast.py]              # needs the python bundle
 
 Every Phase is **one model turn**. The model gets the Phase's `CONTEXT.md` as instructions,
 its inputs, its prepared work, and the tools its bundles give it, and it must write every declared
-output. There is no `kind:` and no `script:` field; writing either is refused with what to write
-instead. Fixed work that needs no judgement is a [prepared script](#scripts) the Phase's
+output. Fixed work that needs no judgement is a [prepared script](#scripts) the Phase's
 `CONTEXT.md` says to run — see [docs/adr/0009](../adr/0009-every-phase-is-a-model-turn.md).
 
 ### `review`
@@ -140,7 +139,6 @@ Needs the `python` bundle. A list of `.py` files beside `phase.yml`.
 
 | Rule | Message you see |
 |---|---|
-| a top-level `kind:` or `script:` in `phase.yml` | a Phase has no 'kind:' or 'script:' any more — every Phase is a model turn … |
 | `queries:` without `query` in `tools:` | 'queries:' needs the query Bundle — add query to 'tools:' |
 | `scripts:` without `python` in `tools:` | 'scripts:' needs the python Bundle — add python to 'tools:' |
 | a query not `name.json`, a script not `name.py`, or either with a `/` | …: a query is a name.json in queries/, a script a name.py beside phase.yml |

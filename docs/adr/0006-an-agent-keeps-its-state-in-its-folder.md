@@ -27,15 +27,14 @@ Three things follow that are easy to mistake for oversights.
 
 `run_turn` takes its sink as an argument rather than always calling `transcript.append`. sqlite
 stays the default and a chat is unaffected; a Run passes a writer for its own `events.jsonl`. The
-alternative was a second copy of that loop, which this codebase has been burned by before.
+alternative was a second copy of that loop, and a second copy drifts from the first.
 
 A query in a Phase writes its rows to a CSV in the Phase's `output/` (`extract`) instead of
 saving a `results` row. That is not a special case bolted on — a query's rows landing as a file
 *is* the handoff to the next Phase.
 
 The agent chat's scope is in `agents/<agent>/chat.json`, not a column on `chats`. There is no
-migration mechanism here, so a new column would mean every existing user deletes `praxis.db` to
-get this feature.
+migration mechanism here, so a new column would mean deleting `praxis.db` to get this feature.
 
 The one thing genuinely given up: a Run's state is only as durable as the files. An **approval**
 pause lives on an in-memory queue inside a Phase and cannot be written down usefully, so a restart

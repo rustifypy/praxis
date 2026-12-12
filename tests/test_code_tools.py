@@ -1,9 +1,8 @@
 """The sandbox tools, driven directly.
 
-`export_result` builds its CSV here and hands it over, so everything about it runs with no service
-and no docker — which is the same property that lets an export work while the image is still
-building. `run_python` needs a container, and what a script does once it runs is checked against a
-live one by `make sandbox-check` rather than mocked here.
+`export_result` builds its CSV here and hands it over, so everything about it runs with no
+service. `run_python` needs the sandbox service, and what a script does once it runs is verified
+against a live one rather than mocked here.
 """
 
 import asyncio
@@ -100,8 +99,8 @@ def named(built: list, name: str):
 
 
 class FakeSandbox:
-    """The service replaced at the client seam — the same substitution as before, one layer out.
-    What a real one does with a real signal is its own suite's job."""
+    """The service replaced at the client seam. What a real one does with a real signal is its
+    own suite's job."""
 
     def __init__(self):
         self.ran: list[str] = []
@@ -440,9 +439,8 @@ async def test_a_refusal_is_an_event_and_a_message_the_model_can_act_on(session,
 
 
 async def test_the_tools_run_with_the_real_emit_left_alone(session, sandbox):
-    """Every other test here monkeypatches `emit`, which is exactly what once hid a TypeError
-    raised while an event was being built. Outside a graph the real `emit` is a no-op, so this
-    drives a tool through it."""
+    """Every other test here monkeypatches `emit`, which hides a TypeError raised while an event
+    is being built. Outside a graph the real `emit` is a no-op, so this drives a tool through it."""
     assert emit(Event(type="tool_start", data={"tool": "x"})) is None
     fake = sandbox()
     out = await named(tools.build_code_tools(session), "export_result").ainvoke({})
@@ -451,8 +449,8 @@ async def test_the_tools_run_with_the_real_emit_left_alone(session, sandbox):
 
 
 async def test_two_scripts_asked_for_at_once_are_approved_one_at_a_time(session, sandbox, events):
-    """A model can call `run_python` twice in one step. Both used to wait on the one approval
-    queue, so a click answered one and the other waited for ever. Seen on an Agent's Phase."""
+    """A model can call `run_python` twice in one step. Each waits for its own answer, so one
+    click never leaves the other waiting for ever."""
     sandbox()
     session.approvals = asyncio.Queue()
     run = named(tools.build_code_tools(session), "run_python")

@@ -1,7 +1,7 @@
 """The dashboards, their tiles, their layout history, their runs — and the layout rules.
 
-Functions and not a store class: the only state one held was a path, every caller in the app
-used the default, and nothing ever substituted a double for it. Which database this talks to is
+Functions and not a store class: the only state one would hold is a path, every caller uses
+the default, and nothing substitutes a double for it. Which database this talks to is
 `settings.db_path`, in one place.
 """
 

@@ -236,7 +236,7 @@ def test_a_missing_required_value_is_refused_rather_than_rendered():
 def test_a_pasted_key_and_a_pasted_certificate_survive_the_file():
     """Both are text someone pastes, because the deployment reading them may not be on this
     machine and a file path would name a file it cannot see. Neither is a YAML scalar: a key
-    file starts with `{`, which bare would parse as an flow mapping, and a certificate is several
+    file starts with `{`, which bare would parse as a YAML mapping, and a certificate is several
     lines, which bare is not a value at all. So this asserts through a real YAML parse."""
     certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
     env = cube_env(
@@ -296,7 +296,7 @@ def test_a_warehouse_the_portal_does_not_know_renders_the_same():
 
 
 def test_cube_keys_its_compiled_model_on_the_snapshot_ctime_too():
-    """F13: the store restarts a deleted ref's revs at 1, so `ref@rev` alone would serve a
+    """The store restarts a deleted ref's revs at 1, so `ref@rev` alone would serve a
     recreated ref the old model out of Cube's cache. The snapshot's ctime tells the two apart."""
     from praxis.core.deployenv import CUBE_CONFIG
 

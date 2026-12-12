@@ -72,12 +72,6 @@ def of(definitions: dict[str, Definition], state: dict, key: str = "") -> Eviden
     )
 
 
-# There is no `stages()` here any more, and no `stages`/`next_stage` on the body below. They fed
-# the data page's four-stage rail, which is gone: the pipeline runs inside onboarding and inside
-# Rebuild, and both of those follow the *job* rather than a rail of recorded state. `blocked` stays
-# because `steps.action` enforces the ordering rule with it.
-
-
 def onboarded(deployment: Deployment, found: Evidence) -> bool:
     """Whether setup is finished: both addresses stored, and a model in the store.
 

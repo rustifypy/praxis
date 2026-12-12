@@ -177,8 +177,8 @@ async def ensure(store: ModelStore, ref: str) -> None:
 async def forget(store: ModelStore, ref: str) -> None:
     """Delete the ref, and the draft that was a copy of it.
 
-    One function because the two must not come apart: the store dropping a ref while its working
-    copy stayed behind is what let a reused name resurrect the old one.
+    One function because the two must not come apart: a working copy left behind by a dropped
+    ref would let a reused name resurrect the old one.
     """
     await store.delete_ref(ref)
     drafts.drop(ref)
