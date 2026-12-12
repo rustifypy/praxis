@@ -22,12 +22,14 @@ export function EditorChat({
   textOf,
   reviewed,
   onReview,
+  onFold,
 }: {
   /** The ref being edited. Not `ref`, which React reserves. */
   modelRef: string;
   textOf: (path: string) => string;
   reviewed: Set<string>;
   onReview: (path: string, text: string | null) => void;
+  onFold?: () => void;
 }) {
   const [chat, setChat] = useState<string | null>(null);
 
@@ -71,6 +73,7 @@ export function EditorChat({
       intro="It reads before it proposes, and every change comes back as a diff for you to accept. It cannot save."
       suggestions={EXAMPLES}
       onNew={fresh}
+      onFold={onFold}
       proposals={{ textOf, reviewed, onReview }}
     />
   );

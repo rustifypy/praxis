@@ -438,13 +438,9 @@ export function ModelEditor({
             </>
           )}
 
-          {tab === "files" && (
-            <Button
-              onClick={() => setChatOpen((open) => !open)}
-              aria-pressed={chatOpen}
-              title="Show or hide the assistant"
-            >
-              {chatOpen ? "Hide assistant" : "Assistant"}
+          {tab === "files" && editable && !chatOpen && (
+            <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
+              <Icon name="chevron-left" /> Show the chat
             </Button>
           )}
         </div>
@@ -635,6 +631,7 @@ export function ModelEditor({
                   textOf={(path) => buffer[path]?.text ?? ""}
                   reviewed={reviewed}
                   onReview={review}
+                  onFold={() => setChatOpen(false)}
                 />
               </Layout.Panel>
             )}
