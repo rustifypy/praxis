@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import * as api from "../sources";
-import type { JobState, StageName, TableCache } from "../sources";
+import * as api from "../warehouses";
+import type { JobState, StageName, TableCache } from "../warehouses";
 import { Button } from "./Button";
 import { JobProgress } from "./JobProgress";
 import { TablePicker } from "./TablePicker";
@@ -13,12 +13,16 @@ import { TablePicker } from "./TablePicker";
  */
 export function BuildModel({
   warehouse,
+  ref = "",
   job,
   rebuilding,
   onJob,
   onRunning,
 }: {
   warehouse: string;
+  /** The ref every stage writes; blank is the default ref. Sent with every stage, since
+   *  describe and views are refused on any ref but the one cubes were built on. */
+  ref?: string;
   job: JobState | null;
   rebuilding: boolean;
   onJob: (job: JobState) => void;
@@ -47,13 +51,13 @@ export function BuildModel({
     async (stage: StageName, body: { schema_name?: string; tables?: string[] | null } = {}) => {
       setError("");
       try {
-        onJob(await api.runStage(warehouse, stage, body));
+        onJob(await api.runStage(warehouse, stage, { ...body, ref }));
       } catch (err) {
         setError(String(err instanceof Error ? err.message : err));
         setQueue([]);
       }
     },
-    [warehouse, onJob],
+    [warehouse, ref, onJob],
   );
 
   // Read on arrival. `asked`, not `catalog`: an empty database would be re-read forever.
@@ -116,7 +120,9 @@ export function BuildModel({
         </p>
       )}
 
-      {job && <JobProgress job={job} onCancel={() => void api.cancelJob()} />}
+      {job && job.key === warehouse && (
+        <JobProgress job={job} onCancel={() => void api.cancelJob()} />
+      )}
 
       {catalog?.notes.map((note) => (
         <p key={note} className="banner">
@@ -151,7 +157,7 @@ export function BuildModel({
             label="Build the model from {n} tables"
             confirm={
               rebuilding
-                ? "Rebuilding saves a new model for this warehouse to the default ref, replacing " +
+                ? `Rebuilding saves a new model for this warehouse to ${ref ? `the ref ${ref}` : "the default ref"}, replacing ` +
                   "its files there. Other warehouses' files are left as they are. There is no " +
                   "history to restore from, so hand edits to this warehouse's files are " +
                   "overwritten. Continue?"

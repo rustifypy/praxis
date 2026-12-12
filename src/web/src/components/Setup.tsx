@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 
-import * as api from "../sources";
-import type { DeploymentRow, JobState, Reached, Service } from "../sources";
+import * as api from "../warehouses";
+import * as deploymentApi from "../deployment";
+import type { DeploymentRow, Reached, Service } from "../deployment";
+import type { JobState } from "../warehouses";
 import { Button } from "./Button";
-import { ConnectionForm, warehouseName } from "./AddSource";
+import { WarehouseForm, warehouseName } from "./WarehouseForm";
 import { BuildModel } from "./BuildModel";
 import { Icon } from "./Icon";
 
@@ -134,7 +136,7 @@ function Step({
 
 function Credentials({ onConnected }: { onConnected: () => void }) {
   return (
-    <ConnectionForm
+    <WarehouseForm
       onConnect={async (body) => {
         await api.addWarehouse(body);
         onConnected();
@@ -171,7 +173,7 @@ function Handover({
     setError("");
     setResult(null);
     try {
-      const body = await api.deployed(
+      const body = await deploymentApi.deployed(
         service === "semantic" ? { store_url: url.trim() } : { sandbox_url: url.trim() },
       );
       const reached = body.checked[service] ?? null;
@@ -189,7 +191,7 @@ function Handover({
       <p className="stage-hint">{blurb}</p>
 
       <div className="setup-get">
-        <a className="deploy-download" href={api.composeUrl(service)} download>
+        <a className="deploy-download" href={deploymentApi.composeUrl(service)} download>
           Download docker-compose.yml
         </a>
         <span className="stage-hint">

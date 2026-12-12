@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
-import * as api from "../sources";
-import type { TableCache, Closure, SchemaInfo } from "../sources";
+import * as api from "../warehouses";
+import type { TableCache, Closure, SchemaInfo } from "../warehouses";
 import { Button } from "./Button";
 import { Empty } from "./Empty";
 

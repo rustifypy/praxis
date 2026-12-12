@@ -84,6 +84,8 @@ async def served_model(ref: str = "") -> dict:
                 "name": entity.name,
                 "file": defined[entity.name].file if entity.name in defined else "",
                 "is_view": entity.is_view,
+                # The key it belongs to, "" for a name no warehouse could have made.
+                "warehouse": definitions.warehouse_of(entity.name),
                 "title": entity.title,
                 "description": entity.description,
                 "ai_context": entity.ai_context,

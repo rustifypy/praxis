@@ -3814,6 +3814,68 @@ textarea {
   font-weight: 600;
 }
 
+.panel-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.panel-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* ---------- warehouses ---------- */
+
+.warehouse-cards {
+  margin-top: var(--space-5);
+}
+
+.warehouse-cards .grid-card {
+  min-height: 112px;
+}
+
+/* The open warehouse, which the panel below is about. */
+.grid-card.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.apply-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.apply-banner p {
+  margin: 0;
+}
+
+.rebuild {
+  margin-top: var(--space-5);
+}
+
+.rebuild h4 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.rebuild-ref {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.removal ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+
 /* ============================= the served model ============================= */
 
 /* ---------- what Cube is serving ---------- */

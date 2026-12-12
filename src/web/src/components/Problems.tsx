@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { CheckResult } from "../sources";
+import type { CheckResult } from "../refs";
 import { Badge } from "./Badge";
 import { BrokenList } from "./Breakage";
 import { Button } from "./Button";

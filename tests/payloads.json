@@ -368,7 +368,8 @@
           }
         ],
         "name": "orders",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       },
       {
         "ai_context": "",
@@ -428,7 +429,8 @@
           }
         ],
         "name": "customers",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       },
       {
         "ai_context": "",
@@ -543,7 +545,8 @@
           }
         ],
         "name": "revenue",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       }
     ],
     "error": "",

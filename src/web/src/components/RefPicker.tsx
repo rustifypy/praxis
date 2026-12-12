@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useDismiss } from "../hooks";
-import type { RefInfo, Refs } from "../sources";
+import type { RefInfo, Refs } from "../refs";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Icon } from "./Icon";

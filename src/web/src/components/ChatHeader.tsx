@@ -1,5 +1,5 @@
-import type { DeploymentRow } from "../sources";
-import { deploymentName, healthOf, servingNote } from "../sources";
+import type { DeploymentRow } from "../deployment";
+import { deploymentName, healthOf, servingNote } from "../deployment";
 
 /** What this conversation is querying, in one line; the chip links to the data page. */
 export function ChatHeader({

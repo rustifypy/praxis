@@ -5,7 +5,8 @@ For anyone changing the code, person or coding agent.
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
 before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
 `0006` is why an **Agent** keeps its state in its folder, `0007` is why the analytics agent
-cannot start a **Run**, and `0008` is why the **Canvas** stores nothing. This file is how the code
+cannot start a **Run**, `0008` is why the **Canvas** stores nothing, and `0010` is why a query reads
+one **Warehouse**. This file is how the code
 fits together.
 
 ## Commands
@@ -137,7 +138,9 @@ Cube JSON queries that pass a four-tier gate:
 | 4 | `POST /refs/{ref}/query` — execute with row/time caps | warehouse |
 
 Failures return as **text the agent can act on, never exceptions** — tier-2 rejections carry the
-nearest matching member names. `gate.run` is all four tiers (what a chat turn wants); `check`/
+nearest matching member names. Tier 2 also refuses members from two warehouses (`definitions.warehouse_of`
+reads the key off the name): Cube cannot join across data sources, so the refusal points at the
+sandbox instead. `gate.run` is all four tiers (what a chat turn wants); `check`/
 `execute` split at the 3/4 seam for dashboard paths that need to know a query is sound *without*
 running it. `execute` takes the `GateResult`, not the query, so the SQL/warnings survive instead of
 being recompiled.
@@ -572,4 +575,4 @@ These cost real hours and are not guessable from the docs:
   unresolved-variable guard skips the credentials block.
 - **A warehouse's settings are not all `CUBEJS_DB_*`** — Athena's are `CUBEJS_AWS_*`, which is why
   `controller.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
-  purpose: `deployenv.REQUIRED` refuses, and `AddSource.tsx`'s table draws the form.
+  purpose: `deployenv.REQUIRED` refuses, and `WarehouseForm.tsx`'s table draws the form.

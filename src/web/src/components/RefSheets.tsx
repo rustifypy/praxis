@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { useDismiss } from "../hooks";
-import * as api from "../sources";
-import type { DefaultMove, RefInfo, Refs } from "../sources";
+import * as api from "../refs";
+import type { DefaultMove, RefInfo, Refs } from "../refs";
 import { BrokenList } from "./Breakage";
 import { Button } from "./Button";
 import { Confirm } from "./Confirm";

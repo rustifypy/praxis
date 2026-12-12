@@ -2,8 +2,8 @@ import { Layout, Tab, Tabs } from "@cube-dev/ui-kit";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { HttpError } from "../api";
-import * as api from "../sources";
-import type { CheckResult, ModelFiles, Refs, SaveResult, ServedModel } from "../sources";
+import * as api from "../refs";
+import type { CheckResult, ModelFiles, Refs, SaveResult, ServedModel } from "../refs";
 import { Button } from "./Button";
 import { Changes } from "./Changes";
 import { Ask } from "./Confirm";

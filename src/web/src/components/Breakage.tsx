@@ -1,4 +1,4 @@
-import type { Impact } from "../sources";
+import type { Impact } from "../refs";
 
 /** The saved queries a change would newly break, with the nearest surviving names. */
 export function BrokenList({ impact }: { impact: Impact }) {

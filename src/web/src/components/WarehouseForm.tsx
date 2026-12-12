@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { NewWarehouse, WarehouseRow } from "../sources";
+import type { NewWarehouse, WarehouseRow } from "../warehouses";
 import { Button } from "./Button";
 import { Collapse } from "./Collapse";
 import { Icon } from "./Icon";
@@ -407,7 +407,7 @@ const encoded = (text: string) => {
  * and a blank keeps what is stored, so the browser is never sent a password. Keys and certificates are
  * pasted, since the deployment that reads them may not be on this machine.
  */
-export function ConnectionForm({
+export function WarehouseForm({
   editing,
   onCancel,
   onConnect,
@@ -841,9 +841,9 @@ export function ConnectionForm({
   );
 }
 
-/** `ConnectionForm` as a drawer, for the data page; the wizard renders the form inline. */
-export function AddSource(
-  props: React.ComponentProps<typeof ConnectionForm> & { onCancel: () => void },
+/** `WarehouseForm` as a drawer, for the data page; the wizard renders the form inline. */
+export function WarehouseDrawer(
+  props: React.ComponentProps<typeof WarehouseForm> & { onCancel: () => void },
 ) {
   return (
     <div className="drawer-scrim" onClick={props.onCancel}>
@@ -854,7 +854,7 @@ export function AddSource(
             <Icon name="close" />
           </Button>
         </header>
-        <ConnectionForm {...props} />
+        <WarehouseForm {...props} />
       </aside>
     </div>
   );

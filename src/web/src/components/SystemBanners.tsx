@@ -1,4 +1,4 @@
-import type { DeploymentRow } from "../sources";
+import type { DeploymentRow } from "../deployment";
 
 /** What is unavailable machine-wide (the sandbox), shown before and after connecting. */
 export function SystemBanners({ source }: { source: DeploymentRow | null }) {

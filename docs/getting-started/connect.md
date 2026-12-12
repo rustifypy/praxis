@@ -116,3 +116,19 @@ services still have the old values.
 
 **Test connection** on the Data page asks the running Cube to query the warehouse, so it does
 prove the password. A test that passes settles a pending warehouse.
+
+## More warehouses, and removing one
+
+**Data → Add warehouse** opens the same form. Each warehouse is a card on the Data page; pick one
+to test it, edit it, rebuild its model on a ref you choose, or remove it. After adding, editing
+or removing one, the page asks you to download the semantic layer's file again and run
+`docker compose up -d` beside it, then press **I've applied it**.
+
+A question reads one warehouse at a time: a query naming two is refused, and the agent answers
+by querying each and combining the results in Python.
+
+**Remove the warehouse** first lists what it affects: every ref holding its cubes and views,
+refs that would be left empty, dashboard tiles that name it (deleted with it), Agents' prepared
+queries that name it (left as they are, and they will fail), and unsaved edits to its files.
+Type its key to confirm. If the removal stops part way, the card says **Removal incomplete**
+and **Retry the removal** finishes it.
