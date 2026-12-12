@@ -17,7 +17,7 @@ CUBE_TIMEOUT_S = 120.0
 # to move when it is upgraded: the store reports no contract, so which build a hand-over names
 # is the only compatibility control the portal has. `latest` would make that silently untrue on
 # whichever machine happened to re-pull.
-MODELSTORE_IMAGE = "skshmjn/modelstore:0.2.0"
+MODELSTORE_IMAGE = "skshmjn/modelstore:0.2.1"
 CUBE_IMAGE = f"cubejs/cube:{CUBE_VERSION}"
 # Databricks' driver is a JDBC one and runs only in Cube's JDK build, published for amd64 alone.
 CUBE_JDK_IMAGE = f"cubejs/cube:{CUBE_VERSION}-jdk"
@@ -173,9 +173,10 @@ def resolve(ctx):
 @config("context_to_app_id")
 def context_to_app_id(ctx):
     ref, snap = resolve(ctx)
-    # The ctime as well as the rev: the store restarts a deleted ref's revs at 1, so a ref
-    # recreated under its name would otherwise be served the old model from this cache. A
-    # snapshot is renamed into place once and never rewritten, so its ctime names it.
+    # The ctime as well as the rev: a deleted ref's rev file is swept once it is past the
+    # retention window, so a ref recreated after that starts again at 1 and would otherwise be
+    # served the old model from this cache. A snapshot is renamed into place once and never
+    # rewritten, so its ctime names it.
     return f"{ref}@{snap.name}@{snap.stat().st_ctime_ns}"  # <- hot reload lives here
 
 

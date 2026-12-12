@@ -10,7 +10,7 @@ startup.
 
 | Image | Pinned to | Set in |
 |---|---|---|
-| Model store | `skshmjn/modelstore:0.2.0` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
+| Model store | `skshmjn/modelstore:0.2.1` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
 | Cube | `cubejs/cube:v1.7.26` | `core/deployenv.py` → `CUBE_VERSION` |
 | Cube Store | `cubejs/cubestore:v1.7.26` (`-arm64v8` on arm64) | `core/deployenv.py` → `CUBESTORE_IMAGE` |
 | Sandbox | `skshmjn/praxis-sandbox:0.1.0` | `core/deployenv.py` → `SANDBOX_IMAGE` |
