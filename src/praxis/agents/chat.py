@@ -18,6 +18,7 @@ from langchain.agents.middleware import ModelCallLimitMiddleware
 
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog, CompactionNotice
+from ..llm_turn.prompts import warehouses_section
 from ..llm_turn.turn import run_turn, sink
 from . import contract, layout, runner
 from .authoring import AgentContext, build_agent_tools
@@ -186,13 +187,13 @@ nothing more. The run page flags a run whose model ran something else.
 """
 
 
-def build_authoring_agent(context: AgentContext, checkpointer=None):
+def build_authoring_agent(context: AgentContext, warehouses: str = "", checkpointer=None):
     model = build_model()
     scope = context.name or "no agent yet"
     return create_agent(
         model=model,
         tools=build_agent_tools(context),
-        system_prompt=f"{PROMPT}\n\n## This chat\n\nThis chat is about: **{scope}**.",
+        system_prompt=f"{PROMPT}{warehouses}\n\n## This chat\n\nThis chat is about: **{scope}**.",
         middleware=[
             AuditLog(),
             ModelCallLimitMiddleware(run_limit=25, exit_behavior="end"),
@@ -234,7 +235,11 @@ async def stream_agent_turn(chat_id: str, question: str, saver, cancel=None):
     context = AgentContext(root=runner.root(), name=agent_of(chat_id))
 
     async def build(_turn_id: str):
-        return build_authoring_agent(context, checkpointer=saver)
+        # Every warehouse, not one ref's: an Agent runs on the default ref, and this chat is
+        # writing what a Run will query there.
+        return build_authoring_agent(
+            context, await warehouses_section(None, "author"), checkpointer=saver
+        )
 
     async for event in run_turn(build, sink(chat_id), chat_id, question, cancel):
         yield event

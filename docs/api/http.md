@@ -26,18 +26,21 @@ is missing from this page.
 |---|---|---|
 | GET | `/api/onboarding/deployment` | Addresses, health, what is being served, `pending_apply`, the default ref and every warehouse; `null` before the first warehouse is added |
 | POST | `/api/onboarding/deployment/probe` | Check health now, ignoring the 15 s cache |
+| POST | `/api/onboarding/deployment/applied` | "I've run the hand-over again": forgets removed keys from `pending_apply` and checks every key still pending, settling each that passes |
 | GET | `/api/onboarding/deployment/{service}/compose` | Download the compose file for `semantic` or `sandbox`. The semantic file declares every warehouse as a data source. **The only route that returns credential values.** No side effects. 404 before the first warehouse; 503 if it cannot be rendered |
 | PUT | `/api/onboarding/deployment` | Check and store `{store_url, sandbox_url}`. Returns `{checked, deployment}`; only addresses that pass are saved |
 | GET | `/api/onboarding/warehouses` | Every warehouse: label, driver, setting names (never values), steps, last check, the ref it was last built on, and the refs holding its folders |
-| POST | `/api/onboarding/warehouses` | Add a warehouse. Body `{key, label, description, driver, values}`. The first one mints the deployment's three secrets. Marks the key pending until the hand-over is run again. 400 for a bad key, a refused driver or variable, or a missing setting; 409 for a key in use, a key whose removal is incomplete, or a second warehouse while only one is supported |
+| POST | `/api/onboarding/warehouses` | Add a warehouse. Body `{key, label, description, driver, values}`. The first one mints the deployment's three secrets. Marks the key pending until the hand-over is run again. 400 for a bad key, a refused driver or variable, or a missing setting; 409 for a key in use, a key whose removal is incomplete, or more than eight warehouses |
 | PATCH | `/api/onboarding/warehouses/{key}` | Edit label, description or settings; a blank value keeps what is stored. A changed setting forgets the last check and marks the key pending. A new `driver` replaces the settings and forgets every step and cached table; 409 once the warehouse is modelled |
+| DELETE | `/api/onboarding/warehouses/{key}` | Remove a warehouse from every ref, the tiles naming it with it, then its row. Without `?confirm=`, or with an id that no longer matches, 409 with `{message, plan}`: the refs holding it, those it would leave empty, every tile naming it (`already_broken` when it fails now), Agents' prepared queries naming it (listed, never touched), drafts with unsaved edits under its folders, and the `removal_id` confirming exactly that. With the matching id, starts the `remove` job. 409 while a removal of it is incomplete |
+| POST | `/api/onboarding/warehouses/{key}/remove/retry` | Run an incomplete removal again from what was confirmed when it began. 409 when it is not being removed, or nothing was confirmed (then it is whole again) |
 | POST | `/api/onboarding/warehouses/{key}/check` | Whether the running Cube can query this warehouse, recorded as its last check. A check that passes after the key was marked pending settles it |
 | GET | `/api/onboarding/warehouses/{key}/tables` | The cached tables for the picker. Never opens the warehouse |
 | POST | `/api/onboarding/warehouses/{key}/closure` | Tables a selection pulls in through joins, and tables nothing can join to. Body `{schema_name, tables}` |
 | GET | `/api/onboarding/pipeline/job` | The running job and its buffered lines; `{"id": null}` when idle |
 | DELETE | `/api/onboarding/pipeline/job` | Cancel the running job |
 | GET | `/api/onboarding/pipeline/job/stream` | The job's narration as SSE, replayed from the buffer on connect |
-| POST | `/api/onboarding/pipeline/{key}/{stage}` | Start a stage (`read`, `cubes`, `describe`, `views`) for one warehouse. Body `{schema_name, tables, ref}`: a blank schema is the driver's default, a blank ref the default ref. The build replaces only that warehouse's folders on that ref. `describe` and `views` run only on the ref `cubes` last built on. 404 unknown stage or warehouse; 409 a job is already running |
+| POST | `/api/onboarding/pipeline/{key}/{stage}` | Start a stage (`read`, `cubes`, `describe`, `views`) for one warehouse. Body `{schema_name, tables, ref}`: a blank schema is the driver's default, a blank ref the default ref. The build replaces only that warehouse's folders on that ref. `describe` and `views` run only on the ref `cubes` last built on. 404 unknown stage or warehouse; 409 a job is already running, or the warehouse is being removed |
 
 ## Model editor — `/api/ide`
 
@@ -59,7 +62,7 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | GET | `/api/ide/model` | The compiled model on `?ref=` (blank means the default ref). 200 with `serving: false` when Cube is down |
 | GET | `/api/ide/model/summary` | One line per entity on the default ref |
 | GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, the `warehouses` whose folders it holds, its `stray` paths (model files outside every warehouse's folders, which Cube still compiles), and what `uses` it (chats, boards, editor chats). `rejected` lists the check refs a build kept |
-| POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from}`; `from` blank copies the default. 400 for a bad or taken name, 409 past `max_refs`, 410 when `from` is gone |
+| POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from}`; `from` blank copies the default. 400 for a bad or taken name, 409 past `max_refs` or while a warehouse is being removed, 410 when `from` is gone |
 | PATCH | `/api/ide/refs/{ref}` | Change `label` or `description`. The name cannot change |
 | DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. With it, deletes the ref, its draft and its editor chats; its other chats move to the default. 409 for `main`, the default, or a ref a build is writing |
 | POST | `/api/ide/refs/{ref}/default` | Make the ref the default. Answers `{moved, default, impact}`; with saved queries it would break it does not move unless `?force=true` |

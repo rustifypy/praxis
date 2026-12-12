@@ -416,6 +416,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/onboarding/deployment/applied",
+      "name": "applied",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
       "path": "/api/onboarding/deployment/probe",
       "name": "probe_now",
       "answers": "object"
@@ -463,6 +469,12 @@
       "answers": "object"
     },
     {
+      "method": "DELETE",
+      "path": "/api/onboarding/warehouses/{key}",
+      "name": "remove_warehouse",
+      "answers": "object"
+    },
+    {
       "method": "PATCH",
       "path": "/api/onboarding/warehouses/{key}",
       "name": "edit_warehouse",
@@ -479,6 +491,12 @@
       "path": "/api/onboarding/warehouses/{key}/closure",
       "name": "read_closure",
       "answers": "Closure"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/remove/retry",
+      "name": "retry_removal",
+      "answers": "object"
     },
     {
       "method": "GET",

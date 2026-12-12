@@ -161,7 +161,7 @@ def warehouse_errors(
             f"warehouse {key!r} was removed; delete these files ({entity.file}) rather than "
             "editing them"
         ]
-    if key not in keys or "_" not in entity.name:
+    if key not in keys:
         known = ", ".join(sorted(keys)) or "none yet"
         return [
             f"{entity.name!r} does not start with a warehouse's key — every name is "

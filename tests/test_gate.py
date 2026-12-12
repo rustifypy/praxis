@@ -1,6 +1,7 @@
 import pytest
 
 from praxis.modelstore import gate
+from praxis.modelstore.catalog import Catalog
 from praxis.modelstore.schema import CubeQuery
 
 
@@ -244,3 +245,48 @@ async def test_a_stopped_container_fails_the_execution_rather_than_the_caller(ca
     assert not result.ok
     assert "did not answer" in result.errors[0]
     assert result.sql == "SELECT 1"
+
+
+# --- warehouses ------------------------------------------------------------------------------
+
+TWO_WAREHOUSES = Catalog.from_meta(
+    {
+        "cubes": [
+            {
+                "name": "retail_sales",
+                "type": "cube",
+                "measures": [{"name": "retail_sales.count", "type": "count"}],
+                "dimensions": [{"name": "retail_sales.region", "type": "string"}],
+            },
+            {
+                "name": "retail_stores",
+                "type": "cube",
+                "dimensions": [{"name": "retail_stores.city", "type": "string"}],
+            },
+            {
+                "name": "crm_people",
+                "type": "cube",
+                "measures": [{"name": "crm_people.count", "type": "count"}],
+                "dimensions": [{"name": "crm_people.region", "type": "string"}],
+            },
+        ]
+    }
+)
+
+
+def test_a_query_reaching_two_warehouses_is_refused_with_the_way_round():
+    """Cube runs a query against one data source; the sandbox is where two results meet."""
+    query = CubeQuery(measures=["retail_sales.count", "crm_people.count"])
+    result = gate.semantic_check(query, TWO_WAREHOUSES)
+    assert not result.ok
+    [error] = result.errors
+    assert "2 warehouses" in error
+    assert "crm: crm_people.count" in error and "retail: retail_sales.count" in error
+    assert "export_result" in error and "extract" in error
+
+
+def test_two_cubes_of_one_warehouse_only_warn():
+    query = CubeQuery(measures=["retail_sales.count"], dimensions=["retail_stores.city"])
+    result = gate.semantic_check(query, TWO_WAREHOUSES)
+    assert result.ok
+    assert any("verify they are joinable" in warning for warning in result.warnings)

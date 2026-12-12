@@ -48,6 +48,9 @@ class EditContext:
     # path -> proposed body. Deletions are paths mapped to None, so one dict carries both and a
     # proposal that re-creates a file it deleted earlier in the turn is just another entry.
     staged: dict[str, str | None] = field(default_factory=dict)
+    # Agents' prepared queries, which run against the default ref like a tile does. Handed in:
+    # Agents are a tier above this one.
+    prepared: list[dict] = field(default_factory=list)
 
     async def current(self) -> dict[str, str]:
         """The model as the person sees it: the draft, with this turn's proposals laid over it."""
@@ -202,14 +205,14 @@ def build_editor_tools(ctx: EditContext) -> list:
         """
         start("validate_model", "Compiling the proposed model")
         write, delete = ctx.change_set()
-        # Impact is about this ref: the queries bound to it. Every board is on the default ref,
-        # so editing any other ref breaks none of them.
+        # Impact is about this ref: the queries bound to it. Every board and Agent is on the
+        # default ref, so editing any other ref breaks none of them.
         try:
             on_default = ctx.ref == await ctx.store.resolve("")
         except StoreError as exc:
             end("validate_model", False, errors=[str(exc)[:200]])
             return f"Could not read the model: {exc}"
-        saved = await boards.saved_queries() if on_default else []
+        saved = [*await boards.saved_queries(), *ctx.prepared] if on_default else []
         verdict = await workspace.validate(ctx.store, ctx.ref, write, delete, saved=saved)
         if verdict.kind and verdict.kind not in ("rejected", "broken"):
             end("validate_model", False, errors=[verdict.reason[:200]])

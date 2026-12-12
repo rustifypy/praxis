@@ -15,8 +15,9 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from ...core import boards, transcript, warehouses
+from ...agents import runner
 from ...core import refs as ref_rows
+from ...core import transcript, warehouses
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
 from ...modelstore.client import hidden, open_store
@@ -188,6 +189,9 @@ async def create_ref(body: NewRef) -> dict:
     name was taken in the meantime, and nothing is deleted. Nothing binds a new ref, so there is
     no impact to check.
     """
+    # A copy made mid-removal could carry the warehouse's files past the removal's last look.
+    if going := sorted(w.key for w in await warehouses.listed() if w.removing):
+        raise HTTPException(409, f"{', '.join(going)} is being removed; make the ref afterwards")
     async with controller.store() as store:
         names = {r.name for r in await store.refs() if not hidden(r.name)}
         if error := ref_rows.invalid_name(body.name, names):
@@ -253,7 +257,7 @@ async def make_default(ref: str, request: Request, force: bool = False) -> dict:
             before = await store.catalog(current, refresh=True)
         except StoreError:
             before = None
-    report = impact.check(after, await boards.saved_queries(), before)
+    report = impact.check(after, await controller.saved_queries(), before)
     if not report.ok and not force:
         return {"moved": False, "default": current, "impact": asdict(report)}
     await ref_rows.set_default(ref)
@@ -503,5 +507,11 @@ async def send_edit_message(chat_id: str, body: Question, request: Request) -> S
     return turn_stream(
         request,
         chat_id,
-        lambda cancel: stream_edit_turn(chat_id, body.question, request.app.state.saver, cancel),
+        lambda cancel: stream_edit_turn(
+            chat_id,
+            body.question,
+            request.app.state.saver,
+            cancel,
+            prepared=runner.prepared_queries(),
+        ),
     )

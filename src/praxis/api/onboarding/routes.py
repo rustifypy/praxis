@@ -23,7 +23,7 @@ from ...core.warehouses import Warehouse
 from ...modelstore.modelgen.evidence import STAGES
 from ..support import state
 from ..support.stream import sse
-from . import controller, reachable
+from . import controller, reachable, removal
 from .controller import COMPOSE_FILE, SERVICES
 from .dto import (
     Addresses,
@@ -105,6 +105,20 @@ async def deployed(body: Addresses, request: Request) -> dict:
     }
 
 
+@router.post("/deployment/applied")
+async def applied(request: Request) -> dict:
+    """ "I've run the hand-over again." Forgets removed keys, which no check can settle — there is
+    nothing left to check — and checks every key still pending, which settles each that passes.
+    """
+    pending = (await connection.state()).get("pending_apply") or {}
+    await connection.forget_pending([key for key, entry in pending.items() if entry.get("removed")])
+    for key, entry in pending.items():
+        if not entry.get("removed") and await warehouses.get(key) is not None:
+            await controller.check(key)
+    state.reloaded(request.app)
+    return await controller.read_view(request)
+
+
 # --- warehouses --------------------------------------------------------------
 
 
@@ -133,7 +147,9 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
             else f"there is already a warehouse {key!r}",
         )
     if len(await warehouses.listed()) >= warehouses.MAX_WAREHOUSES:
-        raise HTTPException(409, "this version connects one warehouse")
+        raise HTTPException(
+            409, f"a deployment holds at most {warehouses.MAX_WAREHOUSES} warehouses"
+        )
 
     credentials = controller.envs(body.values)
     if owed := deployenv.missing(driver, credentials):
@@ -201,6 +217,47 @@ async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dic
     return await controller.read_view(request)
 
 
+@router.delete("/warehouses/{key}")
+async def remove_warehouse(key: str, request: Request, confirm: str = "") -> dict:
+    """Remove a warehouse from every ref, its tiles with it, then its row.
+
+    Without `confirm`, or with an id that no longer matches, nothing happens: 409 with what it
+    would affect and the `removal_id` that confirms exactly that. With the matching id, the job
+    starts. Agents' prepared queries are listed and never touched."""
+    found = await controller.found_warehouse(key)
+    if found.removing:
+        raise HTTPException(409, f"removal of {key!r} is incomplete — retry it")
+    state.idle(request.app)
+    planned = await removal.plan(key)
+    if confirm != planned.removal_id:
+        detail = (
+            f"what removing {key!r} affects has changed; review it again"
+            if confirm
+            else f"removing {key!r} affects what is listed; confirm with its removal_id"
+        )
+        raise HTTPException(409, {"message": detail, "plan": planned.as_dict()})
+    try:
+        return await removal.start(request.app, key, planned)
+    except job_runner.Busy as exc:
+        raise HTTPException(409, f"a job is already running — {exc}") from None
+
+
+@router.post("/warehouses/{key}/remove/retry")
+async def retry_removal(key: str, request: Request) -> dict:
+    """Run an incomplete removal again, from what was confirmed when it began."""
+    found = await controller.found_warehouse(key)
+    if not found.removing:
+        raise HTTPException(409, f"{key!r} is not being removed")
+    if "removal" not in found.state:
+        await warehouses.abandon_removal(key)
+        raise HTTPException(409, f"nothing was confirmed for {key!r}; remove it again")
+    state.idle(request.app)
+    try:
+        return await removal.start(request.app, key, None)
+    except job_runner.Busy as exc:
+        raise HTTPException(409, f"a job is already running — {exc}") from None
+
+
 @router.post("/warehouses/{key}/check")
 async def check_warehouse(key: str) -> dict:
     """Whether the running Cube reaches the warehouse, recorded as its last check. A check that
@@ -259,7 +316,8 @@ async def run_stage(key: str, stage: str, body: StageRequest, request: Request) 
     time, machine-wide."""
     if stage not in STAGES:
         raise HTTPException(404, f"no such stage {stage!r} — one of {', '.join(STAGES)}")
-    await controller.found_warehouse(key)
+    if (await controller.found_warehouse(key)).removing:
+        raise HTTPException(409, f"{key!r} is being removed")
     try:
         return await controller.start(
             request.app, key, stage, body.schema_name, body.tables, body.ref

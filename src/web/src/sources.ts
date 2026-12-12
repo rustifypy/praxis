@@ -17,6 +17,7 @@ export const STEP_LABEL: Record<StepName, string> = {
 export const ACTION_LABEL: Record<string, string> = {
   ...STEP_LABEL,
   read: "Read the database",
+  remove: "Remove the warehouse",
 };
 
 /** Four stages to a person; `read` has no `steps` row only because it writes no model files. */

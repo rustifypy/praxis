@@ -159,8 +159,11 @@ async def stream_edit_turn(
     question: str,
     saver,
     cancel: asyncio.Event | None = None,
+    *,
+    prepared: list[dict] | None = None,
 ) -> AsyncIterator[Event]:
-    """One editor turn.
+    """One editor turn. `prepared` is every Agent's prepared queries, handed in because Agents
+    sit a tier above this one, so `validate_model` can say which it breaks.
 
     Nothing about the model is passed in: the agent reads the ref's draft, which is where every
     unpublished edit lives. `EditContext.staged` carries only this turn's own proposals, which
@@ -178,7 +181,7 @@ async def stream_edit_turn(
 
         async def build(_turn_id: str):
             return build_editor_agent(
-                EditContext(store=model_store, ref=ref),
+                EditContext(store=model_store, ref=ref, prepared=prepared or []),
                 ref,
                 checkpointer=saver,
             )

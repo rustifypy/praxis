@@ -38,7 +38,7 @@ the deployment with. Nothing is contacted yet."*
   and every cube and view in it is named `<key>_…` — `retail_fact_daily_sales` — so it cannot
   change once stored. `default` is reserved.
 
-This version connects one warehouse.
+Setup adds the first warehouse; more are added from the Data page, up to eight.
 
 ## Pick the type
 

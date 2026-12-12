@@ -1,3 +1,7 @@
+from ..core import warehouses
+from ..modelstore.catalog import Catalog
+from ..modelstore.definitions import warehouse_of
+
 SYSTEM = """You are an analytics agent. You answer questions using a Cube semantic \
 layer. You never write SQL — you emit Cube JSON queries and Cube compiles them.
 
@@ -166,16 +170,63 @@ def build_editor_prompt(ref: str) -> str:
     return f"{EDITOR}\nYou are editing the ref '{ref}'.\n"
 
 
+WAREHOUSES = """
+
+## Warehouses
+
+The model reads {count}. Every cube and view belongs to one, and its name starts with that
+warehouse's key and an underscore:
+{lines}
+
+**One query reads one warehouse.** Cube cannot join across warehouses, so a query whose members
+come from two is refused. {route}
+"""
+
+ROUTE = {
+    "chat": "To combine them, run one query per warehouse, `export_result` each, and join or "
+    "compare them in `run_python`. Say that the numbers were combined outside the model.",
+    "phase": "To combine them, `extract` one file per warehouse and join or compare them in "
+    "`run_python`.",
+    "author": "A Phase that needs two warehouses extracts one file from each and joins them in "
+    "a script; a single prepared query names members of one warehouse only.",
+}
+
+
+async def warehouses_section(present: set[str] | None, route: str) -> str:
+    """Key → label → description for the warehouses `present` (all of them when None), and the
+    rule about crossing them. Appended after the static prompt, so the cached prefix survives.
+    Empty when there are none, which is a model with nothing in it yet."""
+    if present is not None and not present:
+        return ""
+    rows = [row for row in await warehouses.listed() if present is None or row.key in present]
+    if not rows:
+        return ""
+    lines = "\n".join(
+        f"- `{row.key}` — {row.name}" + (f": {row.description}" if row.description else "")
+        for row in rows
+    )
+    count = "one warehouse" if len(rows) == 1 else f"{len(rows)} warehouses"
+    return WAREHOUSES.format(count=count, lines=lines, route=ROUTE[route])
+
+
+def keys_in(catalog: Catalog) -> set[str]:
+    """The warehouses a ref's served model reads."""
+    return {key for entity in catalog.entities if (key := warehouse_of(entity.name))}
+
+
 def build_system_prompt(
     dashboards: bool = False,
     sandbox: bool = False,
     files: str = "",
+    warehouses: str = "",
 ) -> str:
     out = SYSTEM
     if dashboards:
         out += DASHBOARDS
     if sandbox:
         out += SANDBOX
+    # After every static part, so what changes with the deployment never splits a cached prefix.
+    out += warehouses
     if files:
         out += FILES + files
     return out

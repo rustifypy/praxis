@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import HTTPException
 
+from ...agents import runner
 from ...core import boards, transcript
 from ...core import refs as ref_rows
 from ...modelstore import StoreError
@@ -58,10 +59,16 @@ async def resolved(opened: ModelStore, ref: str) -> str:
         raise
 
 
+async def saved_queries() -> list[dict]:
+    """Everything stored that names members of the default ref: tiles, and Agents' prepared
+    queries, which a Run sends to the default ref."""
+    return [*await boards.saved_queries(), *runner.prepared_queries()]
+
+
 async def saved_for(opened: ModelStore, ref: str) -> list[dict]:
-    """The saved queries bound to this ref, for a save's impact. Every board is on the default
-    ref until a board can pick one, so any other ref has none."""
-    return await boards.saved_queries() if ref == await opened.resolve("") else []
+    """The saved queries bound to this ref, for a save's impact. Every board and every Agent is
+    on the default ref until one can pick another, so any other ref has none."""
+    return await saved_queries() if ref == await opened.resolve("") else []
 
 
 async def uses(ref: str, *, is_default: bool) -> dict:

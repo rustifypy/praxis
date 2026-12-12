@@ -125,6 +125,14 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     out["deployment: read back"] = (await api.get("/api/onboarding/deployment")).json()
     out["warehouses: listed"] = (await api.get("/api/onboarding/warehouses")).json()
 
+    from praxis.api.onboarding import removal
+
+    holding = model_store(main={"cubes/chinook/chinook_invoice.yml": "cubes: []"})
+    monkeypatch.setattr(removal, "open_store", opening(holding))
+    out["warehouse: what removing it affects"] = (
+        await api.delete("/api/onboarding/warehouses/chinook")
+    ).json()
+
     out["dashboards: none yet"] = (await api.get("/api/dashboard")).json()
     board = (await api.post("/api/dashboard", json={"title": "Sales"})).json()
     out["dashboards: created"] = board

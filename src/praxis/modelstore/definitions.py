@@ -128,8 +128,10 @@ def entity_name(key: str, schema: str, table: str, driver: str) -> str:
 
 
 def warehouse_of(name: str) -> str:
-    """The key an entity belongs to. Unambiguous because a key contains no `_`."""
-    return name.split("_", 1)[0]
+    """The key an entity belongs to. Unambiguous because a key contains no `_`; "" for a name
+    with none, which no warehouse could have made."""
+    key, sep, _ = name.partition("_")
+    return key if sep else ""
 
 
 def sql_alias_of(name: str, kind: str) -> str:

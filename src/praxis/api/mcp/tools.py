@@ -18,12 +18,18 @@ import json
 
 from mcp.server.mcpserver import MCPServer
 
+from ...core import warehouses
 from ...llm_turn.retrieval import LexicalRetriever, render
 from ...modelstore import gate
+from ...modelstore.definitions import warehouse_of
 from ...modelstore.shape import columns_of
 from ..support import state
 
-INSTRUCTIONS = """Query one database through a Cube semantic layer.
+INSTRUCTIONS = """Query the warehouses behind a Cube semantic layer.
+
+`describe_model` lists the warehouses and every cube and view in each; every name starts with
+its warehouse's key. One query reads one warehouse: a query whose members come from two is
+refused, so ask each separately and combine the answers yourself.
 
 Call `search_model` first: it returns the measure and dimension ids a question can reach, and
 queries are written against those ids rather than against table or column names. `run_query`
@@ -83,16 +89,30 @@ def build(app) -> MCPServer:
 
     @mcp.tool()
     async def describe_model() -> str:
-        """List every cube and view in the semantic model, with its member count. The map of
-        what can be asked about at all, where search_model answers one question."""
+        """List the warehouses, and every cube and view in each with its member count. The map
+        of what can be asked about at all, where search_model answers one question."""
         catalog = await (await state.cube(app)).catalog()
         if not catalog.entities:
             return "The semantic model is empty. Nothing is being served."
-        lines = []
+        rows = {row.key: row for row in await warehouses.listed()}
+        grouped: dict[str, list[str]] = {}
         for entity in catalog.entities:
             kind = "view" if entity.is_view else "cube"
             note = f" — {entity.description}" if entity.description else ""
-            lines.append(f"- {entity.name} ({kind}, {len(entity.members)} members){note}")
-        return "\n".join(lines)
+            grouped.setdefault(warehouse_of(entity.name), []).append(
+                f"- {entity.name} ({kind}, {len(entity.members)} members){note}"
+            )
+        blocks = []
+        for key in sorted(grouped):
+            row = rows.get(key)
+            head = (
+                f"## Warehouse `{key}`"
+                + (f" — {row.name}" if row else "")
+                + (f": {row.description}" if row and row.description else "")
+                if key
+                else "## Outside every warehouse"
+            )
+            blocks.append("\n".join([head, *grouped[key]]))
+        return "\n\n".join(blocks)
 
     return mcp

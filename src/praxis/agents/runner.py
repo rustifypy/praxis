@@ -18,6 +18,7 @@ are now. An Agent edited mid-Run must not change what this Run is.
 
 import asyncio
 import contextlib
+import json
 import os
 import time
 import uuid
@@ -32,6 +33,7 @@ from ..core.events import Event
 from ..core.filelock import try_lock
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog
+from ..llm_turn.prompts import keys_in, warehouses_section
 from ..llm_turn.session import Session
 from ..llm_turn.turn import Sink, run_turn
 from ..modelstore.client import open_store
@@ -91,6 +93,36 @@ def agents() -> list[str]:
         return []
     found = [p.name for p in here.iterdir() if (p / layout.AGENT_YML).is_file()]
     return sorted(found)
+
+
+def prepared_queries() -> list[dict]:
+    """Every Agent's prepared queries, in the shape `modelstore.editing.impact` reads, so a model
+    change can say which Agent it breaks the way it says which tile. The one listing of them.
+
+    Read off the folders each time: an Agent is files, and a query edited a moment ago is the one
+    a Run will send. An Agent that does not load lists what parses; a query that is not JSON is
+    the contract's refusal to make, not this one's.
+    """
+    found = []
+    for name in agents():
+        agent, _ = contract.load(layout.agent_dir(root(), name))
+        if agent is None:
+            continue
+        for phase in agent.phases:
+            for query in phase.spec.queries:
+                try:
+                    body = json.loads((phase.directory / layout.QUERIES / query).read_text())
+                except (OSError, ValueError):
+                    continue
+                found.append(
+                    {
+                        "kind": "prepared query",
+                        "where": f"{name} / {phase.dir_name}",
+                        "title": query.removesuffix(".json"),
+                        "query": body,
+                    }
+                )
+    return found
 
 
 def begin(agent_name: str, brief: str) -> tuple[state.RunState | None, contract.Report]:
@@ -418,7 +450,9 @@ async def _model_phase(
             cancel=cancel,
             approvals=approvals,
         )
-        instructions = prompt.build(agent, phase, material)
+        instructions = prompt.build(agent, phase, material) + await warehouses_section(
+            keys_in(session.catalog), "phase"
+        )
 
         async def build(_turn_id: str):
             model = build_model()

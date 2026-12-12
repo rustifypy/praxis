@@ -402,12 +402,99 @@ async def test_the_first_warehouse_mints_every_secret_the_deployments_need(api):
     assert len(set(minted.values())) == 3, "a secret is reused across roles"
 
 
-async def test_a_second_warehouse_is_refused_while_there_is_one(api):
+async def test_warehouses_are_added_up_to_the_cap_and_a_key_once(api, monkeypatch):
+    from praxis.core import warehouses
+
+    monkeypatch.setattr(warehouses, "MAX_WAREHOUSES", 2)
     await api.post(WAREHOUSES, json=CHINOOK)
     again = await api.post(WAREHOUSES, json=CHINOOK)
     assert again.status_code == 409 and "already" in again.json()["detail"]
-    other = await api.post(WAREHOUSES, json={**CHINOOK, "key": "crm"})
-    assert other.status_code == 409 and "one warehouse" in other.json()["detail"]
+    second = (await api.post(WAREHOUSES, json={**CHINOOK, "key": "crm"})).json()
+    assert [w["key"] for w in second["warehouses"]] == ["chinook", "crm"]
+    assert set(second["pending_apply"]) == {"chinook", "crm"}
+    third = await api.post(WAREHOUSES, json={**CHINOOK, "key": "shop"})
+    assert third.status_code == 409 and "at most 2" in third.json()["detail"]
+
+
+@pytest.fixture
+def two_refs(monkeypatch, model_store, opening):
+    """`chinook`'s folders on main and on `sales`, for the removal routes."""
+    from praxis.api.onboarding import removal
+
+    held = model_store(
+        main={"cubes/chinook/chinook_album.yml": "cubes: []\n"},
+        sales={"cubes/chinook/chinook_album.yml": "cubes: []\n"},
+    )
+    monkeypatch.setattr(removal, "open_store", opening(held))
+    return held
+
+
+async def test_removing_answers_what_it_affects_and_waits_for_that_id(api, two_refs):
+    await api.post(WAREHOUSES, json=CHINOOK)
+
+    asked = await api.delete(f"{WAREHOUSES}/chinook")
+    assert asked.status_code == 409
+    plan = asked.json()["detail"]["plan"]
+    assert plan["refs"] == ["main", "sales"] and plan["removal_id"]
+
+    stale = await api.delete(f"{WAREHOUSES}/chinook", params={"confirm": "0" * 12})
+    assert stale.status_code == 409
+    assert "changed; review it again" in stale.json()["detail"]["message"]
+
+    started = await api.delete(f"{WAREHOUSES}/chinook", params={"confirm": plan["removal_id"]})
+    assert started.status_code == 200 and started.json()["steps"] == ["remove"]
+    from praxis.api import server
+
+    await server.app.state.jobs.job.task
+    assert two_refs.refs["main"] == {} and two_refs.refs["sales"] == {}
+    body = (await api.get("/api/onboarding/deployment")).json()
+    assert body["warehouses"] == [] and body["pending_apply"] == {"chinook": {"removed": True}}
+
+
+async def test_a_warehouse_being_removed_blocks_builds_new_refs_and_a_second_remove(api):
+    from praxis.core import warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await warehouses.begin_removal("chinook", [], ["main"])
+    built = await api.post("/api/onboarding/pipeline/chinook/read", json={})
+    assert built.status_code == 409 and "being removed" in built.json()["detail"]
+    again = await api.delete(f"{WAREHOUSES}/chinook")
+    assert again.status_code == 409 and "retry it" in again.json()["detail"]
+    made = await api.post("/api/ide/refs", json={"name": "eu"})
+    assert made.status_code == 409 and "being removed" in made.json()["detail"]
+
+
+async def test_retry_is_only_for_a_removal_in_progress(api):
+    import sqlalchemy as sa
+
+    from praxis.core import db, warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    assert (await api.post(f"{WAREHOUSES}/chinook/remove/retry")).status_code == 409
+    # `removing` with nothing confirmed: put back whole, and asked to remove it again.
+    async with db.connect() as conn:
+        await conn.execute(sa.update(db.warehouses).values(removing=1))
+    refused = await api.post(f"{WAREHOUSES}/chinook/remove/retry")
+    assert refused.status_code == 409 and "remove it again" in refused.json()["detail"]
+    assert not (await warehouses.get("chinook")).removing
+
+
+async def test_applied_forgets_removed_keys_and_checks_the_rest(api, monkeypatch):
+    from praxis.api.onboarding import controller
+    from praxis.core import deployment as connection
+
+    checked = []
+
+    async def reached(warehouse, timeout=0):
+        checked.append(warehouse.key)
+        return ""
+
+    monkeypatch.setattr(controller.read, "reach", reached)
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await connection.mark_pending("gone", removed=True)
+    body = (await api.post("/api/onboarding/deployment/applied")).json()
+    assert checked == ["chinook"]
+    assert body["pending_apply"] == {}
 
 
 @pytest.mark.parametrize("key", ["sales_eu", "default", "Chinook", "averyverylongkey"])

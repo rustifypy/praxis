@@ -9,6 +9,7 @@ Every write to `steps`, `state` and `last_check` sets one sub-key in one stateme
 a rebuild of one warehouse never overwrite each other.
 """
 
+import json
 import re
 import time
 import uuid
@@ -39,8 +40,9 @@ UNDECORATED_ONLY = frozenset(
     }
 )
 
-# Until many warehouses are supported end to end, one.
-MAX_WAREHOUSES = 1
+# Every warehouse is a data source in one Cube and one hand-over, read on every compile; past a
+# handful the compose file and the Data page stop being something a person reads at a glance.
+MAX_WAREHOUSES = 8
 
 
 @dataclass
@@ -175,6 +177,45 @@ async def save_step(key: str, step: str, payload: dict) -> None:
 
 async def save_state(key: str, patched: dict) -> None:
     await db.set_keys(db.warehouses, _row(key), "state", patched)
+
+
+# --- removal -----------------------------------------------------------------
+
+
+async def begin_removal(key: str, tiles: list[str], refs: list[str]) -> None:
+    """Mark the warehouse `removing` and store what was confirmed, in one statement: the tiles
+    the person agreed to lose and the refs that held it then. From here on its key is no longer
+    one a model may name, so a save that would bring its files back is refused."""
+    removal = json.dumps({"tiles": tiles, "refs": refs})
+    async with db.connect() as conn:
+        await conn.execute(
+            sa.update(db.warehouses)
+            .where(_row(key))
+            .values(
+                removing=1,
+                state=sa.func.json_set(db.warehouses.c.state, '$."removal"', sa.func.json(removal)),
+                updated_at=time.time(),
+            )
+        )
+
+
+async def abandon_removal(key: str) -> None:
+    """Nothing was removed: the warehouse is whole again."""
+    async with db.connect() as conn:
+        await conn.execute(
+            sa.update(db.warehouses)
+            .where(_row(key))
+            .values(
+                removing=0,
+                state=sa.func.json_remove(db.warehouses.c.state, '$."removal"'),
+                updated_at=time.time(),
+            )
+        )
+
+
+async def delete(key: str) -> None:
+    async with db.connect() as conn:
+        await conn.execute(sa.delete(db.warehouses).where(_row(key)))
 
 
 # --- the check ---------------------------------------------------------------

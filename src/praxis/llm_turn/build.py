@@ -4,7 +4,7 @@ from langchain.agents.middleware import ModelCallLimitMiddleware, ToolCallLimitM
 from ..core.llm import build_model
 from ..sandbox import profile
 from .middleware import AuditLog, CompactionNotice
-from .prompts import build_editor_prompt, build_system_prompt
+from .prompts import build_editor_prompt, build_system_prompt, keys_in, warehouses_section
 from .session import Session
 from .tools.code import build_code_tools
 from .tools.dashboards import DashboardContext, build_dashboard_tools
@@ -33,6 +33,7 @@ async def build_agent(
             files="\n\n".join(shape.as_prompt() for shape in await profile.saved(session.chat_id))
             if session.chat_id
             else "",
+            warehouses=await warehouses_section(keys_in(session.catalog), "chat"),
         ),
         middleware=[
             AuditLog(),

@@ -359,7 +359,8 @@ def opening():
             async def __aexit__(self, *exc):
                 return None
 
-        async def opener():
+        # Whatever the real one takes (`timeout=`), ignored: there is no connection to time.
+        async def opener(**_kwargs):
             return Opened()
 
         return opener

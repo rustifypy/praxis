@@ -14,7 +14,7 @@
         "name": "run_query"
       },
       {
-        "description": "List every cube and view in the semantic model, with its member count. The map of\n        what can be asked about at all, where search_model answers one question.",
+        "description": "List the warehouses, and every cube and view in each with its member count. The map\n        of what can be asked about at all, where search_model answers one question.",
         "name": "describe_model"
       }
     ],
@@ -631,6 +631,24 @@
         "orders.status": "paid"
       }
     ]
+  },
+  "warehouse: what removing it affects": {
+    "detail": {
+      "message": "removing 'chinook' affects what is listed; confirm with its removal_id",
+      "plan": {
+        "drafts": [],
+        "emptied": [
+          "main"
+        ],
+        "key": "chinook",
+        "prepared": [],
+        "refs": [
+          "main"
+        ],
+        "removal_id": "16f0a0c4e501",
+        "tiles": []
+      }
+    }
   },
   "warehouses: listed": [
     {
