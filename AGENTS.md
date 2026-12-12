@@ -321,7 +321,7 @@ connectors, positions are computed from folder order on every render, and anythi
 might decide for itself — which block may feed which (`feeds`), whether a connector is refused
 (`problem`), whether the order may change (`held`) — is shipped from the server, asked of the same
 rule `load` refuses with. The canvas edits only by gesture — a drawn connector, a dragged block,
-**+** — and everything else is asked of the agent chat, which writes whole files; the block panel
+**+** — and everything else is asked of the agent chat, which writes whole files; the block card
 shows and does not edit, so a setting has one place it changes rather than two that can disagree.
 Every canvas edit is a request about files:
 
@@ -335,8 +335,8 @@ Every canvas edit is a request about files:
   follows. Refused while a Run is running or paused: `state.begin` fixed its Phase list by folder
   name, and `runner.advance` would find the renamed folder gone and call the Run done.
 
-The block panel is `AgentInspector`, which edits nothing but which files a drawn connector
-carries. **Files** beside the canvas reuses `CodeEditor` — but **not `FileTree`**, which is
+The block card is `AgentInspector`, over the canvas so the docked chat stays in view; it edits
+nothing but which files a drawn connector carries. **Files** beside the canvas reuses `CodeEditor` — but **not `FileTree`**, which is
 hardcoded to `cubes/`/`views/` and means the model. `AgentFiles` groups by
 phase instead, because a Phase is the unit someone thinks in and the folder *is* the meaning, the
 same argument `FileTree` makes for its two groups.

@@ -4,7 +4,7 @@ import type { ReactNode, Ref } from "react";
 import { applyEvent } from "../events";
 import type { AgentEvent, Item } from "../types";
 
-import { Button } from "./Button";
+import { Button, IconButton } from "./Button";
 import { Composer } from "./Composer";
 import type { ComposerHandle } from "./Composer";
 import { Transcript } from "./Transcript";
@@ -109,6 +109,7 @@ export function ChatPanel({
   suggestions,
   scope,
   onNew,
+  onFold,
   proposals,
   onPick,
   ref,
@@ -129,6 +130,8 @@ export function ChatPanel({
   scope?: string;
   /** Start over. A docked chat keeps no history, so this is its only way back to empty. */
   onNew?: () => void;
+  /** Folds a docked chat away; it stays mounted, so an answer in progress carries on. */
+  onFold?: () => void;
   proposals?: Parameters<typeof Transcript>[0]["proposals"];
   /** What picking a suggestion does; it fills the composer unless the chat must be made first. */
   onPick?: (question: string) => void;
@@ -172,11 +175,16 @@ export function ChatPanel({
               {scope}
             </span>
           )}
-          {onNew && items.length > 0 && (
-            <Button size="sm" onClick={onNew} disabled={busy}>
-              New chat
-            </Button>
-          )}
+          <span className="chat-panel-actions">
+            {onNew && items.length > 0 && (
+              <Button size="sm" onClick={onNew} disabled={busy}>
+                New chat
+              </Button>
+            )}
+            {onFold && (
+              <IconButton name="chevron-right" size="sm" label="Hide the chat" onClick={onFold} />
+            )}
+          </span>
         </div>
       )}
 

@@ -40,9 +40,8 @@ export function AgentPage({
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [tab, setTab] = useState<"build" | "runs">("build");
   const [view, setView] = useState<"canvas" | "files">("canvas");
-  const [side, setSide] = useState<"block" | "chat">("block");
-  // Folded at first, so an agent opens on its whole graph; picking a block unfolds it.
-  const [panel, setPanel] = useState(false);
+  // The chat is docked beside whichever view is showing; folding it gives the canvas the width.
+  const [chatOpen, setChatOpen] = useState(true);
   const [selected, setSelected] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState("");
@@ -84,11 +83,8 @@ export function AgentPage({
   // A broken block first, since that is what someone opening it needs to see; then the first.
   // Kept when it still exists, so a reload after a save leaves the selection where it was.
   const graph = detail?.graph;
-  const shown =
-    graph &&
-    (graph.phases.some((b) => b.id === selected)
-      ? selected
-      : (graph.phases.find((b) => b.errors.length)?.id ?? graph.phases[0]?.id ?? ""));
+  // Only a block someone picked: the inspector is a card over the canvas, so it opens on a click.
+  const shown = graph?.phases.some((b) => b.id === selected) ? selected : "";
 
   const open = async (path: string) => {
     setView("files");
@@ -134,7 +130,6 @@ export function AgentPage({
    *  needs no question, and one that writes several asks which in the panel. */
   const connect = (source: string, target: string) => {
     setSelected(target);
-    setSide("block");
     setPending(null);
     setNotice("");
     const from = detail?.graph.phases.find((block) => block.id === source);
@@ -258,8 +253,8 @@ export function AgentPage({
         }
       />
 
-      {/* Verbatim from the server. A block's own lines are on the block and in the panel beside
-          it; what is left here is about the agent as a whole, plus where the rest are. */}
+      {/* Verbatim from the server. A block's own lines are on the block and on its card;
+          what is left here is about the agent as a whole, plus where the rest are. */}
       {(detail.graph.errors.length > 0 || blockProblems > 0) && (
         <ul className="agent-problems">
           {detail.graph.errors.map((line) => (
@@ -290,7 +285,7 @@ export function AgentPage({
       )}
 
       {tab === "build" ? (
-        <div className={panel ? "agent-build" : "agent-build folded"}>
+        <div className={chatOpen ? "agent-build" : "agent-build folded"}>
           <div className="agent-main">
             <div className="agent-view-bar">
               <div className="segmented" role="group" aria-label="Show">
@@ -301,31 +296,57 @@ export function AgentPage({
                   Files
                 </button>
               </div>
-              {!panel && (
-                <Button size="sm" variant="subtle" onClick={() => setPanel(true)}>
-                  <Icon name="chevron-left" /> Show panel
+              {!chatOpen && (
+                <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
+                  <Icon name="chevron-left" /> Show the chat
                 </Button>
               )}
             </div>
             {view === "canvas" ? (
-              <Suspense fallback={<Empty>Loading the canvas…</Empty>}>
-                <AgentCanvas
-                  graph={detail.graph}
-                  selected={shown ?? ""}
-                  onSelect={(id) => {
-                    if (id !== shown) {
-                      setPending(null);
-                      setNotice("");
-                    }
-                    setSelected(id);
-                    setSide("block");
-                    setPanel(true);
-                  }}
-                  onConnect={connect}
-                  onMove={(phase, at) => setReshaping({ op: "move", phase, at })}
-                  onInsert={insertAt}
-                />
-              </Suspense>
+              <div className="agent-canvas-area">
+                <Suspense fallback={<Empty>Loading the canvas…</Empty>}>
+                  <AgentCanvas
+                    graph={detail.graph}
+                    selected={shown}
+                    onSelect={(id) => {
+                      if (id !== shown) {
+                        setPending(null);
+                        setNotice("");
+                      }
+                      setSelected(id);
+                    }}
+                    onConnect={connect}
+                    onMove={(phase, at) => setReshaping({ op: "move", phase, at })}
+                    onInsert={insertAt}
+                  />
+                </Suspense>
+                {shown && (
+                  <aside className="agent-inspector-card" aria-label="Block">
+                    <IconButton
+                      name="close"
+                      size="sm"
+                      className="agent-inspector-close"
+                      label="Close"
+                      onClick={() => {
+                        setSelected("");
+                        setPending(null);
+                        setNotice("");
+                      }}
+                    />
+                    <AgentInspector
+                      key={`${shown}:${pending?.source ?? ""}`}
+                      graph={detail.graph}
+                      selected={shown}
+                      pending={pending}
+                      notice={notice}
+                      busy={busy}
+                      onOpen={(path) => void open(path)}
+                      onChange={revise}
+                      onCancelPending={() => setPending(null)}
+                    />
+                  </aside>
+                )}
+              </div>
             ) : (
               <div className="agent-edit">
                 <AgentFiles
@@ -376,50 +397,13 @@ export function AgentPage({
             )}
           </div>
 
-          {/* Hidden, not unmounted, so a chat mid-answer survives the panel being folded. */}
-          <aside className="agent-side" hidden={!panel}>
-            <div className="agent-side-tabs" role="tablist" aria-label="Panel">
-              <button
-                role="tab"
-                aria-selected={side === "block"}
-                className={side === "block" ? "on" : ""}
-                onClick={() => setSide("block")}
-              >
-                Block
-              </button>
-              <button
-                role="tab"
-                aria-selected={side === "chat"}
-                className={side === "chat" ? "on" : ""}
-                onClick={() => setSide("chat")}
-              >
-                Chat
-              </button>
-              <IconButton
-                name="chevron-right"
-                size="sm"
-                className="agent-side-fold"
-                label="Hide the panel"
-                onClick={() => setPanel(false)}
-              />
-            </div>
-            {/* Mounted in both tabs so a chat mid-answer is not cut off by looking at a block. */}
-            <div className="agent-side-body" hidden={side !== "block"}>
-              <AgentInspector
-                key={`${shown}:${pending?.source ?? ""}`}
-                graph={detail.graph}
-                selected={shown ?? ""}
-                pending={pending}
-                notice={notice}
-                busy={busy}
-                onOpen={(path) => void open(path)}
-                onChange={revise}
-                onCancelPending={() => setPending(null)}
-              />
-            </div>
-            <div className="agent-side-body" hidden={side !== "chat"}>
-              <AgentChat agent={agent} onChanged={() => void reload()} />
-            </div>
+          {/* Hidden, not unmounted, so a chat mid-answer survives being folded. */}
+          <aside className="agent-side" hidden={!chatOpen}>
+            <AgentChat
+              agent={agent}
+              onChanged={() => void reload()}
+              onFold={() => setChatOpen(false)}
+            />
           </aside>
         </div>
       ) : (

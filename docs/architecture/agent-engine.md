@@ -85,11 +85,11 @@ flowchart LR
     C["Agent chat<br/>write_agent_file · delete_agent_file"] --> F[("agents/&lt;name&gt;/<br/>the folder")]
     D["Canvas gestures<br/>draw a connector · drag a block · +"] --> R["revise.py · structure.py"] --> F
     E["Files tab<br/>hand edits"] --> F
-    F --> L["contract.load"] --> G["canvas.graph"] --> V["Canvas and block panel<br/>(read-only)"]
+    F --> L["contract.load"] --> G["canvas.graph"] --> V["Canvas and block card<br/>(read-only)"]
 ```
 
 Everything that changes an Agent changes its files, and everything shown is read back from them.
-The block panel edits nothing except which files a drawn connector carries. Settings, outputs, the
+The block card edits nothing except which files a drawn connector carries. Settings, outputs, the
 brief, References and deleting a Phase go through the agent chat, which writes whole files and is
 told after each write whether the Agent still runs. Two modules make the canvas's own changes:
 

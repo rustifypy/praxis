@@ -15,7 +15,15 @@ const EXAMPLES = [
  * visit, and the first message makes a chat, which replaces the one before it. It writes files,
  * so `onChanged` fires after every turn.
  */
-export function AgentChat({ agent, onChanged }: { agent: string; onChanged: () => void }) {
+export function AgentChat({
+  agent,
+  onChanged,
+  onFold,
+}: {
+  agent: string;
+  onChanged: () => void;
+  onFold?: () => void;
+}) {
   const [chat, setChat] = useState<string | null>(null);
 
   const turn = useTurn({
@@ -49,6 +57,7 @@ export function AgentChat({ agent, onChanged }: { agent: string; onChanged: () =
       intro="It writes this agent's files — the phases, their instructions, and the rules they share. It does not run the work: a run starts from the Run tab."
       suggestions={EXAMPLES}
       onNew={fresh}
+      onFold={onFold}
     />
   );
 }
