@@ -9,7 +9,7 @@ as a chat. No dashboards, no model edits, no Python.
 | Tool | Does |
 |---|---|
 | `search_model` | Find measures and dimensions for a question |
-| `describe_model` | One line per cube and view |
+| `describe_model` | The warehouses, and one line per cube and view in each |
 | `run_query` | Run a Cube JSON query; returns columns, the first 30 rows, row counts and the SQL. Capped at `MAX_ROWS` |
 
 ## Set it up
@@ -66,3 +66,15 @@ The portal must be running for the tools to answer.
 The MCP token is separate from the portal's browser token and **survives restarts**. **Rotate**
 (type `rotate`) makes a new one and breaks every configuration already pasted anywhere until each
 is updated. Switching MCP off makes the endpoint answer 404.
+
+## One connection per ref
+
+Each ref has its own connection and token. The token decides which ref a client reads, so a
+client given one ref's token never sees another's model. The default's connection follows the
+default ref wherever it moves.
+
+When there is more than one ref, choose one under **Connection for** and switch it on: its token
+and configurations appear, with the server named `praxis-<ref>` so two can sit side by side in
+one client. Switching a connection off, rotating its token, or deleting its ref refuses its
+token from the next call.
+

@@ -113,14 +113,11 @@ async def guard(request: Request, call_next):
     if request.url.path == "/api/healthz":
         return await call_next(request)
     if request.url.path.startswith("/mcp"):
-        # Not `access`, which is now the module this reads its type from — a local of that name
-        # would shadow it, and the next person to call `access.load()` in here would get a row.
-        granted = request.app.state.mcp
-        if not granted.enabled:
+        # Every connection is per ref; off everywhere is the endpoint not existing at all.
+        connections = request.app.state.mcp
+        if not any(found.enabled for found in connections.values()):
             return Response("Not Found", status_code=404)
-        header = request.headers.get("authorization", "")
-        offered = header.removeprefix("Bearer ").strip() if header.startswith("Bearer ") else ""
-        if not offered or not secrets.compare_digest(offered, granted.token):
+        if access.granted(connections, request.headers.get("authorization", "")) is None:
             return Response("Unauthorized.", status_code=401)
         if request.url.path == "/mcp":
             request.scope["path"] = "/mcp/"

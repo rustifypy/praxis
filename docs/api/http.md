@@ -155,9 +155,9 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/api/mcp` | Endpoint URL, enabled flag, token, tool list, and client configurations |
-| POST | `/api/mcp/enabled` | Switch MCP on or off. Body `{enabled}` |
-| POST | `/api/mcp/rotate` | Mint a new MCP token |
+| GET | `/api/mcp` | One ref's connection (`?ref=`, blank for the default's): endpoint URL, enabled flag, token, tool list, client configurations, and every ref's `connections`. A ref with none answers off with no token |
+| POST | `/api/mcp/enabled` | Switch one ref's connection on or off. Body `{ref, enabled}`; on, for a ref with none, makes one with a fresh token. 404 for a ref the store does not have |
+| POST | `/api/mcp/rotate` | Mint a new token for one connection. Body `{ref}`. 404 when the ref has no connection |
 
 ## Other
 

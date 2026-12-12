@@ -154,15 +154,15 @@ Index("results_by_tile", tile_results.c.tile_id, tile_results.c.created_at.desc(
 
 # --- agent access ------------------------------------------------------------
 
+# One connection per ref an outside client may query; `''` is the default's, which always exists.
 mcp = Table(
     "mcp",
     metadata,
-    Column("id", Integer, primary_key=True),
+    Column("ref", String, primary_key=True),
     Column("enabled", Integer, nullable=False, default=1),
-    Column("token", String, nullable=False),
+    Column("token", String, nullable=False, unique=True),
     Column("created_at", Float, nullable=False),
     Column("updated_at", Float, nullable=False),
-    CheckConstraint("id = 1"),
 )
 
 # --- refs --------------------------------------------------------------------

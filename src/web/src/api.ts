@@ -209,17 +209,23 @@ export const saveLayout = (id: string, spec: unknown, note: string) =>
     body: JSON.stringify({ spec, note }),
   });
 
-export const mcpAccess = () => json<McpAccess>("/api/mcp");
+/** One ref's connection; `""` is the default's. */
+export const mcpAccess = (ref = "") =>
+  json<McpAccess>(`/api/mcp?ref=${encodeURIComponent(ref)}`);
 
-export const setMcpEnabled = (enabled: boolean) =>
+/** Switching on a ref with no connection makes one. */
+export const setMcpEnabled = (ref: string, enabled: boolean) =>
   json<{ enabled: boolean }>("/api/mcp/enabled", {
     method: "POST",
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({ ref, enabled }),
   });
 
 /** Returns the rebuilt configs too, so none still quotes the old token. */
-export const rotateMcpToken = () =>
-  json<Pick<McpAccess, "token" | "url" | "desktop" | "cli">>("/api/mcp/rotate", { method: "POST" });
+export const rotateMcpToken = (ref: string) =>
+  json<Pick<McpAccess, "token" | "url" | "desktop" | "cli">>("/api/mcp/rotate", {
+    method: "POST",
+    body: JSON.stringify({ ref }),
+  });
 
 // --- agents --------------------------------------------------------------------
 

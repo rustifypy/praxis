@@ -137,6 +137,10 @@ export type Item =
 
 /** `desktop` and `cli` are built from the address the server binds, not the browser's. */
 export interface McpAccess {
+  /** The ref this connection reads; `""` follows the default. */
+  ref: string;
+  /** Every ref that has a connection, and whether each is on. */
+  connections: { ref: string; enabled: boolean }[];
   enabled: boolean;
   token: string;
   url: string;

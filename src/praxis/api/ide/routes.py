@@ -23,6 +23,7 @@ from ...modelstore import StoreError, definitions, model_files, served_catalog
 from ...modelstore.client import hidden, open_store
 from ...modelstore.editing import drafts, impact, refs, workspace
 from ...modelstore.modelgen import publish
+from ..mcp import controller as mcp_controller
 from ..support import state
 from ..support.stream import turn_stream
 from . import controller
@@ -46,6 +47,9 @@ async def served_model(ref: str = "") -> dict:
     """
     if ref:
         controller.named(ref)
+    # A name's prefix is a key only if a warehouse has it: a flat file from before warehouses
+    # (`dim_stores`) would otherwise group under a warehouse called `dim`.
+    known = {row.key for row in await warehouses.listed()}
     try:
         stored = await model_files(ref)
     except StoreError:
@@ -85,7 +89,7 @@ async def served_model(ref: str = "") -> dict:
                 "file": defined[entity.name].file if entity.name in defined else "",
                 "is_view": entity.is_view,
                 # The key it belongs to, "" for a name no warehouse could have made.
-                "warehouse": definitions.warehouse_of(entity.name),
+                "warehouse": key if (key := definitions.warehouse_of(entity.name)) in known else "",
                 "title": entity.title,
                 "description": entity.description,
                 "ai_context": entity.ai_context,
@@ -301,6 +305,8 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
             return {"ref": ref, "deleted": False, "uses": found}
         async with refs.held(ref):
             await ref_rows.delete(ref)
+            # Its MCP connection goes now: a client holding the token is refused at its next call.
+            await mcp_controller.revoke(request.app.state.mcp, ref)
             for chat_id in await transcript.editor_chats(ref):
                 if cancel := request.app.state.cancels.get(chat_id):
                     cancel.set()

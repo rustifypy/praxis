@@ -321,6 +321,7 @@ async def api(tmp_path, monkeypatch, cube):
     server.app.state.approvals = {}
     server.app.state.always = set()
     server.app.state.saver = None
+    server.app.state.mcp = {}
 
     transport = httpx.ASGITransport(app=server.app)
     async with httpx.AsyncClient(

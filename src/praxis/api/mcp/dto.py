@@ -9,9 +9,16 @@ from pydantic import BaseModel
 
 
 class Toggle(BaseModel):
-    """The only request here: on or off."""
+    """On or off, for one ref's connection; switching one on that has none makes it."""
 
     enabled: bool
+    ref: str = ""
+
+
+class Which(BaseModel):
+    """The connection a request is about: `''` is the default's."""
+
+    ref: str = ""
 
 
 class ClientConfig(BaseModel):
@@ -32,12 +39,23 @@ class ToolInfo(BaseModel):
     description: str
 
 
-class AccessStatus(ClientConfig):
-    """The whole panel: the switch, the token, the tools, and where to point a client."""
+class Connection(BaseModel):
+    """One ref's connection, as the panel's list shows it."""
 
+    ref: str
+    enabled: bool
+
+
+class AccessStatus(ClientConfig):
+    """The panel for one ref's connection: its switch, its token, the tools, and where to point a
+    client; with every connection, so the page can show which refs have one. A ref with no
+    connection answers off, with no token."""
+
+    ref: str
     enabled: bool
     token: str
     tools: list[ToolInfo]
+    connections: list[Connection]
 
 
 class RotatedToken(ClientConfig):

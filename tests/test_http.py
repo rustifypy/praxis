@@ -1315,14 +1315,15 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
     127.0.0.1, which is a config that cannot work from wherever the person actually is."""
     from praxis.core.access import Access
 
-    server.app.state.mcp = Access(enabled=True, token="tok-abc")
+    server.app.state.mcp = {"": Access(enabled=True, token="tok-abc")}
     server.app.state.mcp_max_rows = 100
 
     body = (await api.get("/api/mcp")).json()
-    assert body["enabled"] is True
+    assert body["enabled"] is True and body["ref"] == ""
     assert body["token"] == "tok-abc"
     assert body["url"] == "http://test/mcp"
     assert "tok-abc" in body["desktop"] and "tok-abc" in body["cli"]
+    assert body["connections"] == [{"ref": "", "enabled": True}]
     assert {tool["name"] for tool in body["tools"]} == {
         "search_model",
         "run_query",
@@ -1331,11 +1332,41 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
 
     off = await api.post("/api/mcp/enabled", json={"enabled": False})
     assert off.json() == {"enabled": False}
-    assert server.app.state.mcp.enabled is False
+    assert server.app.state.mcp[""].enabled is False
 
-    rotated = (await api.post("/api/mcp/rotate")).json()
+    rotated = (await api.post("/api/mcp/rotate", json={})).json()
     assert rotated["token"] != "tok-abc"
     assert rotated["token"] in rotated["desktop"], "a new token beside a stale config block"
+
+
+async def test_a_connection_per_ref_is_made_by_switching_it_on_and_names_its_ref(api, ide):
+    from praxis.core import access
+
+    server.app.state.mcp = {"": access.Access(enabled=True, token="tok-default")}
+    server.app.state.mcp_max_rows = 100
+    unknown = await api.post("/api/mcp/enabled", json={"ref": "nope", "enabled": True})
+    assert unknown.status_code == 404
+
+    none_yet = (await api.get("/api/mcp?ref=edit")).json()
+    assert none_yet["enabled"] is False and none_yet["token"] == ""
+    on = await api.post("/api/mcp/enabled", json={"ref": "edit", "enabled": True})
+    assert on.json() == {"enabled": True}
+    made = (await api.get("/api/mcp?ref=edit")).json()
+    assert made["token"] and "praxis-edit" in made["cli"]
+    assert [c["ref"] for c in made["connections"]] == ["", "edit"]
+
+    # Each token names its ref, and a disabled one names nothing.
+    connections = server.app.state.mcp
+    assert access.granted(connections, f"Bearer {made['token']}").ref == "edit"
+    assert access.granted(connections, "Bearer tok-default").ref == ""
+    assert access.granted(connections, "Bearer wrong") is None
+    connections[""].enabled = False
+    assert access.granted(connections, "Bearer tok-default") is None
+
+    # Deleting the ref revokes its connection at once.
+    assert (await api.delete("/api/ide/refs/edit?confirm=true")).status_code == 200
+    assert "edit" not in server.app.state.mcp
+    assert access.granted(server.app.state.mcp, f"Bearer {made['token']}") is None
 
 
 # --- agents -------------------------------------------------------------------

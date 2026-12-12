@@ -1,8 +1,15 @@
 {
   "agent access: enabled": {
     "cli": "<minted>",
+    "connections": [
+      {
+        "enabled": true,
+        "ref": ""
+      }
+    ],
     "desktop": "<minted>",
     "enabled": true,
+    "ref": "",
     "token": "<minted>",
     "tools": [
       {
