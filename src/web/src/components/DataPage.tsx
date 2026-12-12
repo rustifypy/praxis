@@ -173,13 +173,14 @@ export function DataPage({
       <ModelEditor
         deployed={source.deployed}
         warehouse={warehouse?.key ?? ""}
+        settled={job?.done ? (job.id ?? "") : ""}
         onChanged={onRefresh}
       />
     </div>
   );
 }
 
-/** One warehouse: test it, edit it, rebuild it on a ref, or remove it from every ref. */
+/** One warehouse: test it, edit it, build or rebuild it on a ref, or remove it from every ref. */
 function WarehouseDetail({
   warehouse,
   pending,
@@ -275,6 +276,17 @@ function WarehouseDetail({
               <Button disabled={testing || busy} onClick={() => void test()}>
                 {testing ? "Testing…" : "Test connection"}
               </Button>
+              {/* Nothing to replace yet, so no warning: building is the next thing to do. Not
+                  while pending — Cube is what reads the warehouse, and it has not been told. */}
+              {!warehouse.modelled && !rebuilding && (
+                <Button
+                  variant="primary"
+                  disabled={busy || pending}
+                  onClick={() => setRebuilding(true)}
+                >
+                  Build the model
+                </Button>
+              )}
               <Menu
                 label={`${warehouse.label} actions`}
                 items={[
@@ -283,11 +295,15 @@ function WarehouseDetail({
                     onSelect: onEdit,
                     disabled: busy ? "a job is running" : undefined,
                   },
-                  {
-                    label: "Rebuild its model",
-                    onSelect: () => setConfirmRebuild(true),
-                    disabled: busy ? "a job is running" : undefined,
-                  },
+                  ...(warehouse.modelled
+                    ? [
+                        {
+                          label: "Rebuild its model",
+                          onSelect: () => setConfirmRebuild(true),
+                          disabled: busy ? "a job is running" : undefined,
+                        },
+                      ]
+                    : []),
                   {
                     label: "Remove the warehouse",
                     onSelect: () => void askRemove(),
@@ -324,8 +340,8 @@ function WarehouseDetail({
       {(rebuilding || (busy && mine)) && (
         <div className="rebuild">
           <div className="panel-head">
-            <h4>Rebuild</h4>
-            <Info label="About rebuilding">
+            <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
+            <Info label={warehouse.modelled ? "About rebuilding" : "About building"}>
               Every stage from scratch: read the warehouse, emit one cube per table, then
               descriptions and views if you ask for them. It is saved to the ref you choose as one
               new revision, replacing this warehouse's files there and nothing else. There is no
@@ -358,7 +374,6 @@ function WarehouseDetail({
             warehouse={warehouse.key}
             ref={target}
             job={job}
-            rebuilding
             onJob={onJob}
           />
         </div>

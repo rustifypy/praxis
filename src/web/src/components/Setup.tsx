@@ -95,7 +95,6 @@ export function Setup({
               <BuildModel
                 warehouse={warehouse.key}
                 job={job}
-                rebuilding={false}
                 onJob={onJob}
                 onRunning={onBuilding}
               />

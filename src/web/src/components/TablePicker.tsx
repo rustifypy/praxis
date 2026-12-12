@@ -14,7 +14,6 @@ export function TablePicker({
   catalog,
   busy,
   label,
-  confirm,
   extra,
   onRun,
   onReread,
@@ -24,8 +23,6 @@ export function TablePicker({
   catalog: TableCache;
   busy: boolean;
   label: string;
-  /** Asked before the run, or "" for no question. */
-  confirm: string;
   extra?: React.ReactNode;
   onRun: (schema: string, tables: string[] | null) => void;
   onReread: () => void;
@@ -193,10 +190,7 @@ export function TablePicker({
         <Button
           variant="primary"
           disabled={busy || modelled === 0}
-          onClick={() => {
-            if (confirm && !window.confirm(confirm)) return;
-            onRun(schema, everything ? null : [...picked]);
-          }}
+          onClick={() => onRun(schema, everything ? null : [...picked])}
         >
           {label.replace("{n}", String(modelled))}
         </Button>

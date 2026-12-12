@@ -48,12 +48,16 @@ const newView = (name: string) => `views:
 export function ModelEditor({
   deployed,
   warehouse,
+  settled = "",
   onChanged,
 }: {
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
   /** The key a new view is made for. */
   warehouse: string;
+  /** The last job that finished. A build or a removal saves a ref behind this editor's back,
+   *  so a new one re-reads the ref shown. */
+  settled?: string;
   /** The page's header shows the model's size, which a save changes. */
   onChanged: () => void;
 }) {
@@ -155,7 +159,7 @@ export function ModelEditor({
 
   useEffect(() => {
     if (deployed && on) void loadRef(on);
-  }, [deployed, on, loadRef]);
+  }, [deployed, on, settled, loadRef]);
 
   /** Read a file into the buffer if it is not there, and return what the draft holds. */
   const load = async (path: string): Promise<string> => {

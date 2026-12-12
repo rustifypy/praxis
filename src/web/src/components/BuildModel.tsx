@@ -7,7 +7,7 @@ import { JobProgress } from "./JobProgress";
 import { TablePicker } from "./TablePicker";
 
 /**
- * Building one warehouse's model, for onboarding and the data page's Rebuild. Stages are queued
+ * Building one warehouse's model, for onboarding and the data page's Build and Rebuild. Stages are queued
  * here and started one per finished job, since the server refuses a stage before its
  * predecessor. Every stage writes the default ref, and only this warehouse's folders on it.
  */
@@ -15,7 +15,6 @@ export function BuildModel({
   warehouse,
   ref = "",
   job,
-  rebuilding,
   onJob,
   onRunning,
 }: {
@@ -24,7 +23,6 @@ export function BuildModel({
    *  describe and views are refused on any ref but the one cubes were built on. */
   ref?: string;
   job: JobState | null;
-  rebuilding: boolean;
   onJob: (job: JobState) => void;
   /**
    * Whether a stage is running or queued. `onboarded` goes true once cubes land, mid-sequence,
@@ -155,14 +153,6 @@ export function BuildModel({
             catalog={catalog}
             busy={running}
             label="Build the model from {n} tables"
-            confirm={
-              rebuilding
-                ? `Rebuilding saves a new model for this warehouse to ${ref ? `the ref ${ref}` : "the default ref"}, replacing ` +
-                  "its files there. Other warehouses' files are left as they are. There is no " +
-                  "history to restore from, so hand edits to this warehouse's files are " +
-                  "overwritten. Continue?"
-                : ""
-            }
             extra={
               <label className="build-enrich">
                 <input
