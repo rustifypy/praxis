@@ -77,6 +77,8 @@ export const model = (ref = "") =>
 export interface RefUses {
   chats: number;
   boards: number;
+  /** Agents whose agent.yml names it; left as they are, and refused until they name another. */
+  agents: string[];
   editor_chats: number;
 }
 

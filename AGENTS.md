@@ -152,7 +152,9 @@ builds a session; `open_store` re-reads the row for callers too deep to be hande
 transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a store and one ref —
 which is what everything that queries takes, because a chat, a dashboard and a model being
 compiled are each pinned to one ref for their whole life. A question chat stores its ref, and
-blank means the default; a dashboard and an Agent's Run use the default ref.
+blank means the default; so does a board, an Agent (`ref:` in `agent.yml`, recorded on the
+Run when it begins) and an MCP connection, whose token names its ref. A chat and a board choose
+theirs while empty and keep it once they hold anything.
 
 Do not migrate the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives

@@ -107,6 +107,12 @@ def build_agent_tools(context: AgentContext) -> list:
     def scoped() -> str:
         return "" if context.name else "This chat has no agent yet. Call `create_agent` first."
 
+    def model_ref() -> str:
+        """The ref this Agent's Runs read, so a query is written against the model it will meet.
+        Blank, the default, before there is an Agent or while its folder does not load."""
+        agent, _ = contract.load(context.directory) if context.name else (None, None)
+        return agent.spec.ref if agent else ""
+
     @tool
     def list_agents() -> str:
         """Every agent on this machine, and which one this chat is about."""
@@ -235,7 +241,7 @@ def build_agent_tools(context: AgentContext) -> list:
         start("search_model", question)
         try:
             async with await open_store() as store:
-                bound = store.at(await store.resolve(""))
+                bound = store.at(await store.resolve(model_ref()))
                 hits = LexicalRetriever(await bound.catalog()).search(question)
         except (StoreError, httpx.RequestError) as exc:
             end("search_model", False, errors=[str(exc)])
@@ -251,7 +257,7 @@ def build_agent_tools(context: AgentContext) -> list:
         start("check_query", "")
         try:
             async with await open_store() as store:
-                bound = store.at(await store.resolve(""))
+                bound = store.at(await store.resolve(model_ref()))
                 catalog = await bound.catalog()
                 checked = await gate.check(query, catalog, bound, settings.agent_page_rows)
         except (StoreError, httpx.RequestError) as exc:
@@ -277,10 +283,15 @@ def build_agent_tools(context: AgentContext) -> list:
         agent, report = contract.load(context.directory)
         # The half `contract.load` cannot do: whether a prepared query's members exist and Cube
         # compiles it. It needs the served model, so it is asked here and not on every write.
-        if agent is not None and report.ok and any(p.spec.queries for p in agent.phases):
+        # And whether the ref `agent.yml` names still exists: a deleted ref leaves the Agent
+        # naming it, listed when it went and refused here until it names another.
+        asks_store = agent is not None and (
+            agent.spec.ref or any(p.spec.queries for p in agent.phases)
+        )
+        if agent is not None and report.ok and asks_store:
             try:
                 async with await open_store() as store:
-                    bound = store.at(await store.resolve(""))
+                    bound = store.at(await store.resolve(agent.spec.ref))
                     catalog = await bound.catalog()
                     for phase in agent.phases:
                         for name in phase.spec.queries:
@@ -297,7 +308,15 @@ def build_agent_tools(context: AgentContext) -> list:
                                 f"{phase.dir_name}: query {name} — {error}"
                                 for error in checked.errors
                             ]
-            except (StoreError, httpx.RequestError) as exc:
+            except StoreError as exc:
+                if exc.missing and agent.spec.ref:
+                    report.errors.append(
+                        f"agent.yml names the ref `{agent.spec.ref}`, which does not exist — name "
+                        "another, or remove `ref:` to follow the default"
+                    )
+                else:
+                    report.warnings.append(f"prepared queries were not checked — {exc}")
+            except httpx.RequestError as exc:
                 report.warnings.append(f"prepared queries were not checked — {exc}")
             report.ok = not report.errors
         end("validate_agent", report.ok, errors=report.errors)

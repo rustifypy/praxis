@@ -63,22 +63,23 @@ async def saved_queries() -> list[dict]:
     """Everything stored that follows the default ref: tiles on boards bound to `''`, and
     Agents' prepared queries, which a Run sends to the default ref. What moving the default
     is checked against."""
-    return [*await boards.saved_queries([""]), *runner.prepared_queries()]
+    return [*await boards.saved_queries([""]), *runner.prepared_queries([""])]
 
 
 async def saved_for(opened: ModelStore, ref: str) -> list[dict]:
-    """The saved queries bound to this ref, for a save's impact: boards naming it, and when it
-    is the default, everything that follows the default too."""
-    if ref == await opened.resolve(""):
-        return [*await boards.saved_queries([ref, ""]), *runner.prepared_queries()]
-    return await boards.saved_queries([ref])
+    """The saved queries bound to this ref, for a save's impact: boards and Agents naming it, and
+    when it is the default, everything that follows the default too."""
+    bound = [ref, ""] if ref == await opened.resolve("") else [ref]
+    return [*await boards.saved_queries(bound), *runner.prepared_queries(bound)]
 
 
 async def uses(ref: str, *, is_default: bool) -> dict:
     """What is bound to a ref, for the delete sheet and the list: question chats and boards by
-    name, and the default's `''` ones too."""
+    name, and the default's `''` ones too; and the Agents naming it."""
     return {
         "chats": await ref_rows.chats_on(ref, is_default=is_default),
         "boards": await ref_rows.boards_on(ref, is_default=is_default),
+        # By name only: an Agent that follows the default keeps following it.
+        "agents": runner.naming(ref),
         "editor_chats": len(await transcript.editor_chats(ref)),
     }

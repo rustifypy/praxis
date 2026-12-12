@@ -212,11 +212,11 @@ def build_editor_tools(ctx: EditContext) -> list:
         except StoreError as exc:
             end("validate_model", False, errors=[str(exc)[:200]])
             return f"Could not read the model: {exc}"
-        saved = (
-            [*await boards.saved_queries([ctx.ref, ""]), *ctx.prepared]
-            if on_default
-            else await boards.saved_queries([ctx.ref])
-        )
+        bound = [ctx.ref, ""] if on_default else [ctx.ref]
+        saved = [
+            *await boards.saved_queries(bound),
+            *(query for query in ctx.prepared if query.get("ref", "") in bound),
+        ]
         verdict = await workspace.validate(ctx.store, ctx.ref, write, delete, saved=saved)
         if verdict.kind and verdict.kind not in ("rejected", "broken"):
             end("validate_model", False, errors=[verdict.reason[:200]])

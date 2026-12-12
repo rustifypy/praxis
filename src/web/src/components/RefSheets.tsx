@@ -318,7 +318,7 @@ export function DeleteRefSheet({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const { chats, boards, editor_chats } = target.uses;
+  const { chats, boards, editor_chats, agents } = target.uses;
   return (
     <Confirm
       word={target.name}
@@ -335,7 +335,7 @@ export function DeleteRefSheet({
         <p>
           {[
             chats ? `${count(chats, "chat", "chats")} move to ${fallback}` : "",
-            boards ? `${count(boards, "dashboard reads", "dashboards read")} it` : "",
+            boards ? `${count(boards, "dashboard moves", "dashboards move")} to ${fallback}` : "",
             editor_chats
               ? `${count(editor_chats, "editor chat is", "editor chats are")} deleted with it`
               : "",
@@ -345,7 +345,13 @@ export function DeleteRefSheet({
           .
         </p>
       ) : (
-        <p>Nothing uses it: no chat, dashboard or editor chat.</p>
+        agents.length === 0 && <p>Nothing uses it: no chat, dashboard or editor chat.</p>
+      )}
+      {agents.length > 0 && (
+        <p>
+          Named in agent.yml by {agents.join(", ")}. Agents are left as they are, and will not run
+          until they name another ref.
+        </p>
       )}
     </Confirm>
   );

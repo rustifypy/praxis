@@ -5,13 +5,19 @@ browser is on the [MCP page](../user-guide/mcp.md).
 
 ## Auth
 
-`Authorization: Bearer <MCP token>`. The token is stored in `praxis.db`, survives restarts, and
-is separate from the portal's browser token. A missing or wrong token gets `401`. When MCP is
-switched off, `/mcp` answers `404`.
+`Authorization: Bearer <MCP token>`. There is one connection per ref, each with its own token,
+stored in `praxis.db`; it survives restarts and is separate from the portal's browser token. The
+token decides which ref every tool call reads, and is checked on every call, so a connection
+switched off, rotated or whose ref is deleted is refused from the next one. A missing, wrong or
+switched-off token gets `401`. When every connection is off, `/mcp` answers `404`.
 
 ## Server instructions
 
-> Query one database through a Cube semantic layer.
+> Query the warehouses behind a Cube semantic layer.
+>
+> `describe_model` lists the warehouses and every cube and view in each; every name starts with
+> its warehouse's key. One query reads one warehouse: a query whose members come from two is
+> refused, so ask each separately and combine the answers yourself.
 >
 > Call `search_model` first: it returns the measure and dimension ids a question can reach, and
 > queries are written against those ids rather than against table or column names. `run_query`
@@ -20,7 +26,8 @@ switched off, `/mcp` answers `404`.
 
 ## Tools
 
-All three are read-only and use the served model on `main`.
+All three are read-only and use the served model on the ref the token names; the default's
+connection follows the default ref.
 
 ### `search_model(question: str)`
 
@@ -29,7 +36,9 @@ valid filter operators.
 
 ### `describe_model()`
 
-One line per cube and view: `- name (cube|view, N members) — description`.
+A heading per warehouse (`## Warehouse \`key\` — label: description`), then one line per cube
+and view in it: `- name (cube|view, N members) — description`. Files outside every warehouse's
+folders come last, under their own heading.
 
 ### `run_query(query: dict)`
 

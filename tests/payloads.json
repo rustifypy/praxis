@@ -201,6 +201,7 @@
           "views/revenue.yml"
         ],
         "uses": {
+          "agents": [],
           "boards": 1,
           "chats": 1,
           "editor_chats": 0
@@ -222,6 +223,7 @@
           "views/revenue.yml"
         ],
         "uses": {
+          "agents": [],
           "boards": 0,
           "chats": 0,
           "editor_chats": 0

@@ -958,7 +958,7 @@ async def test_deleting_a_ref_says_what_uses_it_then_moves_its_chats(api, ide):
 
     asked = (await api.delete("/api/ide/refs/edit")).json()
     assert asked["deleted"] is False
-    assert asked["uses"] == {"chats": 1, "boards": 0, "editor_chats": 1}
+    assert asked["uses"] == {"chats": 1, "boards": 0, "agents": [], "editor_chats": 1}
     assert "edit" in ide.refs
 
     done = (await api.delete("/api/ide/refs/edit?confirm=true")).json()
