@@ -147,7 +147,7 @@ route, and the store mints the JWT for it, so nothing on this side handles a Cub
 `deployment.store_url` is the only address and `ModelStore.for_deployment` the only thing that
 builds a session; `open_store` re-reads the row for callers too deep to be handed one. The
 transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a store and one ref —
-which is what everything that queries takes, because a chat, a dashboard and a candidate being
+which is what everything that queries takes, because a chat, a dashboard and a model being
 compiled are each pinned to one ref for their whole life. `workspace.stage` is why it is that way
 round: it reads main and the edited ref in the same call. A question chat and a dashboard are
 pinned to main.
@@ -172,10 +172,13 @@ survives only in memory** — steps run minutes or days apart, each writes what 
 the `deployment` row.
 
 **`steps.action` is the only way to run a stage** (a caller chooses which and in what order, never
-how), and **`publish.install` is the only way a model reaches Cube — non-destructively**: delete the
-leftover candidate → create `candidate` from the target ref → replace the whole model → `check` at
-`ref=candidate` → merge or leave it. One Cube compiles every ref independently, so a model Cube
-refuses stays readable at `candidate` and nothing serving moves until it compiles. This replaced
+how), and **`publish.install` is the only way a model reaches Cube — non-destructively**: create a
+fresh `check-<hex>` ref from the target ref → replace the whole model →
+`check` at that ref → merge or keep it. One Cube compiles every ref independently, so a model Cube
+refuses stays readable at its check ref (`GET /api/ide/refs/{ref}/rejected`) and nothing serving
+moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, matched by
+`client.THROWAWAY`, hidden from every route by `client.hidden`, and swept at job start
+(`workspace.sweep`), which keeps the newest check ref. This replaced
 unlinking every `*.yml` in the served model — the single worst trap the codebase used to have.
 
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`

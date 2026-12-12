@@ -3,12 +3,10 @@ from dataclasses import dataclass, field
 import yaml
 
 from ...core.deployment import Deployment
-from ..client import StoreError, open_store
+from ..client import StoreError, open_store, throwaway
 from ..schema import CubeQuery
 from .warehouse import Column, ForeignKey, Schema, Table
 
-# Its own ref, so the served model is neither read nor touched.
-PROBE_REF = "probe"
 BOOT_TIMEOUT_S = 90.0
 
 # Under the store's proxy cap, so this side reports: at 180 it could never elapse and a slow
@@ -145,18 +143,15 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
     files = {"cubes/probe.yml": yaml.safe_dump({"cubes": cubes}, sort_keys=False)}
 
     rows: dict[str, list[dict]] = {}
+    # Its own throwaway ref, holding these cubes and nothing else, so the served model is neither
+    # read nor touched, and a served model that has stopped compiling cannot stop the database
+    # being read.
+    probe = throwaway("probe")
     async with await open_store() as store:
-        # Replaced rather than added to: the probe ref holds these cubes and nothing else, so a
-        # served model that has stopped compiling cannot stop the database being read.
+        await store.create_ref(probe)
         try:
-            await store.delete_ref(PROBE_REF)
-        except StoreError as exc:
-            if not exc.missing:
-                raise
-        await store.create_ref(PROBE_REF)
-        await store.replace(PROBE_REF, files, "introspection probe")
-        try:
-            cube = store.at(PROBE_REF, timeout=PROBE_QUERY_TIMEOUT_S)
+            await store.replace(probe, files, "introspection probe")
+            cube = store.at(probe, timeout=PROBE_QUERY_TIMEOUT_S)
             try:
                 await cube.wait_until_compiled(timeout=timeout)
             except StoreError as exc:
@@ -191,8 +186,11 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
                         "statistics are missing, so check the joins on a large schema"
                     )
         finally:
-            # Leaving it would put a ref in the list that nobody created.
-            await store.delete_ref(PROBE_REF)
+            # Leaving it would keep a ref nobody reads; the sweep catches one this misses.
+            try:
+                await store.delete_ref(probe)
+            except StoreError:
+                pass
 
     # Every probe dimension is declared as a string, so statistics arrive as strings: converted
     # once here, and anything unparsable left as None.

@@ -1,4 +1,4 @@
-"""The sixteen editor routes.
+"""The seventeen editor routes.
 
 **Answers 200 for a model the gate or Cube refuses.** A rejection is the answer to the question,
 not a failed request — the editor renders the reasons in one banner, and splitting them across a
@@ -17,7 +17,7 @@ from ...core import boards, transcript
 from ...core.deployment import MAIN
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
-from ...modelstore.client import open_store
+from ...modelstore.client import hidden, open_store
 from ...modelstore.editing import drafts, workspace
 from ...modelstore.modelgen import publish
 from ..support import state
@@ -41,6 +41,7 @@ async def served_model(ref: str = MAIN) -> dict:
     Which file defines each entity is read from the store rather than assumed from
     `cubes/<name>.yml`, because a hand-edited model may put a cube anywhere.
     """
+    controller.named(ref)
     try:
         stored = await model_files(ref)
     except StoreError:
@@ -140,6 +141,8 @@ async def list_refs() -> dict:
         out = []
         for ref in await store.refs():
             name = ref.name
+            if hidden(name):
+                continue
             # Files changed, not commits: it is what a reviewer is about to read.
             changed = 0 if name == MAIN else len((await store.diff(name)).get("changed") or [])
             out.append({"name": name, "changed": changed})
@@ -164,7 +167,7 @@ async def create_ref(body: NewRef, request: Request) -> dict:
         taken = [ref.name for ref in await store.refs()]
         if error := workspace.validate_ref(body.name, taken):
             raise HTTPException(400, error)
-        if body.from_ref not in taken:
+        if body.from_ref not in taken or hidden(body.from_ref):
             raise HTTPException(400, f"no ref named {body.from_ref!r} to branch from")
         await store.create_ref(body.name, body.from_ref)
     return await list_refs()
@@ -185,8 +188,33 @@ async def delete_ref(ref: str, request: Request) -> dict:
     return await list_refs()
 
 
+@router.get("/refs/{ref}/rejected")
+async def rejected(ref: str) -> dict:
+    """A model Cube refused, kept at its check ref for reading: its files and Cube's error.
+
+    The one route that reads a throwaway ref, and only a `check-` one: a build keeps the model
+    it could not install there (`publish.install`), and its failure message names the ref.
+    Read-only by construction; nothing edits a throwaway.
+    """
+    if not (hidden(ref) and ref.startswith("check-")):
+        raise HTTPException(404, f"no rejected model at {ref!r}")
+    try:
+        async with await open_store() as store:
+            files = await store.files(ref)
+            validation = await publish.check(ref=ref, members=False)
+    except StoreError as exc:
+        raise HTTPException(404 if exc.missing else 502, str(exc)) from None
+    return {
+        "ref": ref,
+        "files": files,
+        "compiled": validation.compiled,
+        "compile_error": validation.compile_error,
+    }
+
+
 @router.get("/refs/{ref}/diff")
 async def ref_diff(ref: str) -> dict:
+    controller.named(ref)
     async with controller.store() as store:
         diff = await store.diff(ref)
     # Every ref is compiled by the same Cube, so impact is answerable for any of them — there is
@@ -264,6 +292,7 @@ async def list_files(ref: str = MAIN) -> dict:
     against its origin, computed on this side rather than in the browser: the server owns the
     bytes now, so two answers to "what have I changed" would be one too many.
     """
+    controller.named(ref)
     async with controller.store() as store:
         await workspace.ensure(store, ref)
     pending = drafts.changes(ref)
@@ -281,6 +310,7 @@ async def list_files(ref: str = MAIN) -> dict:
 @router.get("/files/{path:path}")
 async def read_file(path: str, ref: str = MAIN) -> dict:
     """One model file as the draft holds it — including edits not yet published."""
+    controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
         raise HTTPException(400, refused)
@@ -350,6 +380,7 @@ async def check_changes(body: Draft) -> dict:
     A clean draft validates the ref exactly as it is committed, which is what the Validate action
     posts.
     """
+    controller.named(body.ref)
     async with controller.store() as store:
         verdict = await workspace.verify(store, body.ref, saved=await boards.saved_queries())
     if verdict.kind and verdict.kind != "rejected":
@@ -376,6 +407,7 @@ async def commit_changes(body: Draft, request: Request) -> dict:
 
     Every refusal is a status code here, unlike `check`. This one is a write that did not happen.
     """
+    controller.named(body.ref)
     async with controller.store() as store:
         outcome = await workspace.publish(store, body.ref, body.message)
     if not outcome.ok:

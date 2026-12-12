@@ -20,9 +20,9 @@ Cube, non-destructively:
 
 ```mermaid
 flowchart LR
-    A[delete leftover candidate] --> B[create candidate<br/>from target ref] --> C[replace the whole model] --> D{check at<br/>ref=candidate}
-    D -- compiles --> E[merge]
-    D -- refused --> F[leave it — still readable<br/>at candidate; nothing serving moved]
+    A[create check-&lt;hex&gt;<br/>from target ref] --> C[replace the whole model] --> D{check at<br/>the check ref}
+    D -- compiles --> E[merge, delete the check ref]
+    D -- refused --> F[keep it, read-only — the newest<br/>survives the sweep; nothing serving moved]
 ```
 
 ## Editing it — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`

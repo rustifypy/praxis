@@ -11,15 +11,24 @@ from fastapi import HTTPException
 
 from ...core import boards
 from ...modelstore import StoreError, served_catalog
-from ...modelstore.client import open_store
+from ...modelstore.client import hidden, open_store
 from ...modelstore.editing import impact, workspace
 
 STATUS = {"ref": 409, "path": 400, "missing": 404, "rejected": 400, "store": 502}
 
 
+def named(ref: str) -> str:
+    """The ref, or 404 when it is one of praxis's throwaways. They are never named by a person,
+    so they answer as if absent; `GET /refs/{ref}/rejected` is the one route that reads one."""
+    if hidden(ref):
+        raise HTTPException(404, f"no ref named {ref!r}")
+    return ref
+
+
 def editable(ref: str) -> str:
     # One rule, in `workspace`, so the routes and the editor's tools cannot disagree about what
     # is editable.
+    named(ref)
     if refusal := workspace.editable(ref):
         raise HTTPException(STATUS[refusal.kind], refusal.reason)
     return ref

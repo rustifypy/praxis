@@ -26,12 +26,12 @@ code or into prose for the model, so a `StoreError` escaping this module would 5
 kill a turn.
 """
 
-import asyncio
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 
 from ...core.deployment import MAIN
-from ..client import ModelStore, StoreError, served_catalog
+from ..client import ModelStore, StoreError, hidden, served_catalog, throwaway
 from ..modelgen.publish import check as compiles
 from . import drafts, edits, impact
 
@@ -40,14 +40,9 @@ from . import drafts, edits, impact
 # and the editor needs the same rule client-side to know which files it may offer.
 ALLOWED = (("cubes/", ".yml"), ("views/", ".yml"))
 
-# The throwaway ref `verify` compiles on. One name rather than one per call: at most one stale
-# copy can ever be left behind, and it is deleted on the way in as well as on the way out.
-PREVIEW = "preview"
-
-# One name means two concurrent Saves would race on it — the second create would fail, or worse,
-# compile the first one's files. Serialised rather than made unique because a person saves one
-# thing at a time and a queue of two is invisible at this timescale.
-_previewing = asyncio.Lock()
+# How long a throwaway ref may live before `sweep` takes it: far past any compile (the store's
+# validate waits 60 s), so a ref still in use is never swept from under its maker.
+SWEEP_AFTER_S = 600.0
 
 
 @dataclass
@@ -140,10 +135,10 @@ def validate_ref(name: str, taken: list[str] | None = None) -> str | None:
         return "a name is required"
     if name == MAIN:
         return f"{MAIN!r} is the generated model — edits go on a ref off it"
-    if name == PREVIEW:
-        # `verify` creates and deletes this ref underneath whatever is being edited, so a branch
-        # holding the same name would be silently destroyed by the next Save.
-        return f"{PREVIEW!r} is used to compile an edit before it is committed"
+    if hidden(name):
+        # Praxis makes and deletes refs named like this underneath whatever is being edited, so
+        # a branch holding such a name would be swept from under the person who made it.
+        return f"{name!r} is a name praxis keeps for its own short-lived refs"
     # No slash: the store cannot disambiguate `/refs/{ref}/files/{path}` when a ref may contain
     # one, and a draft directory named for it would nest one draft inside another.
     if not name[0].isalnum() or not all(c.isalnum() or c in "-_." for c in name):
@@ -288,7 +283,7 @@ async def verify(
     This is the editor's Save. It answers the one question local disk cannot: whether Cube would
     accept the model this draft produces. Cube only compiles what is in the store, so the draft's
     change set — plus any overlay — is written onto a throwaway ref created from `ref`, asked
-    about there, and the ref is deleted. The same shape `publish.install` uses for its candidate,
+    about there, and the ref is deleted. The same shape `publish.install` uses for its check ref,
     and for the same reason: nothing that answers a query moves until something has compiled.
 
     A clean draft with no overlay still goes through the throwaway ref, which compiles a copy of
@@ -299,7 +294,7 @@ async def verify(
     has no default on purpose: the queries live in `core.boards`, which this package may not
     read, and a default of `()` would report "nothing breaks" for a change that breaks a board.
 
-    It is one function on purpose. Deleting a stale ref, creating one, writing to it, asking Cube,
+    It is one function on purpose. Creating a ref, writing to it, asking Cube,
     checking saved queries and deleting it again is a single thing that happens once in one order,
     and splitting it would mean reading five functions to follow one Save.
     """
@@ -309,7 +304,7 @@ async def verify(
             False, staged.kind, staged.reason, errors=staged.errors, warnings=staged.warnings
         )
 
-    # The draft's own change set is what the preview ref is missing — it was created from the ref
+    # The draft's own change set is what the check ref is missing — it was created from the ref
     # as committed, and the draft has moved on from that. The overlay lands on top.
     pending = drafts.changes(ref)
     writing = {**pending.write, **staged.write}
@@ -317,45 +312,40 @@ async def verify(
         path for path in staged.delete if path not in pending.delete
     ]
 
-    async with _previewing:
-        try:
-            # Cleared on the way in as well as out, because a crashed Save can leave one behind
-            # and creating over it would compile whatever it happens to contain. Suppressed
-            # rather than handled: if it is still there, `create_ref` below is what refuses, and
-            # its message names the ref.
-            with suppress(StoreError):
-                await store.delete_ref(PREVIEW)
-            await store.create_ref(PREVIEW, ref)
-            await store.edit(
-                PREVIEW,
-                write=writing,
-                delete=removing,
-                message=f"preview of an unpublished change to {ref}",
-            )
-            validation = await compiles(ref=PREVIEW)
-            broken = None
-            if validation.compiled:
-                broken = impact.check(await served_catalog(ref=PREVIEW), saved)
-            return Verdict(
-                ok=validation.compiled,
-                warnings=staged.warnings,
-                compiled=validation.compiled,
-                compile_error=validation.compile_error,
-                member_errors=validation.member_errors,
-                broken=broken,
-            )
-        except StoreError as exc:
-            # One address, two things behind it, and the difference is the whole message.
-            # `compiles` swallows a *compile* error into `compile_error`, so a failure from the
-            # Cube half is Cube being unreachable — not the edit's fault, and it must not be
-            # reported as one.
-            said = f"Cube did not answer: {exc}" if exc.where == "cube" else str(exc)
-            return Verdict(False, "store", said, warnings=staged.warnings)
-        finally:
-            # The verdict is already known, so a ref nothing reads and the next Save deletes
-            # anyway must not turn a passing Save into a failure.
-            with suppress(StoreError):
-                await store.delete_ref(PREVIEW)
+    # A fresh name per call, so two Saves at once never compile each other's files.
+    checked = throwaway("check")
+    try:
+        await store.create_ref(checked, ref)
+        await store.edit(
+            checked,
+            write=writing,
+            delete=removing,
+            message=f"check of an unpublished change to {ref}",
+        )
+        validation = await compiles(ref=checked)
+        broken = None
+        if validation.compiled:
+            broken = impact.check(await served_catalog(ref=checked), saved)
+        return Verdict(
+            ok=validation.compiled,
+            warnings=staged.warnings,
+            compiled=validation.compiled,
+            compile_error=validation.compile_error,
+            member_errors=validation.member_errors,
+            broken=broken,
+        )
+    except StoreError as exc:
+        # One address, two things behind it, and the difference is the whole message.
+        # `compiles` swallows a *compile* error into `compile_error`, so a failure from the
+        # Cube half is Cube being unreachable — not the edit's fault, and it must not be
+        # reported as one.
+        said = f"Cube did not answer: {exc}" if exc.where == "cube" else str(exc)
+        return Verdict(False, "store", said, warnings=staged.warnings)
+    finally:
+        # The verdict is already known, so a ref nothing reads must not turn a passing Save into
+        # a failure; one left behind is the sweep's.
+        with suppress(StoreError):
+            await store.delete_ref(checked)
 
 
 async def publish(store: ModelStore, ref: str, message: str = "edit model") -> Outcome:
@@ -423,3 +413,27 @@ async def land(store: ModelStore, ref: str) -> str:
     drafts.sync(ref, files, rev)
     await store.merge(ref)
     return "replayed"
+
+
+async def sweep(store: ModelStore, *, now: float | None = None) -> list[str]:
+    """Delete throwaway refs older than `SWEEP_AFTER_S`, and their drafts. Returns their names.
+
+    Run at the start of every job, under the jobs lock, so nothing this process started is
+    still using one. The newest `check-` ref is kept whatever its age: a build Cube refused keeps
+    its check ref for reading (`publish.install`), and the newest is the one a person was just
+    shown. Every other throwaway is deleted by the code that made it, so one found here was left
+    by a crash.
+    """
+    now = time.time() if now is None else now
+    found = [r for r in await store.refs() if hidden(r.name)]
+    checks = [r for r in found if r.name.startswith("check-")]
+    newest = max(checks, key=lambda r: r.last_touch or 0.0).name if checks else None
+    swept = []
+    for r in found:
+        if r.name == newest or r.last_touch is None or now - r.last_touch < SWEEP_AFTER_S:
+            continue
+        with suppress(StoreError):
+            await store.delete_ref(r.name)
+            swept.append(r.name)
+        drafts.drop(r.name)
+    return swept

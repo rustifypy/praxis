@@ -688,6 +688,53 @@ async def test_branching_from_a_ref_that_does_not_exist_is_a_400(api, branching)
     assert branching == []
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("GET", "/api/ide/model?ref=check-1a2b3c4d", None),
+        ("GET", "/api/ide/files?ref=probe-0a0b0c0d", None),
+        ("GET", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
+        ("PUT", "/api/ide/files/cubes/a.yml", {"ref": "check-1a2b3c4d", "text": "cubes: []"}),
+        ("DELETE", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
+        ("POST", "/api/ide/check", {"ref": "check-1a2b3c4d"}),
+        ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
+        ("GET", "/api/ide/refs/check-1a2b3c4d/diff", None),
+        ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
+        ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
+    ],
+)
+async def test_a_throwaway_ref_answers_as_if_absent(api, method, path, body):
+    """Nobody names one: praxis makes and sweeps them underneath whatever is being edited."""
+    answered = await api.request(method, path, json=body)
+    assert answered.status_code == 404, answered.text
+
+
+async def test_only_a_check_ref_has_a_rejected_model(api):
+    for ref in ("main", "edit", "probe-0a0b0c0d"):
+        assert (await api.get(f"/api/ide/refs/{ref}/rejected")).status_code == 404
+
+
+async def test_the_refs_list_leaves_throwaways_out(api, monkeypatch):
+    from praxis.api.ide import controller
+
+    class Listing:
+        async def refs(self):
+            return [Ref(n, "", 1, False) for n in ("main", "edit", "check-1a2b3c4d")]
+
+        async def diff(self, ref):
+            return {"changed": []}
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def opened():
+        yield Listing()
+
+    monkeypatch.setattr(controller, "store", opened)
+    names = [r["name"] for r in (await api.get("/api/ide/refs")).json()["refs"]]
+    assert names == ["main", "edit"]
+
+
 async def test_a_path_that_is_not_a_model_file_is_a_400(api):
     """Refused where the bytes arrive, so a path Cube would ignore never reaches a draft."""
     await api.post("/api/onboarding/connection", json=CHINOOK)
@@ -733,6 +780,7 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         ("POST", "/api/ide/refs"),
         ("DELETE", "/api/ide/refs/{ref}"),
         ("GET", "/api/ide/refs/{ref}/diff"),
+        ("GET", "/api/ide/refs/{ref}/rejected"),
         ("POST", "/api/ide/refs/{ref}/merge"),
         ("GET", "/api/ide/files"),
         ("GET", "/api/ide/files/{path:path}"),

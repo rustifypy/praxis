@@ -123,6 +123,38 @@ async def test_a_compile_error_ends_the_wait_rather_than_burning_the_deadline():
 
 
 @respx.mock
+async def test_an_undeclared_data_source_ends_the_wait_too():
+    """F4: a cube naming a data source the running Cube does not declare takes the whole ref to
+    a 500. It is terminal — no amount of waiting declares it."""
+    respx.get(META_URL).mock(
+        return_value=httpx.Response(
+            500, json={"error": "Error: The db2 data source is missing in the declared"}
+        )
+    )
+    with pytest.raises(StoreError, match="db2 data source is missing"):
+        await client().wait_until_compiled(every=0, timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [("check-1a2b3c4d", "check"), ("probe-db1-0a0b0c0d", "probe")],
+)
+def test_a_throwaway_is_matched_exactly(name, kind):
+    from praxis.modelstore.client import hidden, throwaway
+
+    assert hidden(name)
+    made = throwaway(kind, "db1" if "db1" in name else "")
+    assert hidden(made) and made.startswith(kind) and made != throwaway(kind)
+
+
+@pytest.mark.parametrize("name", ["main", "check-x", "check-1A2B3C4D", "my-check-1a2b3c4d"])
+def test_a_person_s_ref_is_never_a_throwaway(name):
+    from praxis.modelstore.client import hidden
+
+    assert not hidden(name)
+
+
+@respx.mock
 async def test_compile_returns_sql():
     respx.post(SQL_URL).mock(
         return_value=httpx.Response(

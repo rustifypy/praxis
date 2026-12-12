@@ -126,9 +126,10 @@ CREDENTIALS = "# PRAXIS:CREDENTIALS"
 CUBE_PY = "# PRAXIS:CUBE_PY"
 
 # One Cube process serves every ref: `context_to_app_id` keys the compiled-model cache on
-# <ref>@<rev> and `repository_factory` reads that revision's immutable snapshot off the shared
-# volume. The store mints the JWT those come from. Kept byte-for-byte as the store's own
-# repository ships it — the two must agree about the volume layout or nothing compiles.
+# <ref>@<rev>@<snapshot ctime> and `repository_factory` reads that revision's immutable snapshot
+# off the shared volume. The store mints the JWT those come from. It follows the store's own
+# `cube/cube.py` in everything but the ctime, and must agree with it about the volume layout or
+# nothing compiles.
 CUBE_CONFIG = '''\
 import re
 from pathlib import Path
@@ -160,7 +161,10 @@ def resolve(ctx):
 @config("context_to_app_id")
 def context_to_app_id(ctx):
     ref, snap = resolve(ctx)
-    return f"{ref}@{snap.name}"  # <- hot reload lives here
+    # The ctime as well as the rev: the store restarts a deleted ref's revs at 1, so a ref
+    # recreated under its name would otherwise be served the old model from this cache. A
+    # snapshot is renamed into place once and never rewritten, so its ctime names it.
+    return f"{ref}@{snap.name}@{snap.stat().st_ctime_ns}"  # <- hot reload lives here
 
 
 @config("repository_factory")

@@ -23,6 +23,8 @@ reassembled here so nothing above this tier knows.
 """
 
 import asyncio
+import re
+import secrets
 import time
 from dataclasses import dataclass, field
 
@@ -36,6 +38,24 @@ from .schema import CubeQuery
 TIMEOUT_S = 20.0
 FILES_TTL_S = 5.0
 CATALOG_TTL_S = 30.0
+
+# Refs praxis makes for a moment and deletes: a model compiled before anything serves it
+# (`check-`), and a warehouse read through probe cubes (`probe-`). Random, so two at once never
+# share one; matched exactly, so a person's `check-x` is an ordinary ref. The optional middle
+# part is a warehouse key.
+THROWAWAY = re.compile(r"^(check|probe)-([a-z0-9]+-)?[0-9a-f]{8}$")
+
+
+def throwaway(kind: str, key: str = "") -> str:
+    """A fresh throwaway name: `check-1a2b3c4d`, or `probe-db1-1a2b3c4d` with a key."""
+    return f"{kind}-{key + '-' if key else ''}{secrets.token_hex(4)}"
+
+
+def hidden(name: str) -> bool:
+    """A ref nobody names: refused wherever a person or a consumer gives a ref, and left out of
+    every list of refs."""
+    return bool(THROWAWAY.match(name))
+
 
 # Cube's routes under the store's proxy. The ref is a path segment rather than a header: the
 # store mints the JWT for whichever ref the route names, so there is nothing for a caller to
@@ -68,6 +88,8 @@ class Ref:
     sha: str
     rev: int
     dirty: bool
+    # Seconds since the epoch the ref was last written, or None when the store cannot say.
+    last_touch: float | None = None
 
 
 @dataclass
@@ -93,6 +115,7 @@ def _ref(body: dict) -> Ref:
         sha=str(body.get("sha") or ""),
         rev=int(body.get("rev") or 0),
         dirty=bool(body.get("dirty")),
+        last_touch=float(body["last_touch"]) if body.get("last_touch") is not None else None,
     )
 
 
@@ -406,7 +429,7 @@ class ModelStore:
 @dataclass(frozen=True)
 class Bound:
     """A store and one ref. Everything that queries is pinned to a ref for its whole life —
-    a chat, a dashboard, a candidate being compiled — so they take this rather than passing
+    a chat, a dashboard, a model being checked — so they take this rather than passing
     the same string to every call and eventually passing two different ones.
 
     The model half is deliberately absent: refs are created, diffed and merged *across* refs,

@@ -380,6 +380,12 @@
     },
     {
       "method": "GET",
+      "path": "/api/ide/refs/{ref}/rejected",
+      "name": "rejected",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
       "path": "/api/mcp",
       "name": "read_access",
       "answers": "AccessStatus"

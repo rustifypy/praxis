@@ -6,7 +6,7 @@ import pytest
 from praxis.core.config import settings
 from praxis.core.deployment import MAIN, Deployment
 from praxis.modelstore.catalog import Catalog
-from praxis.modelstore.client import CompileResult, LoadResult, StoreError
+from praxis.modelstore.client import CompileResult, LoadResult, Ref, StoreError
 from praxis.modelstore.schema import CubeQuery
 
 
@@ -153,6 +153,29 @@ def cube(catalog) -> FakeCube:
     return FakeCube(served=catalog)
 
 
+class Refs(dict):
+    """The fake's refs: a dict of name -> files that tests read and write directly, and also
+    awaitable as the real `store.refs()` listing, which is what `workspace.sweep` calls."""
+
+    def __init__(self, store, initial):
+        super().__init__(initial)
+        self._store = store
+
+    async def __call__(self) -> list[Ref]:
+        if self._store.fail:
+            raise StoreError(self._store.fail)
+        return [
+            Ref(
+                name=name,
+                sha="",
+                rev=self._store.revs.get(name, 1),
+                dirty=False,
+                last_touch=self._store.touched.get(name),
+            )
+            for name in self
+        ]
+
+
 class FakeStore:
     """Refs as dicts of path -> text. `edit` is the only mutation, as it is on the real one.
 
@@ -162,11 +185,12 @@ class FakeStore:
     """
 
     def __init__(self, **refs: dict[str, str]):
-        self.refs = {name: dict(files) for name, files in refs.items()}
+        self.refs = Refs(self, {name: dict(files) for name, files in refs.items()})
         self.revs = dict.fromkeys(refs, 1)
         self.commits: list[str] = []
         self.made: list[tuple[str, str]] = []
         self.dropped: list[str] = []
+        self.touched: dict[str, float] = {}
         self.fail = ""
 
     async def files(self, ref: str = MAIN, *, refresh: bool = False) -> dict[str, str]:

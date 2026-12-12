@@ -250,12 +250,12 @@ async def views(report: Report | None = None, state: dict | None = None) -> Step
 
 
 def _rejected(what: str, validation: publish.Validation) -> str:
-    # The served model has not moved — that is the point of the candidate — so the message has
+    # The served model has not moved — that is the point of the check ref — so the message has
     # to say where the refused YAML is still readable.
     where = (
-        f"\n\nIt is still readable at the {validation.candidate!r} ref; the served model has "
-        "not changed."
-        if validation.candidate
+        f"\n\nIt is kept, read-only, at the {validation.rejected_at!r} ref; the served model "
+        "has not changed."
+        if validation.rejected_at
         else ""
     )
     return f"Cube rejected {what}:\n{validation.compile_error}{where}"
@@ -293,7 +293,7 @@ async def action(
     report: Report | None = None,
 ) -> StepResult:
     # Nothing here commits: `publish.install` is the only thing that writes the model, and it
-    # commits to the candidate whether Cube accepts it or not. A step that fails leaves the
+    # writes to a check ref whether Cube accepts it or not. A step that fails leaves the
     # served model exactly as it was, so there is no rollback to arrange.
     if name not in STAGES:
         raise StepFailed(f"unknown action {name!r} — one of {', '.join(STAGES)}")

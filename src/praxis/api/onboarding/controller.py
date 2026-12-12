@@ -7,6 +7,7 @@ than a 409 — one job at a time is a fact about the runner, and which status co
 to the route.
 """
 
+import contextlib
 import time
 from dataclasses import dataclass
 
@@ -17,7 +18,8 @@ from ...core import deployment as connection
 from ...core import jobs as job_runner
 from ...core.deployment import Deployment
 from ...modelstore import StoreError, definitions, model_files, modelgen
-from ...modelstore.client import ADMIN_TIMEOUT_S, served_catalog
+from ...modelstore.client import ADMIN_TIMEOUT_S, open_store, served_catalog
+from ...modelstore.editing import workspace
 from ...modelstore.modelgen import evidence, selection, steps
 from ...modelstore.modelgen.steps import StepFailed
 from ..support import state
@@ -100,6 +102,10 @@ async def start(app, stage: str, schema_name: str, tables: list[str] | None) -> 
         job.current = stage
         runner.emit("step_start", step=stage)
         try:
+            # Under the jobs lock, so nothing this process started is still using one.
+            with contextlib.suppress(StoreError):
+                async with await open_store(timeout=ADMIN_TIMEOUT_S) as store:
+                    await workspace.sweep(store)
             result = await modelgen.steps.action(
                 stage,
                 schema=schema_name,

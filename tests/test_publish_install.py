@@ -1,10 +1,13 @@
-"""`publish.install` — the candidate ref, which is what makes a rebuild non-destructive.
+"""`publish.install` — the check ref, which is what makes a rebuild non-destructive.
 
 Re-running the cubes step used to unlink every `*.yml` in the served model and write the new
 one over it, so a model Cube then refused left nothing running. Now the rebuild is a commit on
 a ref nothing is querying, and `ref` moves only once Cube has compiled it. No store and no
 container: respx answers, and `check` is stubbed to be the verdict.
 """
+
+import json
+import re
 
 import httpx
 import pytest
@@ -41,46 +44,40 @@ def verdict(monkeypatch):
     return compiles
 
 
+CHECK = r"check-[0-9a-f]{8}"
+
+
 def routes(
-    candidate_exists: bool = False,
     carries: dict | None = None,
     write_answer: httpx.Response | None = None,
 ):
     """The store as `install` uses it, and the calls back so order can be asserted.
 
     A replace is a listing, one write per file, and one commit — the store takes no bulk write,
-    so `carries` is what the candidate already holds and therefore what has to be removed.
+    so `carries` is what the check ref already holds and therefore what has to be removed.
     """
     listed = [{"path": p, "size": 1, "modified": 0.0} for p in carries or {}]
-    respx.get(f"{URL}/refs/{publish.CANDIDATE}/tree").mock(
-        return_value=httpx.Response(200, json={"ref": publish.CANDIDATE, "rev": 1, "files": listed})
+    respx.get(url__regex=rf"{URL}/refs/{CHECK}/tree$").mock(
+        return_value=httpx.Response(200, json={"ref": "check", "rev": 1, "files": listed})
     )
-    respx.get(f"{URL}/refs/{publish.CANDIDATE}").mock(
-        return_value=httpx.Response(
-            200, json={"ref": publish.CANDIDATE, "sha": "aaa", "rev": 1, "dirty": False}
-        )
+    respx.get(url__regex=rf"{URL}/refs/{CHECK}$").mock(
+        return_value=httpx.Response(200, json={"ref": "check", "sha": "aaa", "rev": 1})
     )
     return {
-        "delete": respx.delete(f"{URL}/refs/{publish.CANDIDATE}").mock(
+        "delete": respx.delete(url__regex=rf"{URL}/refs/{CHECK}$").mock(
             return_value=httpx.Response(204)
-            if candidate_exists
-            else httpx.Response(404, json={"error": "unknown ref: candidate"})
         ),
         "create": respx.post(f"{URL}/refs").mock(
-            return_value=httpx.Response(
-                201, json={"ref": publish.CANDIDATE, "sha": "aaa", "rev": 1, "dirty": False}
-            )
+            return_value=httpx.Response(201, json={"ref": "check", "sha": "aaa", "rev": 1})
         ),
-        "replace": respx.put(url__startswith=f"{URL}/refs/{publish.CANDIDATE}/files/").mock(
+        "replace": respx.put(url__regex=rf"{URL}/refs/{CHECK}/files/").mock(
             return_value=write_answer
-            or httpx.Response(200, json={"ref": publish.CANDIDATE, "rev": 2, "changed": True})
+            or httpx.Response(200, json={"ref": "check", "rev": 2, "changed": True})
         ),
-        "commit": respx.post(f"{URL}/refs/{publish.CANDIDATE}/commit").mock(
-            return_value=httpx.Response(
-                200, json={"ref": publish.CANDIDATE, "sha": "bbb", "files": []}
-            )
+        "commit": respx.post(url__regex=rf"{URL}/refs/{CHECK}/commit$").mock(
+            return_value=httpx.Response(200, json={"ref": "check", "sha": "bbb", "files": []})
         ),
-        "merge": respx.post(f"{URL}/refs/{publish.CANDIDATE}/merge").mock(
+        "merge": respx.post(url__regex=rf"{URL}/refs/{CHECK}/merge$").mock(
             return_value=httpx.Response(200, json={"ref": "main", "sha": "ccc", "rev": 3})
         ),
     }
@@ -93,44 +90,39 @@ async def test_a_model_that_compiles_lands_on_main(configured, verdict):
 
     result = await publish.install(FILES, message="cubes — 1 cube")
 
-    assert result.compiled and not result.candidate
+    assert result.compiled and not result.rejected_at
     assert call["create"].called and call["replace"].called
-    # Validated at the candidate, never at main: main is what everything else is querying.
-    assert seen["ref"] == publish.CANDIDATE
-    assert call["merge"].called
-    # The ref being merged is the route, not a field in a body.
-    assert call["merge"].calls[0].request.url.path == f"/refs/{publish.CANDIDATE}/merge"
-    # Deleted twice: the leftover check on the way in, and the cleanup on the way out.
-    assert call["delete"].call_count == 2
+    # Checked on a fresh throwaway ref, never at main: main is what everything else queries.
+    assert re.fullmatch(CHECK, seen["ref"])
+    assert json.loads(call["create"].calls[0].request.content)["name"] == seen["ref"]
+    assert call["merge"].calls[0].request.url.path == f"/refs/{seen['ref']}/merge"
+    # Deleted once, on the way out.
+    assert call["delete"].call_count == 1
 
 
 @respx.mock
 async def test_a_model_cube_refuses_never_reaches_main(configured, verdict):
     """The whole point. Nothing that answers a query has moved, and the rejected YAML is still
     readable at the ref the failure names."""
-    verdict(False)
+    seen = verdict(False)
     call = routes()
 
     result = await publish.install(FILES)
 
     assert not result.compiled
-    assert result.candidate == publish.CANDIDATE
+    assert result.rejected_at == seen["ref"]
     assert not call["merge"].called
-    # Left in place rather than cleaned up — until the next attempt replaces it.
-    assert call["delete"].call_count == 1
+    # Kept for reading; the sweep is what removes it.
+    assert not call["delete"].called
 
 
 @respx.mock
-async def test_a_leftover_candidate_is_deleted_rather_than_written_on_top_of(configured, verdict):
-    """A candidate from a previous rejection has diverged from main. Committing onto it would
-    make the merge a real three-way one, which is how a stale side comes quietly back."""
-    verdict(True)
-    call = routes(candidate_exists=True)
-
-    await publish.install(FILES)
-
-    assert call["delete"].calls[0].request.url.path.endswith(publish.CANDIDATE)
-    assert call["create"].called, "recreated from main, so the merge is the candidate's own tree"
+async def test_two_builds_never_share_a_check_ref(configured, verdict):
+    seen = verdict(False)
+    routes()
+    first = (await publish.install(FILES)).rejected_at
+    second = (await publish.install(FILES)).rejected_at
+    assert first != second and seen["ref"] == second
 
 
 @respx.mock

@@ -13,6 +13,7 @@ that a refusal short-circuits before any of it.
 import pytest
 
 from praxis.core.deployment import MAIN
+from praxis.modelstore.client import hidden
 from praxis.modelstore.editing import drafts, impact, workspace
 from praxis.modelstore.modelgen import publish
 
@@ -123,10 +124,16 @@ def test_main_is_not_a_name_an_edit_may_take():
     assert MAIN in workspace.validate_ref(MAIN)
 
 
-def test_the_preview_ref_is_not_a_name_an_edit_may_take():
-    """`verify` deletes and recreates it under whatever is being edited, so a branch holding the
-    name would be destroyed by the next Save."""
-    assert workspace.validate_ref(workspace.PREVIEW)
+@pytest.mark.parametrize("name", ["check-1a2b3c4d", "probe-db1-0000ffff"])
+def test_a_throwaway_name_is_not_a_name_an_edit_may_take(name):
+    """Praxis makes and sweeps refs named like this, so a ref holding such a name would be
+    deleted from under the person who made it."""
+    assert workspace.validate_ref(name)
+
+
+@pytest.mark.parametrize("name", ["check-x", "check-1a2b3c4", "probe", "checks-1a2b3c4d"])
+def test_a_name_only_like_a_throwaway_is_an_ordinary_ref(name):
+    assert workspace.validate_ref(name) is None
 
 
 @pytest.mark.parametrize("name", ["", "-leading", "has space", "trailing/", "dots..name"])
@@ -246,9 +253,10 @@ async def test_verify_compiles_on_a_throwaway_ref_and_leaves_the_branch_alone(st
     verdict = await workspace.verify(store, "edit", {"cubes/album.yml": ADDED}, saved=[])
     assert (verdict.ok, verdict.compiled) == (True, True)
     # Created from the ref being edited, so what compiles is that ref plus the change set.
-    assert store.made == [(workspace.PREVIEW, "edit")]
-    assert store.dropped == [workspace.PREVIEW]
-    assert workspace.PREVIEW not in store.refs
+    [(made, source)] = store.made
+    assert hidden(made) and made.startswith("check-") and source == "edit"
+    assert store.dropped == [made]
+    assert made not in store.refs
     # The whole point: Save does not deploy.
     assert store.refs["edit"]["cubes/album.yml"] == ALBUM
 
@@ -270,7 +278,7 @@ async def test_an_empty_change_set_asks_about_the_ref_as_committed(store, compil
     answer is about the ref itself."""
     verdict = await workspace.verify(store, "edit", saved=[])
     assert verdict.compiled
-    assert store.made == [(workspace.PREVIEW, "edit")]
+    assert [source for _, source in store.made] == ["edit"]
 
 
 async def test_a_model_cube_refuses_is_not_ok_and_says_why(store, monkeypatch, compiling):
@@ -281,17 +289,52 @@ async def test_a_model_cube_refuses_is_not_ok_and_says_why(store, monkeypatch, c
     verdict = await workspace.verify(store, "edit", {"cubes/album.yml": ADDED}, saved=[])
     assert not verdict.ok
     assert "no such member" in verdict.compile_error
-    # Cleaned up even on a refusal: the next Save creates it again from scratch.
-    assert store.dropped == [workspace.PREVIEW]
+    # Cleaned up even on a refusal: nothing reads it.
+    assert store.dropped == [store.made[0][0]]
 
 
-async def test_a_stale_preview_ref_is_cleared_on_the_way_in(store, compiling):
-    """A crashed verify leaves one behind. Compiling whatever it happens to contain would report
-    someone else's change set as this one's verdict."""
-    store.refs[workspace.PREVIEW] = {"cubes/album.yml": "cubes: [broken"}
-    verdict = await workspace.verify(store, "edit", {"cubes/album.yml": ADDED}, saved=[])
-    assert verdict.ok
-    assert store.dropped == [workspace.PREVIEW, workspace.PREVIEW]
+async def test_two_saves_never_compile_on_one_ref(store, compiling):
+    await workspace.verify(store, "edit", {"cubes/album.yml": ADDED}, saved=[])
+    await workspace.verify(store, "edit", {"cubes/album.yml": ADDED}, saved=[])
+    first, second = (name for name, _ in store.made)
+    assert first != second
+
+
+# --- sweep: throwaways a crash left behind ------------------------------------
+
+
+async def test_the_sweep_takes_old_throwaways_and_keeps_the_newest_check(store):
+    now = 10_000.0
+    old, older, kept, young = (
+        "check-00000001",
+        "probe-db1-00000002",
+        "check-00000003",
+        "probe-0000000a",
+    )
+    ages = [(old, now - 900), (older, now - 3000), (kept, now - 700), (young, now - 60)]
+    for name, touched in ages:
+        store.refs[name] = {}
+        store.touched[name] = touched
+    store.touched["edit"] = now - 99_999
+
+    swept = await workspace.sweep(store, now=now)
+
+    # The newest check ref is a rejected build's, kept for reading whatever its age; a young
+    # one may still be in use; a person's ref is never a throwaway.
+    assert sorted(swept) == sorted([old, older])
+    assert kept in store.refs and young in store.refs and "edit" in store.refs
+
+
+async def test_the_sweep_drops_a_swept_ref_s_draft(store):
+    name = "check-0000000b"
+    store.refs[name] = {"cubes/album.yml": ALBUM}
+    store.touched[name] = 0.0
+    store.refs["check-0000000c"] = {}
+    store.touched["check-0000000c"] = 1.0
+    await workspace.ensure(store, name)
+    assert drafts.exists(name)
+    await workspace.sweep(store, now=10_000.0)
+    assert not drafts.exists(name)
 
 
 async def test_member_errors_do_not_fail_a_save(store, monkeypatch, compiling):

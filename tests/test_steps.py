@@ -100,12 +100,14 @@ def test_a_rejected_model_is_named_where_it_can_still_be_read():
     """`install` leaves a model Cube refused on the candidate ref and the served model alone, so
     the failure has somewhere to point. Quoting the compile error alone would send someone
     looking for YAML that is not in the model being served."""
-    refused = steps.publish.Validation(compile_error="Unexpected YAML key", candidate="candidate")
+    refused = steps.publish.Validation(
+        compile_error="Unexpected YAML key", rejected_at="check-1a2b3c4d"
+    )
     message = steps._rejected("the model", refused)
-    assert "Unexpected YAML key" in message and "'candidate'" in message
+    assert "Unexpected YAML key" in message and "'check-1a2b3c4d'" in message
     assert "has not changed" in message
     # Nothing to point at when the store never got as far as a candidate.
-    assert "candidate" not in steps._rejected("the model", steps.publish.Validation())
+    assert "check-" not in steps._rejected("the model", steps.publish.Validation())
 
 
 async def test_generate_runs_the_actions_in_order(store, monkeypatch):

@@ -5,15 +5,11 @@ from dataclasses import dataclass, field
 import yaml
 
 from ...core.deployment import MAIN
-from ..client import Bound, StoreError, open_store
+from ..client import Bound, StoreError, open_store, throwaway
 from ..schema import CubeQuery
 from .decide import CubeDecision, Enrichment, MeasureDecision, ViewDecision, exposed_members
 
 COMPILE_TIMEOUT_S = 90.0
-
-# Where a rebuild lands before anything is asked about it. One name and not one per run: a
-# rejected model is worth keeping until the next attempt and no longer.
-CANDIDATE = "candidate"
 
 # A filter value nothing can equal, so an executed probe aggregates almost no rows.
 NO_MATCH = "__praxis_probe_no_match__"
@@ -25,8 +21,8 @@ class Validation:
     compile_error: str = ""
     entities: list[str] = field(default_factory=list)
     member_errors: dict[str, str] = field(default_factory=dict)
-    # The ref a rejected model was left at, so the YAML Cube complained about can be read.
-    candidate: str = ""
+    # The throwaway ref a rejected model was kept at, so the YAML Cube refused can be read.
+    rejected_at: str = ""
 
     @property
     def ok(self) -> bool:
@@ -137,33 +133,27 @@ async def install(
     ref: str = MAIN,
     message: str = "rebuild",
 ) -> Validation:
-    # What makes a rebuild non-destructive: one Cube serves every ref at once, so a candidate
-    # is validated without taking anything down, and a model Cube refuses is a ref left behind
-    # to read rather than YAML that has already replaced a working model.
+    # What makes a rebuild non-destructive: one Cube serves every ref at once, so the model is
+    # checked on a throwaway ref without taking anything down, and a model Cube refuses is a ref
+    # kept to read rather than YAML that has already replaced a working model. A fresh name per
+    # build, so the sweep (`workspace.sweep`) is what limits how many are kept.
+    checked = throwaway("check")
     async with await open_store() as store:
-        try:
-            # Deleted and recreated rather than written on top of: a candidate that has
-            # diverged from `ref` would make the merge below a real three-way one, which is
-            # how a stale side comes quietly back.
-            await store.delete_ref(CANDIDATE)
-        except StoreError as exc:
-            if not exc.missing:
-                raise
-        await store.create_ref(CANDIDATE, ref)
-        await store.replace(CANDIDATE, files, f"{message} — candidate")
+        await store.create_ref(checked, ref)
+        await store.replace(checked, files, f"{message} — check")
 
         validation = await check(
-            every_measure=every_measure, members=members, enrichment=enrichment, ref=CANDIDATE
+            every_measure=every_measure, members=members, enrichment=enrichment, ref=checked
         )
         # Member errors are not fatal, so compilation alone decides whether this lands: a
         # model that compiles with fewer measures beats one that breaks at query time.
         if not validation.compiled:
-            validation.candidate = CANDIDATE
+            validation.rejected_at = checked
             return validation
 
-        await store.merge(CANDIDATE, ref)
+        await store.merge(checked, ref)
         try:
-            await store.delete_ref(CANDIDATE)
+            await store.delete_ref(checked)
         except StoreError:
             # The model has landed, so raising here would report a rebuild that worked as a
             # step that failed.

@@ -262,3 +262,11 @@ def test_a_warehouse_the_portal_does_not_know_renders_the_same():
     )
     assert env["CUBEJS_DB_TYPE"] == "clickhouse"
     assert env["CUBEJS_DB_CLICKHOUSE_READONLY"] == "true"
+
+
+def test_cube_keys_its_compiled_model_on_the_snapshot_ctime_too():
+    """F13: the store restarts a deleted ref's revs at 1, so `ref@rev` alone would serve a
+    recreated ref the old model out of Cube's cache. The snapshot's ctime tells the two apart."""
+    from praxis.core.deployenv import CUBE_CONFIG
+
+    assert 'return f"{ref}@{snap.name}@{snap.stat().st_ctime_ns}"' in CUBE_CONFIG

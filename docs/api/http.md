@@ -46,9 +46,10 @@ Workspace refusals map to: `ref` → 409, `path` → 400, `missing` → 404, `re
 |---|---|---|
 | GET | `/api/ide/model` | The compiled model on `?ref=` (default `main`). 200 with `serving: false` when Cube is down |
 | GET | `/api/ide/model/summary` | One line per entity |
-| GET | `/api/ide/refs` | Branches, each with its number of changed files |
+| GET | `/api/ide/refs` | Branches, each with its number of changed files. Throwaway `check-…`/`probe-…` refs are never listed, and every route answers 404 for one |
 | POST | `/api/ide/refs` | Create a branch. Body `{name, from_ref}` |
 | DELETE | `/api/ide/refs/{ref}` | Delete a branch and its draft. 409 for `main` |
+| GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |
 | GET | `/api/ide/refs/{ref}/diff` | Changed files, the patch, and which saved queries would break |
 | POST | `/api/ide/refs/{ref}/merge` | Land the branch on main. `?force=` to merge past broken tiles, `?delete_after=` |
 | GET | `/api/ide/files` | Files on `?ref=`, with draft state |
