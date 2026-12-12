@@ -235,7 +235,8 @@ def build_agent_tools(context: AgentContext) -> list:
         start("search_model", question)
         try:
             async with await open_store() as store:
-                hits = LexicalRetriever(await store.at().catalog()).search(question)
+                bound = store.at(await store.resolve(""))
+                hits = LexicalRetriever(await bound.catalog()).search(question)
         except (StoreError, httpx.RequestError) as exc:
             end("search_model", False, errors=[str(exc)])
             return f"The data model could not be read: {exc}"
@@ -250,7 +251,7 @@ def build_agent_tools(context: AgentContext) -> list:
         start("check_query", "")
         try:
             async with await open_store() as store:
-                bound = store.at()
+                bound = store.at(await store.resolve(""))
                 catalog = await bound.catalog()
                 checked = await gate.check(query, catalog, bound, settings.agent_page_rows)
         except (StoreError, httpx.RequestError) as exc:
@@ -279,7 +280,7 @@ def build_agent_tools(context: AgentContext) -> list:
         if agent is not None and report.ok and any(p.spec.queries for p in agent.phases):
             try:
                 async with await open_store() as store:
-                    bound = store.at()
+                    bound = store.at(await store.resolve(""))
                     catalog = await bound.catalog()
                     for phase in agent.phases:
                         for name in phase.spec.queries:

@@ -2,11 +2,13 @@ import { useState } from "react";
 
 import type { CheckResult } from "../sources";
 import { Badge } from "./Badge";
+import { BrokenList } from "./Breakage";
 import { Button } from "./Button";
 
 /**
  * Everything wrong with the draft, below the editor so it doesn't push it down. Only `errors`
- * (the gate) and `compile_error` (Cube) block a publish; member errors and impact are reported.
+ * (the gate) and `compile_error` (Cube) refuse a save; a save that breaks saved queries is
+ * offered as Save anyway, and member errors are reported.
  */
 export function Problems({ check }: { check: CheckResult }) {
   const [show, setShow] = useState(true);
@@ -25,7 +27,9 @@ export function Problems({ check }: { check: CheckResult }) {
         <span className="problems-what">
           {blocking
             ? "the model would not compile"
-            : "it compiles — these fail later, and do not block a publish"}
+            : broken.length
+              ? "it compiles — saving breaks what is listed here"
+              : "it compiles — these fail later, and do not stop a save"}
         </span>
         <span className="editor-spacer" />
         <Button variant="link" onClick={() => setShow(!show)}>
@@ -49,22 +53,10 @@ export function Problems({ check }: { check: CheckResult }) {
           {broken.length > 0 && (
             <>
               <p>
-                {broken.length} of {check.impact?.checked} saved queries would break:
+                {broken.length} of {check.impact?.checked} saved{" "}
+                {check.impact?.checked === 1 ? "query" : "queries"} would break:
               </p>
-              <ul className="editor-broken">
-                {broken.map((b) => (
-                  <li key={`${b.kind}:${b.where}:${b.title}`}>
-                    Tile <strong>{b.title}</strong> ({b.where}) reads{" "}
-                    {b.members.map((m, i) => (
-                      <span key={m}>
-                        {i > 0 && ", "}
-                        <code>{m}</code>
-                        {b.nearest[m]?.length ? ` — closest: ${b.nearest[m].join(", ")}` : ""}
-                      </span>
-                    ))}
-                  </li>
-                ))}
-              </ul>
+              {check.impact && <BrokenList impact={check.impact} />}
             </>
           )}
         </div>

@@ -1,14 +1,14 @@
 """The model store's HTTP API and the Cube behind it, as the rest of this package wants it.
 
-One service at one address. The store owns the model's files and their history *and* proxies Cube
-at `/refs/{ref}/…`, minting Cube's JWT from the ref in the path — so there is one session, one
-token and one error type here. Two clients to the same host would be two connection pools and two
-things to catch for one deployment.
+One service at one address. The store owns each ref's model *and* proxies Cube at
+`/refs/{ref}/…`, minting Cube's JWT from the ref in the path — so there is one session, one token
+and one error type here. Two clients to the same host would be two connection pools and two things
+to catch for one deployment.
 
 Two halves with two different manners, and the difference is load-bearing:
 
-- The **model** half raises. A 4xx is the store refusing, and every caller of `files` or `edit`
-  wants that as an exception.
+- The **model** half raises. A 4xx is the store refusing, and every caller of `files` or
+  `put_model` wants that as an exception.
 - The **query** half returns. Cube rejecting a query is the gate's raw material — it reaches the
   agent as text it can act on — so `compile` answers `ok=False` and only an unreachable
   deployment raises. `load` is the exception to the exception: `gate.execute` catches it and
@@ -18,8 +18,12 @@ Two halves with two different manners, and the difference is load-bearing:
 `StoreError.where` says which half failed. It exists for `editing.workspace`, which reports "the
 store refused this change" and "Cube did not answer" as different sentences from one `except`.
 
-The store has no bulk read, no bulk write, and no status on a diff; those are fanned out and
-reassembled here so nothing above this tier knows.
+The store has no bulk read; one is fanned out and reassembled here so nothing above this tier
+knows. It has no history either: a ref is its current model, replaced whole by `put_model`.
+
+**The caches are the process's, not a session's.** Catalogs and files are kept by ref for a few
+seconds, and every session reads the same map, so a save through one session is never followed
+by a gate reading the old catalog through another. `put_model` and `delete_ref` clear their ref.
 """
 
 import asyncio
@@ -30,12 +34,16 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from ..core import refs as ref_rows
 from ..core.config import settings
+from ..core.deployenv import MODELSTORE_IMAGE
 from ..core.deployment import MAIN, Deployment, current
 from .catalog import Catalog
 from .schema import CubeQuery
 
 TIMEOUT_S = 20.0
+# The store's validate waits up to 60 s for Cube to compile, so this sits above it.
+COMPILE_TIMEOUT_S = 90.0
 FILES_TTL_S = 5.0
 CATALOG_TTL_S = 30.0
 
@@ -82,14 +90,43 @@ class StoreError(RuntimeError):
         return self.status == 404
 
 
+class RefBusy(StoreError):
+    """Someone is saving this ref right now. A route answers 409 and asks to try again; a job
+    waits instead. Held for one store request, so "a moment" is accurate."""
+
+    def __init__(self, ref: str):
+        super().__init__(f"{ref!r} is busy; try again in a moment", status=409)
+        self.ref = ref
+
+
 @dataclass
 class Ref:
     name: str
-    sha: str
     rev: int
-    dirty: bool
     # Seconds since the epoch the ref was last written, or None when the store cannot say.
     last_touch: float | None = None
+
+
+@dataclass(frozen=True)
+class Put:
+    """What a whole-model save did: the ref's rev afterwards, and whether anything changed. The
+    store makes no new rev for a body equal to the current model."""
+
+    rev: int
+    changed: bool
+    created: bool
+
+
+# ref -> (checked_at, rev, files) and ref -> (read_at, catalog), keyed by (store, ref). One map
+# for the whole process: see the module docstring.
+_FILES: dict[tuple[str, str], tuple[float, int, dict[str, str]]] = {}
+_CATALOGS: dict[tuple[str, str], tuple[float, Catalog]] = {}
+
+
+def forget(root: str, ref: str) -> None:
+    # Both caches, because a ref whose files moved is a ref whose compiled model moved.
+    _FILES.pop((root, ref), None)
+    _CATALOGS.pop((root, ref), None)
 
 
 @dataclass
@@ -112,22 +149,37 @@ class LoadResult:
 def _ref(body: dict) -> Ref:
     return Ref(
         name=str(body["ref"]),
-        sha=str(body.get("sha") or ""),
         rev=int(body.get("rev") or 0),
-        dirty=bool(body.get("dirty")),
         last_touch=float(body["last_touch"]) if body.get("last_touch") is not None else None,
     )
+
+
+def explain(status: int, said: str) -> str:
+    """The store's refusal as a sentence someone can act on.
+
+    A 405 is the one worth rewording: it is an older store, without the whole-model save, and the
+    fix is the image line in the hand-over. "unknown ref" from the store is a ref deleted, most
+    often while something was still bound to it.
+    """
+    if status == 405:
+        return (
+            f"the model store is older than this praxis: move MODELSTORE_IMAGE to "
+            f"{MODELSTORE_IMAGE} in the semantic hand-over and bring it up again ({said})"
+        )
+    if status == 404 and said.startswith("unknown ref: "):
+        return f"the ref {said.removeprefix('unknown ref: ')!r} does not exist; it was deleted"
+    return said
 
 
 def _detail(response: httpx.Response) -> str:
     try:
         body = response.json()
     except ValueError:
-        return response.text[:300] or f"[{response.status_code}]"
+        return explain(response.status_code, response.text[:300] or f"[{response.status_code}]")
     if isinstance(body, dict):
         said = str(body.get("error") or body.get("detail") or "")
-        return said[:300] or f"[{response.status_code}]"
-    return f"[{response.status_code}]"
+        return explain(response.status_code, said[:300] or f"[{response.status_code}]")
+    return explain(response.status_code, f"[{response.status_code}]")
 
 
 def _error_of(body: dict) -> str:
@@ -136,7 +188,7 @@ def _error_of(body: dict) -> str:
 
 def _error_text(body: dict, text: str, status: int) -> str:
     if error := _error_of(body):
-        return error[:600]
+        return explain(status, error[:600])
     return str(body or text)[:600] if status == 200 else f"[{status}] {text[:600]}"
 
 
@@ -149,11 +201,6 @@ class ModelStore:
         # store. Cube-bound calls pass their own — `settings.query_timeout_s` by default — so the
         # two bands are named at the call rather than decided by which object a caller built.
         self._client = httpx.AsyncClient(base_url=self._root, timeout=timeout or TIMEOUT_S)
-        # ref -> (checked_at, rev, files)
-        self._files: dict[str, tuple[float, int, dict[str, str]]] = {}
-        # ref -> (read_at, catalog)
-        self._catalogs: dict[str, tuple[float, Catalog]] = {}
-        self._lock = asyncio.Lock()
 
     @classmethod
     def for_deployment(cls, deployment: Deployment, *, timeout: float | None = None):
@@ -163,9 +210,38 @@ class ModelStore:
     def root(self) -> str:
         return self._root
 
-    def at(self, ref: str = MAIN, *, timeout: float | None = None) -> "Bound":
-        """This store, asked about one ref. What `gate`, `Session` and a refresh take."""
+    def at(self, ref: str, *, timeout: float | None = None) -> "Bound":
+        """This store, asked about one ref. What `gate`, `Session` and a refresh take.
+
+        A store name, never `''`: resolving the default is `resolve`, once, by whoever binds."""
         return Bound(self, ref, timeout)
+
+    async def resolve(self, name: str) -> str:
+        """The store ref a consumer's ref name means.
+
+        `''` is the default: the pointer, or `main` when the pointer names a ref the store no
+        longer has, so a deleted default degrades to the ref that can never be deleted. A
+        throwaway or a ref the store does not have is refused, as "unknown ref"."""
+        if hidden(name):
+            raise StoreError(f"unknown ref {name!r}", status=404)
+        if name:
+            try:
+                await self.rev(name)
+            except StoreError as exc:
+                if exc.missing:
+                    raise StoreError(f"unknown ref {name!r}", status=404) from None
+                raise
+            return name
+        pointer = await ref_rows.default()
+        if pointer == MAIN:
+            return MAIN
+        try:
+            await self.rev(pointer)
+        except StoreError as exc:
+            if not exc.missing:
+                raise
+            return MAIN
+        return pointer
 
     async def __aenter__(self) -> "ModelStore":
         return self
@@ -217,31 +293,14 @@ class ModelStore:
     async def refs(self) -> list[Ref]:
         return [_ref(body) for body in (await self._send("GET", "/refs")).json()]
 
-    async def create_ref(self, name: str, from_ref: str = MAIN) -> Ref:
-        # `from`, not `from_ref` — the store's own field name, and one it would silently
-        # default to main on.
-        body = {"name": name, "from": from_ref}
-        return _ref((await self._send("POST", "/refs", json=body)).json())
-
     async def delete_ref(self, name: str) -> None:
-        await self._send("DELETE", f"/refs/{name}")
-        self._forget(name)
+        try:
+            await self._send("DELETE", f"/refs/{name}")
+        finally:
+            forget(self._root, name)
 
-    async def rev(self, ref: str = MAIN) -> int:
+    async def rev(self, ref: str) -> int:
         return int((await self._send("GET", f"/refs/{ref}")).json()["rev"])
-
-    async def rebase(self, ref: str) -> int:
-        # What makes a ref mergeable again once main has moved. 409 on conflict, which the
-        # publish path answers by recreating the ref rather than resolving anything.
-        body = (await self._send("POST", f"/refs/{ref}/rebase")).json()
-        self._forget(ref)
-        return int(body["rev"])
-
-    def _forget(self, ref: str) -> None:
-        # Both caches, because a ref whose files moved is a ref whose compiled model moved —
-        # Cube reads the store's revision on every request, so a stale catalog outlives nothing.
-        self._files.pop(ref, None)
-        self._catalogs.pop(ref, None)
 
     # --- reading ------------------------------------------------------------
 
@@ -249,110 +308,80 @@ class ModelStore:
         body = (await self._send("GET", f"/refs/{ref}/tree")).json()
         return int(body["rev"]), [entry["path"] for entry in body["files"]]
 
-    async def files(self, ref: str = MAIN, *, refresh: bool = False) -> dict[str, str]:
+    async def files(self, ref: str, *, refresh: bool = False) -> dict[str, str]:
         # Past the TTL the rev is revalidated rather than the model refetched — one small
         # request instead of one per file.
-        cached = self._files.get(ref)
+        key = (self._root, ref)
+        cached = _FILES.get(key)
         now = time.monotonic()
         if cached and not refresh:
             checked_at, at_rev, files = cached
             if now - checked_at < FILES_TTL_S:
-                return files
+                return dict(files)
             if await self.rev(ref) == at_rev:
-                self._files[ref] = (now, at_rev, files)
-                return files
+                _FILES[key] = (now, at_rev, files)
+                return dict(files)
         at_rev, paths = await self._listing(ref)
         bodies = await asyncio.gather(*(self.file(path, ref) for path in paths))
         files = dict(zip(paths, bodies, strict=True))
-        self._files[ref] = (now, at_rev, files)
-        return files
+        _FILES[key] = (now, at_rev, files)
+        return dict(files)
 
-    async def file(self, path: str, ref: str = MAIN) -> str:
+    async def file(self, path: str, ref: str) -> str:
         return (await self._send("GET", f"/refs/{ref}/files/{path}")).text
-
-    async def diff(self, ref: str, base: str = MAIN) -> dict:
-        body = (await self._send("GET", f"/refs/{ref}/diff", params={"against": base})).json()
-        # The store reports which paths changed but not how. A reviewer reads add and delete
-        # differently from an edit, so the status is recovered by comparing the two listings.
-        _, here = await self._listing(ref)
-        _, there = await self._listing(base)
-        mine, theirs = set(here), set(there)
-        changed = [
-            {
-                "status": "A" if path not in theirs else "D" if path not in mine else "M",
-                "path": path,
-            }
-            for path in body.get("files") or []
-        ]
-        return {"changed": changed, "patch": body.get("patch") or ""}
 
     # --- writing ------------------------------------------------------------
 
-    async def replace(self, ref: str, files: dict[str, str], message: str) -> int:
-        _, existing = await self._listing(ref)
-        return await self.edit(ref, files, [p for p in existing if p not in files], message)
+    async def put_model(self, ref: str, files: dict[str, str], *, if_rev: int | None) -> Put:
+        """Replace the ref's whole model in one request, creating the ref when it is absent.
 
-    async def edit(
-        self,
-        ref: str,
-        write: dict[str, str] | None = None,
-        delete: list[str] | None = None,
-        message: str = "edit model",
-    ) -> int:
-        """A change set as one commit. Returns the ref's revision afterwards.
-
-        The store takes one file per request and commits separately, so this is several calls
-        that must not half-land: a set spanning two files cannot compile one at a time.
+        `if_rev` is the rev the caller last read: 0 means "must not exist yet", None checks
+        nothing. A mismatch is a 409 and the store writes nothing. One request is one snapshot
+        and one rev, so a query sees the old model or the new one and never a mix -- which is
+        the whole reason there is no per-file write.
         """
         try:
-            at_rev, changed = await self.rev(ref), False
-            # Deletes first. A model missing a file compiles; one carrying a stale file beside
-            # its replacement is what does not.
-            for path in delete or []:
-                try:
-                    await self._send("DELETE", f"/refs/{ref}/files/{path}")
-                    changed = True
-                except StoreError as exc:
-                    # Already gone is the state being asked for.
-                    if not exc.missing:
-                        raise
-            for path, text in (write or {}).items():
-                answered = (
-                    await self._send("PUT", f"/refs/{ref}/files/{path}", content=text.encode())
-                ).json()
-                at_rev = int(answered.get("rev") or at_rev)
-                changed = changed or bool(answered.get("changed"))
-            if changed:
-                # Refused with 409 when nothing is staged, so a set that turned out to be a
-                # no-op must not reach it — rewriting a file with its own bytes is not an edit.
-                await self._send("POST", f"/refs/{ref}/commit", json={"message": message})
-            return at_rev
+            body = (
+                await self._send(
+                    "PUT", f"/refs/{ref}/model", json={"files": files, "if_rev": if_rev}
+                )
+            ).json()
         finally:
-            self._forget(ref)
+            forget(self._root, ref)
+        return Put(
+            rev=int(body["rev"]),
+            changed=bool(body.get("changed")),
+            created=bool(body.get("created")),
+        )
 
-    async def merge(self, from_ref: str, into: str = MAIN) -> int:
-        # Fast-forward into main, and the store offers no other target: `into` is here so a
-        # caller naming something else is refused rather than quietly landing on main.
-        if into != MAIN:
-            raise StoreError(f"the store fast-forwards into {MAIN} only, not {into!r}")
-        body = (await self._send("POST", f"/refs/{from_ref}/merge")).json()
-        self._forget(into)
-        return int(body["rev"])
+    async def validate(self, ref: str, *, timeout: float | None = None) -> tuple[bool, str, list]:
+        """Does the ref's model compile: (ok, Cube's error, cube names). The store's own compile
+        probe -- one request, which waits for the compile."""
+        status, body, text = await self._ask(
+            "POST", "validate", ref, timeout=COMPILE_TIMEOUT_S if timeout is None else timeout
+        )
+        if status == 200 and body.get("ok"):
+            return True, "", list(body.get("cubes") or [])
+        if status == 422:
+            error = body.get("error")
+            said = error.get("error") if isinstance(error, dict) else error
+            return False, str(said or text)[:2000], []
+        raise StoreError(_error_text(body, text, status), status=status, where="cube")
 
     # --- Cube, through the store --------------------------------------------
 
     async def catalog(
-        self, ref: str = MAIN, *, refresh: bool = False, timeout: float | None = None
+        self, ref: str, *, refresh: bool = False, timeout: float | None = None
     ) -> Catalog:
-        async with self._lock:
-            read_at, cached = self._catalogs.get(ref, (0.0, None))
-            if refresh or cached is None or time.monotonic() - read_at >= CATALOG_TTL_S:
-                cached = Catalog.from_meta(await self._meta(ref, timeout=timeout))
-                self._catalogs[ref] = (time.monotonic(), cached)
-            return cached
+        key = (self._root, ref)
+        read_at, cached = _CATALOGS.get(key, (0.0, None))
+        if refresh or cached is None or time.monotonic() - read_at >= CATALOG_TTL_S:
+            cached = Catalog.from_meta(await self._meta(ref, timeout=timeout))
+            _CATALOGS[key] = (time.monotonic(), cached)
+        return cached
 
     async def compile(
-        self, query: CubeQuery, ref: str = MAIN, *, timeout: float | None = None
+        self, query: CubeQuery, ref: str, *, timeout: float | None = None
     ) -> CompileResult:
         # Tier 3. A query Cube rejects comes back as ok=False — that is the gate's business;
         # only an unreachable container raises.
@@ -366,9 +395,7 @@ class ModelStore:
         head, params = (raw[0], raw[1]) if isinstance(raw, list) and len(raw) > 1 else (raw, None)
         return CompileResult(ok=True, sql=head, params=params)
 
-    async def load(
-        self, query: CubeQuery, ref: str = MAIN, *, timeout: float | None = None
-    ) -> LoadResult:
+    async def load(self, query: CubeQuery, ref: str, *, timeout: float | None = None) -> LoadResult:
         started = time.perf_counter()
         status, body, text = await self._ask(
             "POST", ROUTES["load"], ref, json={"query": query.to_payload()}, timeout=timeout
@@ -394,7 +421,7 @@ class ModelStore:
         )
 
     async def wait_until_compiled(
-        self, ref: str = MAIN, *, timeout: float = POLL_TIMEOUT_S, every: float = POLL_EVERY_S
+        self, ref: str, *, timeout: float = POLL_TIMEOUT_S, every: float = POLL_EVERY_S
     ) -> Catalog:
         # A booting container refuses connections and answers slowly, so neither is terminal;
         # a compile error is.
@@ -411,9 +438,8 @@ class ModelStore:
                 last = str(exc)[:300]
             else:
                 if "cubes" in meta:
-                    async with self._lock:
-                        compiled = Catalog.from_meta(meta)
-                        self._catalogs[ref] = (time.monotonic(), compiled)
+                    compiled = Catalog.from_meta(meta)
+                    _CATALOGS[(self._root, ref)] = (time.monotonic(), compiled)
                     return compiled
                 last = str(meta)[:300]
             await asyncio.sleep(every)
@@ -432,12 +458,12 @@ class Bound:
     a chat, a dashboard, a model being checked — so they take this rather than passing
     the same string to every call and eventually passing two different ones.
 
-    The model half is deliberately absent: refs are created, diffed and merged *across* refs,
-    and a view pinned to one of them would have to break its own pinning to do it.
+    The model half is deliberately absent: a save goes through a throwaway ref first, and a view
+    pinned to one ref would have to break its own pinning to do it.
     """
 
     store: ModelStore
-    ref: str = MAIN
+    ref: str
     timeout: float | None = None
 
     @property
@@ -470,22 +496,24 @@ async def open_store(*, timeout: float | None = None) -> ModelStore:
     return for_deployment(deployment, timeout=timeout)
 
 
-async def model_files(ref: str = MAIN) -> dict[str, str]:
-    # Two absences mean "no model here" and answer empty: no store configured, and a ref the
-    # store does not have. A configured store that does not answer still raises — an outage
-    # reported as an empty model would silently drop the model an agent is bound by.
+async def model_files(ref: str = "") -> dict[str, str]:
+    """A ref's model files; `''` is the default ref. Two absences mean "no model here" and
+    answer empty: no store configured, and a ref the store does not have. A configured store
+    that does not answer still raises -- an outage reported as an empty model would silently
+    drop the model an agent is bound by."""
     deployment = await current()
     if deployment is None or not deployment.store_url:
         return {}
     try:
         async with for_deployment(deployment) as store:
-            return await store.files(ref)
+            return await store.files(await store.resolve(ref))
     except StoreError as exc:
         if not exc.missing:
             raise
         return {}
 
 
-async def served_catalog(*, ref: str = MAIN, timeout: float = ADMIN_TIMEOUT_S) -> Catalog:
+async def served_catalog(*, ref: str = "", timeout: float = ADMIN_TIMEOUT_S) -> Catalog:
+    """What Cube serves for a ref; `''` is the default ref."""
     async with await open_store() as store:
-        return await store.at(ref, timeout=timeout).catalog()
+        return await store.at(await store.resolve(ref), timeout=timeout).catalog()

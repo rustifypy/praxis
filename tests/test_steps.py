@@ -25,13 +25,12 @@ async def store():
 
 
 @pytest.fixture(autouse=True)
-def no_store(monkeypatch):
-    """The model comes from the store over HTTP, and these tests are about the dispatcher."""
-
-    async def empty(ref="main"):
-        return {}
-
-    monkeypatch.setattr(steps, "model_files", empty)
+def no_store(monkeypatch, model_store, opening):
+    """The model comes from the store over HTTP, and these tests are about the dispatcher: an
+    empty `main`, which is the default ref."""
+    empty = model_store(main={})
+    monkeypatch.setattr(steps, "open_store", opening(empty))
+    return empty
 
 
 async def test_an_unknown_action_is_refused():
@@ -97,7 +96,7 @@ async def test_a_stage_with_no_branch_is_refused_rather_than_run_as_views(store,
 
 
 def test_a_rejected_model_is_named_where_it_can_still_be_read():
-    """`install` leaves a model Cube refused on the candidate ref and the served model alone, so
+    """`install` leaves a model Cube refused on its check ref and the target ref alone, so
     the failure has somewhere to point. Quoting the compile error alone would send someone
     looking for YAML that is not in the model being served."""
     refused = steps.publish.Validation(
@@ -106,7 +105,7 @@ def test_a_rejected_model_is_named_where_it_can_still_be_read():
     message = steps._rejected("the model", refused)
     assert "Unexpected YAML key" in message and "'check-1a2b3c4d'" in message
     assert "has not changed" in message
-    # Nothing to point at when the store never got as far as a candidate.
+    # Nothing to point at when the store never got as far as a check ref.
     assert "check-" not in steps._rejected("the model", steps.publish.Validation())
 
 
@@ -152,3 +151,19 @@ async def test_generate_stops_before_the_llm_steps_without_enrich(store, monkeyp
 async def _built() -> dict:
     """What the earlier steps leave behind — `blocked` reads this, not a recorded tick."""
     return {"introspection": {"public": {}}, "bodies": {"a": {}}, "enrichment": {}}
+
+
+async def test_a_stage_runs_against_the_ref_it_is_given(store, monkeypatch, no_store):
+    """A build targets one ref, resolved once; `''` is the default."""
+    seen = []
+
+    async def cubes(*args, ref, **kwargs):
+        seen.append(ref)
+        return steps.StepResult()
+
+    monkeypatch.setattr(steps, "cubes", cubes)
+    no_store.refs["sales"] = {}
+    await steps.action("cubes", ref="sales")
+    no_store.pointer = "sales"
+    await steps.action("cubes")
+    assert seen == ["sales", "sales"]

@@ -49,7 +49,7 @@ async def test_no_secret_is_the_only_unauthenticated_path():
     """The probe's container is started with a 5-byte secret, so it cannot be signed for."""
     route = respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store(None) as opened:
-        await opened.at().catalog()
+        await opened.at("main").catalog()
     assert "authorization" not in route.calls[0].request.headers
 
 
@@ -60,7 +60,7 @@ def test_no_token_is_a_first_run_rather_than_a_mistake():
     async def unauthenticated():
         async with store(None) as opened:
             assert "authorization" not in opened._headers()
-            assert opened.at().ref == "main"
+            assert opened.at("main").ref == "main"
 
     asyncio.run(unauthenticated())
 
@@ -70,14 +70,14 @@ async def test_an_unset_secret_is_a_first_run_not_a_misconfiguration():
     """A blank one must not stop the portal booting — it is the screen you would fix it on."""
     respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store("") as opened:
-        assert await opened.at().catalog()
+        assert await opened.at("main").catalog()
 
 
 @respx.mock
 async def test_the_catalog_is_read_once_and_refreshed_on_request():
     route = respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store() as opened:
-        cube = opened.at()
+        cube = opened.at("main")
         first = await cube.catalog()
         assert await cube.catalog() is first
         assert route.call_count == 1
@@ -108,7 +108,7 @@ async def test_waiting_for_a_compile_polls_past_a_booting_container():
         side_effect=[httpx.ConnectError("booting"), httpx.Response(200, json=META)]
     )
     async with store() as opened:
-        catalog = await opened.at().wait_until_compiled(every=0)
+        catalog = await opened.at("main").wait_until_compiled(every=0)
     assert [e.name for e in catalog.entities] == ["orders"]
 
 

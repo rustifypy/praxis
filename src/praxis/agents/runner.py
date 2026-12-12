@@ -402,11 +402,12 @@ async def _model_phase(
 ) -> AsyncIterator[Event]:
     """One `run_turn`, with a prompt assembled from the folder and the Bundles the Phase asked for.
 
-    The store session is opened per Phase and pinned to main. A Run is not a request and may sit
-    at a Gate for an hour, so borrowing the app's session would mean holding it open across that.
+    The store session is opened per Phase and pinned to the default ref, resolved once per Phase.
+    A Run is not a request and may sit at a Gate for an hour, so borrowing the app's session
+    would mean holding it open across that.
     """
     async with await open_store() as store:
-        bound = store.at()
+        bound = store.at(await store.resolve(""))
         session = Session(
             catalog=await bound.catalog(),
             client=bound,

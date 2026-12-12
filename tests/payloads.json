@@ -118,16 +118,17 @@
   },
   "dashboards: none yet": [],
   "model: a change set Cube refuses": {
-    "detail": [
-      {
-        "input": {},
-        "loc": [
-          "body",
-          "write"
-        ],
-        "msg": "Extra inputs are not permitted",
-        "type": "extra_forbidden"
-      }
+    "compile_error": "Member not found: orders.nope",
+    "compiled": false,
+    "errors": [
+      "views/revenue.yml: no such member orders.nope"
+    ],
+    "impact": null,
+    "member_errors": {},
+    "ok": false,
+    "ref": "feature",
+    "warnings": [
+      "a tile reads this view"
     ]
   },
   "model: files on a ref": {
@@ -139,20 +140,43 @@
       "views/revenue.yml"
     ],
     "ref": "feature",
-    "rev": 1
+    "rev": 1,
+    "stale": false
   },
   "model: refs": {
-    "main": "main",
+    "default": "main",
+    "max_refs": 16,
     "refs": [
       {
-        "changed": 0,
-        "name": "main"
+        "created_from": "",
+        "default": true,
+        "description": "",
+        "dirty": false,
+        "label": "main",
+        "name": "main",
+        "rev": 1,
+        "uses": {
+          "boards": 1,
+          "chats": 1,
+          "editor_chats": 0
+        }
       },
       {
-        "changed": 1,
-        "name": "feature"
+        "created_from": "",
+        "default": false,
+        "description": "",
+        "dirty": false,
+        "label": "feature",
+        "name": "feature",
+        "rev": 2,
+        "uses": {
+          "boards": 0,
+          "chats": 0,
+          "editor_chats": 0
+        }
       }
-    ]
+    ],
+    "rejected": []
   },
   "model: served": {
     "counts": {

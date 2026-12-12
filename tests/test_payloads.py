@@ -78,12 +78,12 @@ class Listing:
     """
 
     async def refs(self) -> list[Ref]:
-        return [Ref("main", "a", 1, False), Ref("feature", "b", 2, False)]
+        return [Ref("main", 1, 1.0), Ref("feature", 2, 2.0)]
 
-    async def diff(self, ref: str) -> dict:
-        return {"changed": ["cubes/orders.yml"], "patch": "diff --git a b"}
+    async def resolve(self, name: str) -> str:
+        return name or "main"
 
-    async def rev(self, ref: str = "main") -> int:
+    async def rev(self, ref: str) -> int:
         return 1
 
     async def files(self, ref: str = "main", *, refresh: bool = False) -> dict[str, str]:
@@ -205,7 +205,7 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     out["model: refs"] = (await api.get("/api/ide/refs")).json()
     out["model: files on a ref"] = (await api.get("/api/ide/files?ref=feature")).json()
 
-    async def verify(store, ref, write, delete):
+    async def validate(store, ref, *, saved):
         return workspace.Verdict(
             ok=False,
             kind="rejected",
@@ -215,9 +215,9 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
             compile_error="Member not found: orders.nope",
         )
 
-    monkeypatch.setattr(workspace, "verify", verify)
+    monkeypatch.setattr(workspace, "validate", validate)
     out["model: a change set Cube refuses"] = (
-        await api.post("/api/ide/check", json={"ref": "feature", "write": {}})
+        await api.post("/api/ide/check", json={"ref": "feature"})
     ).json()
 
     return out

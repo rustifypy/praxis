@@ -39,27 +39,37 @@ is missing from this page.
 
 ## Model editor — `/api/ide`
 
-Workspace refusals map to: `ref` → 409, `path` → 400, `missing` → 404, `rejected` → 400,
-`store` → 502.
+Every ref is edited and saved the same way, `main` included. A ref is saved whole: its draft is
+compiled on a throwaway `check-…` ref, checked against saved queries, then stored as one new
+revision. Throwaway `check-…`/`probe-…` refs are never listed, and every route answers 404 for one.
+
+Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `rejected` → 400,
+`store` → 502, `stale` → 409, `changed` → 409. Three more statuses the editor reads:
+
+| Status | Means |
+|---|---|
+| 409 `… is busy` | another save of the same ref is in progress; try again |
+| 409 `… changed since you opened it` | the ref was saved elsewhere after this draft was opened; the edit is kept |
+| 410 | the ref no longer exists (deleted, or a default pointer naming a ref the store dropped) |
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/api/ide/model` | The compiled model on `?ref=` (default `main`). 200 with `serving: false` when Cube is down |
-| GET | `/api/ide/model/summary` | One line per entity |
-| GET | `/api/ide/refs` | Branches, each with its number of changed files. Throwaway `check-…`/`probe-…` refs are never listed, and every route answers 404 for one |
-| POST | `/api/ide/refs` | Create a branch. Body `{name, from_ref}` |
-| DELETE | `/api/ide/refs/{ref}` | Delete a branch and its draft. 409 for `main` |
+| GET | `/api/ide/model` | The compiled model on `?ref=` (blank means the default ref). 200 with `serving: false` when Cube is down |
+| GET | `/api/ide/model/summary` | One line per entity on the default ref |
+| GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, and what `uses` it (chats, boards, editor chats). `rejected` lists the check refs a build kept |
+| POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from}`; `from` blank copies the default. 400 for a bad or taken name, 409 past `max_refs`, 410 when `from` is gone |
+| PATCH | `/api/ide/refs/{ref}` | Change `label` or `description`. The name cannot change |
+| DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. With it, deletes the ref, its draft and its editor chats; its other chats move to the default. 409 for `main`, the default, or a ref a build is writing |
+| POST | `/api/ide/refs/{ref}/default` | Make the ref the default. Answers `{moved, default, impact}`; with saved queries it would break it does not move unless `?force=true` |
+| POST | `/api/ide/refs/{ref}/save` | **Save**: compile the whole draft, check saved queries, store it as one revision. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` saves past the latter |
 | GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |
-| GET | `/api/ide/refs/{ref}/diff` | Changed files, the patch, and which saved queries would break |
-| POST | `/api/ide/refs/{ref}/merge` | Land the branch on main. `?force=` to merge past broken tiles, `?delete_after=` |
-| GET | `/api/ide/files` | Files on `?ref=`, with draft state |
+| GET | `/api/ide/files` | Files on `?ref=`, with draft state (`dirty`, `deleted`, `stale`) |
 | GET | `/api/ide/files/{path}` | Read a file from the draft |
 | PUT | `/api/ide/files/{path}` | Save a file into the draft. Body `{ref, text}`. Compiles nothing |
 | DELETE | `/api/ide/files/{path}` | Remove a file from the draft |
 | POST | `/api/ide/discard` | Reset the draft, or one `path` of it |
-| POST | `/api/ide/check` | **Validate**: compile the draft on a throwaway ref and check saved queries. 200 even when rejected |
-| POST | `/api/ide/commit` | **Publish**: one commit of the draft to the branch |
-| POST | `/api/ide/chats` | Create a model-editor chat bound to a branch |
+| POST | `/api/ide/check` | **Validate**: compile the draft on a throwaway ref and check saved queries. Saves nothing. 200 even when rejected |
+| POST | `/api/ide/chats` | Create a model-editor chat bound to a ref. 410 when the ref is gone |
 | POST | `/api/ide/chats/{chat_id}/messages` | One editor turn, SSE. Body `{question}` |
 
 ## Chats — `/api/chats`

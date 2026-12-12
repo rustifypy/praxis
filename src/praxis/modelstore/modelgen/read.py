@@ -148,9 +148,10 @@ async def introspect(deployment: Deployment, timeout: float = BOOT_TIMEOUT_S) ->
     # being read.
     probe = throwaway("probe")
     async with await open_store() as store:
-        await store.create_ref(probe)
         try:
-            await store.replace(probe, files, "introspection probe")
+            # One request makes the ref holding exactly the probe, so it never serves anything
+            # else first.
+            await store.put_model(probe, files, if_rev=0)
             cube = store.at(probe, timeout=PROBE_QUERY_TIMEOUT_S)
             try:
                 await cube.wait_until_compiled(timeout=timeout)

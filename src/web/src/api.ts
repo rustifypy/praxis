@@ -25,6 +25,27 @@ export async function claimToken(): Promise<void> {
   window.history.replaceState({}, "", url.pathname);
 }
 
+/** A refused request. `message` is FastAPI's `detail`, which is written for a person; `status`
+ *  is what a caller branches on — 409 stale or busy, 410 a ref that is gone. */
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function refused(response: Response, body: string, said: string): HttpError {
+  let message = `${said} → ${response.status}`;
+  try {
+    message = JSON.parse(body).detail ?? message;
+  } catch {
+    /* not JSON — keep the method, path and status */
+  }
+  return new HttpError(typeof message === "string" ? message : JSON.stringify(message), response.status);
+}
+
 /** Every JSON call. Errors unwrap FastAPI's `detail`, which is written for a person. */
 export async function json<T>(path: string, init?: RequestInit): Promise<T> {
   // The browser must set a FormData content type itself: it carries the multipart boundary.
@@ -34,15 +55,7 @@ export async function json<T>(path: string, init?: RequestInit): Promise<T> {
     headers: form ? init?.headers : { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   const body = await response.text();
-  if (!response.ok) {
-    let message = `${init?.method ?? "GET"} ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the method, path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, body, `${init?.method ?? "GET"} ${path}`);
   return (body ? JSON.parse(body) : {}) as T;
 }
 
@@ -136,16 +149,7 @@ export async function* streamTurn(
     signal,
   });
   // A refused turn has a JSON error body; parsing it as frames would read as a silent turn.
-  if (!response.ok) {
-    const body = await response.text();
-    let message = `POST ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, await response.text(), `POST ${path}`);
   if (!response.body) throw new Error("no response body");
 
   const reader = response.body.getReader();
@@ -216,15 +220,7 @@ export const rotateMcpToken = () =>
 export async function text(path: string, init?: RequestInit): Promise<string> {
   const response = await fetch(path, init);
   const body = await response.text();
-  if (!response.ok) {
-    let message = `${init?.method ?? "GET"} ${path} → ${response.status}`;
-    try {
-      message = JSON.parse(body).detail ?? message;
-    } catch {
-      /* not JSON — keep the method, path and status */
-    }
-    throw new Error(message);
-  }
+  if (!response.ok) throw refused(response, body, `${init?.method ?? "GET"} ${path}`);
   return body;
 }
 

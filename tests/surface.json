@@ -302,12 +302,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/ide/commit",
-      "name": "commit_changes",
-      "answers": "object"
-    },
-    {
-      "method": "POST",
       "path": "/api/ide/discard",
       "name": "discard_draft",
       "answers": "object"
@@ -367,21 +361,27 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/ide/refs/{ref}/diff",
-      "name": "ref_diff",
+      "method": "PATCH",
+      "path": "/api/ide/refs/{ref}",
+      "name": "patch_ref",
       "answers": "object"
     },
     {
       "method": "POST",
-      "path": "/api/ide/refs/{ref}/merge",
-      "name": "merge_ref",
+      "path": "/api/ide/refs/{ref}/default",
+      "name": "make_default",
       "answers": "object"
     },
     {
       "method": "GET",
       "path": "/api/ide/refs/{ref}/rejected",
       "name": "rejected",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ide/refs/{ref}/save",
+      "name": "save_ref",
       "answers": "object"
     },
     {

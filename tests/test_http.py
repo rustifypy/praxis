@@ -16,7 +16,6 @@ from fastapi import HTTPException
 
 from praxis.api import server
 from praxis.core.deployment import Deployment
-from praxis.modelstore.client import Ref
 
 SHOP = Deployment(
     store_url="http://localhost:8000",
@@ -622,70 +621,193 @@ async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
 # the store, which is why they need no respx.
 
 
-async def test_saving_on_main_is_a_409_at_the_edge(api):
-    """Main is generated: re-running the pipeline rewrites every file in it, so an edit there is
-    work waiting to be discarded. Refused before any ref is created."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    await api.stores[2].patch(store_url=STORED.store_url, store_token=STORED.store_token)
-    body = {"ref": "main"}
-    for route in ("/api/ide/check", "/api/ide/commit", "/api/ide/discard"):
-        assert (await api.post(route, json=body)).status_code == 409, route
-    saved = await api.put("/api/ide/files/views/s.yml", json={"ref": "main", "text": "views: []"})
-    assert saved.status_code == 409
+ALBUM_YML = """cubes:
+  - name: album
+    sql_table: public.album
+    measures:
+      - name: count
+        type: count
+"""
 
 
 @pytest.fixture
-def branching(monkeypatch):
-    """`POST /refs` with the store's two calls stubbed, recording what it was asked to branch from.
-
-    Patched on the controller module the route reaches through, since that is the one door every
-    ide route opens a store with.
-    """
-    from contextlib import asynccontextmanager
-
+async def ide(api, monkeypatch, model_store, opening):
+    """The editor routes on a fake store holding `main` and `edit`, with a deployment row so the
+    default pointer can move. Patched on the controller, the one door every ide route opens a
+    store through."""
     from praxis.api.ide import controller
+    from praxis.core import deployment as connection
 
-    made: list[tuple[str, str]] = []
-
-    class Stub:
-        async def refs(self):
-            return [Ref(name, "sha", 1, False) for name in ("main", "edit")]
-
-        async def create_ref(self, name: str, from_ref: str):
-            made.append((name, from_ref))
-            return "sha"
-
-        async def diff(self, ref: str):
-            return {"changed": []}
-
-    @asynccontextmanager
-    async def opened():
-        yield Stub()
-
-    monkeypatch.setattr(controller, "store", opened)
-    return made
+    await connection.save(STORED)
+    store = model_store(main={"cubes/album.yml": ALBUM_YML}, edit={"cubes/album.yml": ALBUM_YML})
+    store.pointer = None
+    monkeypatch.setattr(controller, "open_store", opening(store))
+    return store
 
 
-async def test_a_branch_is_created_from_the_ref_asked_for(api, branching):
-    """The source was hardcoded to main, so every branch came off main whatever was asked for."""
-    made = await api.post("/api/ide/refs", json={"name": "off-edit", "from_ref": "edit"})
-    assert made.status_code == 200
-    assert branching == [("off-edit", "edit")]
+async def test_main_is_edited_and_saved_like_any_ref(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    put = await api.put("/api/ide/files/cubes/album.yml", json={"ref": "main", "text": added})
+    assert put.status_code == 200, put.text
+    saved = await api.post("/api/ide/refs/main/save", json={})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["saved"] is True and saved.json()["rev"] == 2
+    assert "total" in ide.refs["main"]["cubes/album.yml"]
 
 
-async def test_a_branch_with_no_source_still_comes_off_main(api, branching):
-    """Back-compat: `from_ref` is optional, and omitting it is what every caller did before."""
+async def test_a_new_ref_is_a_copy_of_the_ref_asked_for_with_its_label(api, ide):
+    ide.refs["edit"]["views/v.yml"] = "views: []\n"
+    made = await api.post("/api/ide/refs", json={"name": "sales", "label": "Sales", "from": "edit"})
+    assert made.status_code == 200, made.text
+    assert ide.refs["sales"] == ide.refs["edit"]
+    listed = {r["name"]: r for r in made.json()["refs"]}
+    assert listed["sales"]["label"] == "Sales"
+    assert listed["sales"]["created_from"] == "edit"
+
+
+async def test_a_new_ref_with_no_source_copies_the_default(api, ide):
     assert (await api.post("/api/ide/refs", json={"name": "plain"})).status_code == 200
-    assert branching == [("plain", "main")]
+    assert ide.refs["plain"] == ide.refs["main"]
 
 
-async def test_branching_from_a_ref_that_does_not_exist_is_a_400(api, branching):
-    """A name picked out of a stale dropdown is a bad request, not the store failing — which is
-    what it would read as if the store were left to refuse it."""
-    answered = await api.post("/api/ide/refs", json={"name": "ok", "from_ref": "ghost"})
-    assert answered.status_code == 400
-    assert "ghost" in answered.json()["detail"]
-    assert branching == []
+async def test_copying_a_ref_that_does_not_exist_is_a_410(api, ide):
+    answered = await api.post("/api/ide/refs", json={"name": "ok", "from": "ghost"})
+    assert answered.status_code == 410
+    assert "ok" not in ide.refs
+
+
+@pytest.mark.parametrize(
+    ("name", "status"), [("Bad Name", 400), ("edit", 400), ("check-1a2b3c4d", 400)]
+)
+async def test_an_unusable_or_taken_name_is_refused(api, ide, name, status):
+    assert (await api.post("/api/ide/refs", json={"name": name})).status_code == status
+
+
+async def test_past_the_ref_limit_a_new_ref_is_refused(api, ide):
+    from praxis.core import refs as ref_rows
+
+    for n in range(ref_rows.MAX_REFS - 2):
+        ide.refs[f"r{n}"] = {}
+    answered = await api.post("/api/ide/refs", json={"name": "one-more"})
+    assert answered.status_code == 409
+
+
+async def test_the_refs_list_leaves_throwaways_out_and_lists_a_rejected_build_apart(api, ide):
+    ide.refs["check-1a2b3c4d"] = {}
+    ide.refs["probe-0a0b0c0d"] = {}
+    body = (await api.get("/api/ide/refs")).json()
+    assert [r["name"] for r in body["refs"]] == ["main", "edit"]
+    assert body["rejected"] == ["check-1a2b3c4d"]
+    assert body["default"] == "main"
+    # A store ref with no row is shown under its own name.
+    assert {r["name"]: r["label"] for r in body["refs"]} == {"main": "main", "edit": "edit"}
+
+
+async def test_a_label_can_be_changed_and_the_name_cannot(api, ide):
+    answered = await api.patch("/api/ide/refs/edit", json={"label": "Editing"})
+    assert {r["name"]: r["label"] for r in answered.json()["refs"]}["edit"] == "Editing"
+    assert (await api.patch("/api/ide/refs/edit", json={"name": "x"})).status_code == 422
+
+
+async def test_moving_the_default_answers_what_it_would_break_first(api, ide):
+    from praxis.core import boards
+    from praxis.modelstore.catalog import Catalog
+
+    board = await boards.create("Board")
+    await boards.add_tile(board.id, "Total", {"measures": ["album.total"]}, {"type": "table"})
+    has_total = Catalog.from_meta(
+        {"cubes": [{"name": "album", "type": "cube", "measures": [{"name": "album.total"}]}]}
+    )
+    ide.served = lambda files: has_total if files is ide.refs["main"] else Catalog([])
+
+    asked = (await api.post("/api/ide/refs/edit/default")).json()
+    assert asked["moved"] is False and asked["impact"]["broken"][0]["title"] == "Total"
+    assert (await api.get("/api/ide/refs")).json()["default"] == "main"
+
+    forced = (await api.post("/api/ide/refs/edit/default?force=true")).json()
+    assert forced["moved"] is True
+    assert (await api.get("/api/ide/refs")).json()["default"] == "edit"
+
+
+async def test_with_nothing_broken_the_default_just_moves(api, ide):
+    moved = (await api.post("/api/ide/refs/edit/default")).json()
+    assert moved["moved"] is True and moved["default"] == "edit"
+
+
+async def test_the_default_and_main_cannot_be_deleted(api, ide):
+    assert (await api.delete("/api/ide/refs/main?confirm=true")).status_code == 409
+    await api.post("/api/ide/refs/edit/default")
+    refused = await api.delete("/api/ide/refs/edit?confirm=true")
+    assert refused.status_code == 409 and "default" in refused.json()["detail"]
+
+
+async def test_deleting_a_ref_says_what_uses_it_then_moves_its_chats(api, ide):
+    from praxis.core import transcript
+
+    on = await transcript.create("q", "question", "edit")
+    editor = await transcript.create("Editing edit", "model", "edit")
+
+    asked = (await api.delete("/api/ide/refs/edit")).json()
+    assert asked["deleted"] is False
+    assert asked["uses"] == {"chats": 1, "boards": 0, "editor_chats": 1}
+    assert "edit" in ide.refs
+
+    done = (await api.delete("/api/ide/refs/edit?confirm=true")).json()
+    assert done["deleted"] is True
+    assert "edit" not in ide.refs
+    assert (await transcript.get(on.id)).ref == "", "moved to the default"
+    assert await transcript.get(editor.id) is None, "editor chats go with their ref"
+
+
+async def test_deleting_a_ref_a_build_is_writing_is_refused(api, ide):
+    from praxis.core import jobs
+
+    job = jobs.Job(id="j", steps=["cubes"], started_at=0.0, ref="edit")
+    server.app.state.jobs.job = job
+    try:
+        refused = await api.delete("/api/ide/refs/edit?confirm=true")
+    finally:
+        job.done = True
+    assert refused.status_code == 409 and "build" in refused.json()["detail"]
+
+
+async def test_a_save_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put("/api/ide/files/cubes/album.yml", json={"ref": "edit", "text": added})
+    await ide.put_model(
+        "edit", {"cubes/album.yml": ALBUM_YML, "views/v.yml": "views: []\n"}, if_rev=1
+    )
+    answered = await api.post("/api/ide/refs/edit/save", json={})
+    assert answered.status_code == 409
+    assert "changed since you opened it" in answered.json()["detail"]
+    listed = (await api.get("/api/ide/files?ref=edit")).json()
+    assert listed["stale"] is True and listed["dirty"] == ["cubes/album.yml"]
+
+
+async def test_a_draft_write_while_the_ref_is_saved_is_busy_not_a_502(api, ide):
+    from praxis.modelstore.editing import refs
+
+    async with refs.held("edit"):
+        answered = await api.put(
+            "/api/ide/files/cubes/album.yml", json={"ref": "edit", "text": ALBUM_YML}
+        )
+    assert answered.status_code == 409 and "busy" in answered.json()["detail"]
+
+
+async def test_a_save_cube_refuses_is_a_200_carrying_the_error(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put("/api/ide/files/cubes/album.yml", json={"ref": "edit", "text": added})
+    ide.refuse = "Compile errors: no"
+    answered = await api.post("/api/ide/refs/edit/save", json={})
+    assert answered.status_code == 200
+    body = answered.json()
+    assert (body["ok"], body["kind"], body["saved"]) == (False, "rejected", False)
+    assert "no" in body["compile_error"]
+
+
+async def test_an_editor_chat_for_a_gone_ref_is_a_410(api, ide):
+    assert (await api.post("/api/ide/chats", json={"ref": "gone"})).status_code == 410
+    assert (await api.post("/api/ide/chats", json={"ref": "edit"})).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -698,7 +820,9 @@ async def test_branching_from_a_ref_that_does_not_exist_is_a_400(api, branching)
         ("DELETE", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
         ("POST", "/api/ide/check", {"ref": "check-1a2b3c4d"}),
         ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
-        ("GET", "/api/ide/refs/check-1a2b3c4d/diff", None),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/save", {}),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/default", None),
+        ("PATCH", "/api/ide/refs/check-1a2b3c4d", {"label": "x"}),
         ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
         ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
     ],
@@ -714,27 +838,6 @@ async def test_only_a_check_ref_has_a_rejected_model(api):
         assert (await api.get(f"/api/ide/refs/{ref}/rejected")).status_code == 404
 
 
-async def test_the_refs_list_leaves_throwaways_out(api, monkeypatch):
-    from praxis.api.ide import controller
-
-    class Listing:
-        async def refs(self):
-            return [Ref(n, "", 1, False) for n in ("main", "edit", "check-1a2b3c4d")]
-
-        async def diff(self, ref):
-            return {"changed": []}
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def opened():
-        yield Listing()
-
-    monkeypatch.setattr(controller, "store", opened)
-    names = [r["name"] for r in (await api.get("/api/ide/refs")).json()["refs"]]
-    assert names == ["main", "edit"]
-
-
 async def test_a_path_that_is_not_a_model_file_is_a_400(api):
     """Refused where the bytes arrive, so a path Cube would ignore never reaches a draft."""
     await api.post("/api/onboarding/connection", json=CHINOOK)
@@ -745,11 +848,13 @@ async def test_a_path_that_is_not_a_model_file_is_a_400(api):
     assert answered.status_code == 400
 
 
-async def test_a_change_set_with_an_unknown_field_is_refused(api):
-    """`extra="forbid"` on `Draft`: a renamed field in the browser has to fail loudly rather
-    than act on the default ref."""
+async def test_a_body_with_an_unknown_field_is_refused(api):
+    """`extra="forbid"`: a renamed field in the browser has to fail loudly rather than act on a
+    ref nobody meant."""
     await api.post("/api/onboarding/connection", json=CHINOOK)
-    answered = await api.post("/api/ide/commit", json={"ref": "edit", "files": {}})
+    answered = await api.post("/api/ide/check", json={"ref": "edit", "files": {}})
+    assert answered.status_code == 422
+    answered = await api.post("/api/ide/refs/edit/save", json={"message": "x"})
     assert answered.status_code == 422
 
 
@@ -778,14 +883,17 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         ("GET", "/api/ide/model/summary"),
         ("GET", "/api/ide/refs"),
         ("POST", "/api/ide/refs"),
+        ("PATCH", "/api/ide/refs/{ref}"),
         ("DELETE", "/api/ide/refs/{ref}"),
-        ("GET", "/api/ide/refs/{ref}/diff"),
+        ("POST", "/api/ide/refs/{ref}/default"),
+        ("POST", "/api/ide/refs/{ref}/save"),
         ("GET", "/api/ide/refs/{ref}/rejected"),
-        ("POST", "/api/ide/refs/{ref}/merge"),
         ("GET", "/api/ide/files"),
         ("GET", "/api/ide/files/{path:path}"),
+        ("PUT", "/api/ide/files/{path:path}"),
+        ("DELETE", "/api/ide/files/{path:path}"),
+        ("POST", "/api/ide/discard"),
         ("POST", "/api/ide/check"),
-        ("POST", "/api/ide/commit"),
         ("POST", "/api/ide/chats"),
         ("POST", "/api/ide/chats/{chat_id}/messages"),
         ("GET", "/api/onboarding/pipeline/tables"),
@@ -874,61 +982,6 @@ async def test_the_served_model_still_answers_when_cube_is_down(api, monkeypatch
     assert body["unloaded"] == ["cubes/orders.yml"], "a readable file is not reported as lost"
 
 
-async def test_the_ref_diff_reports_what_would_break(
-    api, monkeypatch, model_store, opening, catalog
-):
-    """Drives the route rather than the workspace, because the two things it needs — the served
-    catalog and the saved queries — are read in the controller and nothing else covered that.
-
-    The regression this exists for: the helper was called `impact` and so shadowed the `impact`
-    module it calls, from inside its own body. Ruff cannot see it, the unit tests never called it,
-    and the route answered 500 for every branch anyone asked about.
-    """
-    from praxis.api.ide import controller
-
-    store = model_store(main={"cubes/orders.yml": "cubes: []"}, feature={})
-
-    async def diff(ref, base="main"):
-        return {"changed": [{"status": "A", "path": "views/revenue.yml"}], "patch": "diff --git…"}
-
-    async def served(ref="main", **kwargs):
-        return catalog
-
-    store.diff = diff
-    monkeypatch.setattr(controller, "open_store", opening(store))
-    monkeypatch.setattr(controller, "served_catalog", served)
-
-    answered = await api.get("/api/ide/refs/feature/diff")
-    assert answered.status_code == 200, answered.text
-    body = answered.json()
-    assert body["changed"] == [{"status": "A", "path": "views/revenue.yml"}]
-    assert body["impact"] == {"checked": 0, "broken": []}
-
-
-async def test_the_ref_list_counts_changed_files_and_never_counts_main(
-    api, monkeypatch, model_store, opening
-):
-    """Files changed and not commits: it is what a reviewer is about to read. Main has nothing to
-    compare against, so it is the one ref with no number."""
-    from praxis.api.ide import controller
-
-    store = model_store(main={"cubes/orders.yml": "cubes: []"}, feature={})
-
-    async def diff(ref):
-        return {"changed": ["cubes/orders.yml", "views/revenue.yml"], "patch": "diff --git…"}
-
-    async def refs():
-        return [Ref("main", "a", 1, False), Ref("feature", "b", 2, False)]
-
-    store.diff = diff
-    store.refs = refs
-    monkeypatch.setattr(controller, "open_store", opening(store))
-
-    body = (await api.get("/api/ide/refs")).json()
-    assert body["main"] == "main"
-    assert body["refs"] == [{"name": "main", "changed": 0}, {"name": "feature", "changed": 2}]
-
-
 async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
     api, monkeypatch, model_store, opening
 ):
@@ -937,7 +990,7 @@ async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
     from praxis.api.ide import controller
     from praxis.modelstore.editing import workspace
 
-    async def verify(store, ref, *, saved):
+    async def validate(store, ref, *, saved):
         return workspace.Verdict(
             ok=False,
             kind="rejected",
@@ -949,7 +1002,7 @@ async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
         )
 
     monkeypatch.setattr(controller, "open_store", opening(model_store(edit={})))
-    monkeypatch.setattr(workspace, "verify", verify)
+    monkeypatch.setattr(workspace, "validate", validate)
 
     answered = await api.post("/api/ide/check", json={"ref": "edit"})
     assert answered.status_code == 200, "a model Cube refuses is not a bad request"

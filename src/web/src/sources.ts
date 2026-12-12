@@ -185,8 +185,8 @@ const post = (path: string, body?: unknown) =>
 export const connection = () => json<SourceRow | null>("/api/onboarding/connection");
 export const tables = () => json<TableCache>("/api/onboarding/pipeline/tables");
 
-/** The compiled model for one ref; Cube compiles each independently, so no merge is needed. */
-export const model = (ref = "main") =>
+/** The compiled model for one ref; blank is the default ref. */
+export const model = (ref = "") =>
   json<ServedModel>(`/api/ide/model?ref=${encodeURIComponent(ref)}`);
 
 /** Probe now rather than waiting out the server's 15s health cache. */
@@ -243,15 +243,36 @@ export const cancelJob = () =>
 
 // --- refs -----------------------------------------------------------------------------
 
+/** What would be left without a ref, counted so deleting one can say so first. */
+export interface RefUses {
+  chats: number;
+  boards: number;
+  editor_chats: number;
+}
+
+/** One ref: a whole, independent copy of the model. Every ref is edited and saved the same
+ *  way, `main` included. */
 export interface RefInfo {
   name: string;
-  /** Files this ref changed against main — what a reviewer is about to read. */
-  changed: number;
+  /** Shown in place of the name; the name itself never changes. */
+  label: string;
+  description: string;
+  /** The ref it was copied from, once. Nothing relates them afterwards. */
+  created_from: string;
+  default: boolean;
+  rev: number;
+  /** The draft on this machine differs from what is saved. */
+  dirty: boolean;
+  uses: RefUses;
 }
 
 export interface Refs {
-  main: string;
+  /** What a chat, a dashboard, a Run and a build use when they name no ref. */
+  default: string;
+  max_refs: number;
   refs: RefInfo[];
+  /** Check refs a build kept because Cube refused the model it built. Read-only. */
+  rejected: string[];
 }
 
 export interface BrokenQuery {
@@ -264,7 +285,8 @@ export interface BrokenQuery {
   nearest: Record<string, string[]>;
 }
 
-/** Saved queries checked against one ref's model. */
+/** Saved queries checked against one ref's model; `broken` holds only what was not already
+ *  broken before. */
 export interface Impact {
   checked: number;
   broken: BrokenQuery[];
@@ -280,26 +302,21 @@ export interface ModelValidation {
   impact: Impact | null;
 }
 
-/** A merge plus main's compile afterwards — two clean branches can merge into a broken model.
- *  `deleted` is best-effort. */
-export interface Merged extends ModelValidation {
-  merged: string;
-  deleted: boolean;
-}
-
-/** A branch's draft; `dirty`/`deleted` are against what the store last handed over. */
+/** A ref's draft; `dirty`/`deleted` are against what was saved when it was opened. */
 export interface ModelFiles {
   ref: string;
   editable: boolean;
   files: string[];
   dirty: string[];
   deleted: string[];
-  /** The store revision the draft was taken from. */
+  /** The revision the draft was opened from. */
   rev: number;
+  /** Someone saved the ref after this draft was opened. A save would be refused. */
+  stale: boolean;
 }
 
 /** `ok` is the gate passing *and* Cube compiling; `member_errors` and `impact` never make it
- *  false — breaking a tile is the merge's business to refuse. */
+ *  false here — breaking a tile is Save's business to refuse. */
 export interface CheckResult {
   ref: string;
   ok: boolean;
@@ -313,31 +330,58 @@ export interface CheckResult {
   impact: Impact | null;
 }
 
-export interface RefDiff {
-  ref: string;
-  changed: { status: string; path: string }[];
-  patch: string;
+/** A save is refused as `rejected` (the gate or Cube) or `broken` (saved queries, which
+ *  `force` saves past). `saved` is whether a new revision now exists. */
+export interface SaveResult extends CheckResult {
+  saved: boolean;
+  kind: string;
+  reason: string;
+  rev: number;
+}
+
+export interface DefaultMove {
+  moved: boolean;
+  default: string;
+  /** What moving it breaks; it does not move while anything would, unless forced. */
   impact: Impact | null;
 }
 
+export interface RefDeletion {
+  deleted: boolean;
+  uses: RefUses;
+  refs?: Refs;
+}
+
+const refPath = (ref: string) => `/api/ide/refs/${encodeURIComponent(ref)}`;
+
 export const refs = () => json<Refs>("/api/ide/refs");
 
-/** It can only merge into main, so a branch off a branch lands that branch's commits too. */
-export const createRef = (name: string, fromRef: string) =>
-  post("/api/ide/refs", { name, from_ref: fromRef }) as Promise<Refs>;
+/** A new ref is a copy of `from` (blank: the default) and is related to nothing afterwards. */
+export const createRef = (body: { name: string; label?: string; description?: string; from?: string }) =>
+  post("/api/ide/refs", body) as Promise<Refs>;
 
-export const deleteRef = (ref: string) =>
-  json<Refs>(`/api/ide/refs/${encodeURIComponent(ref)}`, { method: "DELETE" });
+export const updateRef = (ref: string, body: { label?: string; description?: string }) =>
+  json<Refs>(refPath(ref), { method: "PATCH", body: JSON.stringify(body) });
 
-export const refDiff = (ref: string) => json<RefDiff>(`/api/ide/refs/${ref}/diff`);
+/** Without `confirm`, answers what uses the ref and deletes nothing. */
+export const deleteRef = (ref: string, confirm = false) =>
+  json<RefDeletion>(`${refPath(ref)}?confirm=${confirm}`, { method: "DELETE" });
 
-/** `force` lands a branch that breaks saved queries; `deleteAfter` is best-effort cleanup. */
-export const mergeRef = (ref: string, force = false, deleteAfter = false) =>
-  post(
-    `/api/ide/refs/${ref}/merge?force=${force}&delete_after=${deleteAfter}`,
-  ) as Promise<Merged>;
+export const makeDefault = (ref: string, force = false) =>
+  post(`${refPath(ref)}/default?force=${force}`) as Promise<DefaultMove>;
 
-/** Every model file the editor may open on a branch, checked out if it never has been. */
+/** Save the whole draft as the ref's next revision. Cube compiles it on a throwaway ref
+ *  first; a 409 is someone else's save (or one in progress) and the draft is kept. */
+export const saveRef = (ref: string, force = false) =>
+  post(`${refPath(ref)}/save`, { force }) as Promise<SaveResult>;
+
+/** A model a build could not install, kept read-only at its check ref. */
+export const rejectedModel = (ref: string) =>
+  json<{ ref: string; files: Record<string, string>; compiled: boolean; compile_error: string }>(
+    `${refPath(ref)}/rejected`,
+  );
+
+/** Every model file the editor may open on a ref, checked out if it never has been. */
 export const modelFiles = (ref: string) =>
   json<ModelFiles>(`/api/ide/files?ref=${encodeURIComponent(ref)}`);
 
@@ -346,37 +390,28 @@ export const modelFile = (path: string, ref: string) =>
     `/api/ide/files/${path}?ref=${encodeURIComponent(ref)}`,
   );
 
-/** Save one file into the branch's draft. Local: nothing is deployed and nothing compiles. */
+/** Write one file into the ref's draft. Local: nothing is saved and nothing compiles. */
 export const saveFile = (path: string, ref: string, text: string) =>
   json<{ ref: string; path: string; dirty: string[] }>(`/api/ide/files/${path}`, {
     method: "PUT",
     body: JSON.stringify({ ref, text }),
   });
 
-/** Drop one file from the branch's draft. 404 when it was not there. */
+/** Drop one file from the ref's draft. 404 when it was not there. */
 export const deleteFile = (path: string, ref: string) =>
   json<{ ref: string; path: string; deleted: string[] }>(
     `/api/ide/files/${path}?ref=${encodeURIComponent(ref)}`,
     { method: "DELETE" },
   );
 
-/** Put the draft back to what the store last handed over — one file, or all of it. */
+/** Put the draft back to what was saved when it was opened — one file, or all of it. */
 export const discardDraft = (ref: string, path?: string) =>
   post("/api/ide/discard", { ref, path: path ?? null }) as Promise<ModelFiles>;
 
-/** Would Cube accept the whole draft? Compiled on a throwaway ref; **nothing is published.**
+/** Would Cube accept the whole draft? Compiled on a throwaway ref; **nothing is saved.**
  *  A refused model is still a 200 — read `ok`. */
 export const checkChanges = (ref: string) =>
   post("/api/ide/check", { ref }) as Promise<CheckResult>;
-
-/** Publish the draft as one commit. This is the deploy; the gate reruns server-side. */
-export const commitChanges = (body: { ref: string; message?: string }) =>
-  post("/api/ide/commit", body) as Promise<{
-    ref: string;
-    written: string[];
-    deleted: string[];
-    warnings: string[];
-  }>;
 
 // --- the editor chat -----------------------------------------------------------------
 
@@ -387,7 +422,7 @@ export const createEditChat = (ref: string) =>
     ref: string;
   }>;
 
-/** The agent reads the branch's draft, so unsaved editor text is invisible to it. */
+/** The agent reads the ref's draft, so text not yet written to it is invisible to it. */
 export const sendEditMessage = (chatId: string, question: string, signal: AbortSignal) =>
   streamTurn(`/api/ide/chats/${chatId}/messages`, { question }, signal);
 

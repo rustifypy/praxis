@@ -147,8 +147,9 @@ export function BuildModel({
             label="Build the model from {n} tables"
             confirm={
               rebuilding
-                ? "Rebuilding replaces every file in main in one commit. What is there now stays " +
-                  "in the store's history, but any hand edits to main are overwritten. Continue?"
+                ? "Rebuilding saves a new model to the default ref, replacing every file in it. " +
+                  "There is no history to restore it from, so hand edits there are overwritten. " +
+                  "Continue?"
                 : ""
             }
             extra={

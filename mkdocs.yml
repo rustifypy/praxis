@@ -138,6 +138,7 @@ nav:
           - "0007: The analytics agent cannot run an Agent": adr/0007-the-analytics-agent-cannot-run-an-agent.md
           - "0008: The canvas is a view of the folder": adr/0008-the-canvas-is-a-view-of-the-folder.md
           - "0009: Every Phase is a model turn": adr/0009-every-phase-is-a-model-turn.md
+          - "0011: Refs are saved whole": adr/0011-refs-are-saved-whole.md
   - Reference:
       - API:
           - api/index.md

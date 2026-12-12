@@ -1,8 +1,8 @@
 """`publish.install` — the check ref, which is what makes a rebuild non-destructive.
 
 Re-running the cubes step used to unlink every `*.yml` in the served model and write the new
-one over it, so a model Cube then refused left nothing running. Now the rebuild is a commit on
-a ref nothing is querying, and `ref` moves only once Cube has compiled it. No store and no
+one over it, so a model Cube then refused left nothing running. Now the rebuild is saved to a
+check ref nothing is querying, and `ref` is saved only once Cube has compiled it. No store and no
 container: respx answers, and `check` is stubbed to be the verdict.
 """
 
@@ -47,71 +47,54 @@ def verdict(monkeypatch):
 CHECK = r"check-[0-9a-f]{8}"
 
 
-def routes(
-    carries: dict | None = None,
-    write_answer: httpx.Response | None = None,
-):
-    """The store as `install` uses it, and the calls back so order can be asserted.
-
-    A replace is a listing, one write per file, and one commit — the store takes no bulk write,
-    so `carries` is what the check ref already holds and therefore what has to be removed.
-    """
-    listed = [{"path": p, "size": 1, "modified": 0.0} for p in carries or {}]
-    respx.get(url__regex=rf"{URL}/refs/{CHECK}/tree$").mock(
-        return_value=httpx.Response(200, json={"ref": "check", "rev": 1, "files": listed})
-    )
-    respx.get(url__regex=rf"{URL}/refs/{CHECK}$").mock(
-        return_value=httpx.Response(200, json={"ref": "check", "sha": "aaa", "rev": 1})
-    )
+def routes(write_answer: httpx.Response | None = None):
+    """The store as `install` uses it: two whole-model saves (the check ref, then the target)
+    and one delete, so order can be asserted."""
     return {
+        "check": respx.put(url__regex=rf"{URL}/refs/{CHECK}/model$").mock(
+            return_value=write_answer
+            or httpx.Response(
+                200, json={"ref": "check", "rev": 1, "changed": True, "created": True}
+            )
+        ),
+        "save": respx.put(f"{URL}/refs/main/model").mock(
+            return_value=httpx.Response(200, json={"ref": "main", "rev": 3, "changed": True})
+        ),
         "delete": respx.delete(url__regex=rf"{URL}/refs/{CHECK}$").mock(
             return_value=httpx.Response(204)
-        ),
-        "create": respx.post(f"{URL}/refs").mock(
-            return_value=httpx.Response(201, json={"ref": "check", "sha": "aaa", "rev": 1})
-        ),
-        "replace": respx.put(url__regex=rf"{URL}/refs/{CHECK}/files/").mock(
-            return_value=write_answer
-            or httpx.Response(200, json={"ref": "check", "rev": 2, "changed": True})
-        ),
-        "commit": respx.post(url__regex=rf"{URL}/refs/{CHECK}/commit$").mock(
-            return_value=httpx.Response(200, json={"ref": "check", "sha": "bbb", "files": []})
-        ),
-        "merge": respx.post(url__regex=rf"{URL}/refs/{CHECK}/merge$").mock(
-            return_value=httpx.Response(200, json={"ref": "main", "sha": "ccc", "rev": 3})
         ),
     }
 
 
 @respx.mock
-async def test_a_model_that_compiles_lands_on_main(configured, verdict):
+async def test_a_model_that_compiles_lands_on_its_ref(configured, verdict):
     seen = verdict(True)
     call = routes()
 
-    result = await publish.install(FILES, message="cubes — 1 cube")
+    result = await publish.install(FILES, ref="main")
 
     assert result.compiled and not result.rejected_at
-    assert call["create"].called and call["replace"].called
-    # Checked on a fresh throwaway ref, never at main: main is what everything else queries.
+    # Checked on a fresh throwaway ref, created holding exactly the model, never at main.
     assert re.fullmatch(CHECK, seen["ref"])
-    assert json.loads(call["create"].calls[0].request.content)["name"] == seen["ref"]
-    assert call["merge"].calls[0].request.url.path == f"/refs/{seen['ref']}/merge"
-    # Deleted once, on the way out.
+    sent = json.loads(call["check"].calls[0].request.content)
+    assert sent == {"files": FILES, "if_rev": 0}
+    # Then the whole model in one request: no merge, no per-file write.
+    assert json.loads(call["save"].calls[0].request.content)["files"] == FILES
     assert call["delete"].call_count == 1
 
 
 @respx.mock
-async def test_a_model_cube_refuses_never_reaches_main(configured, verdict):
+async def test_a_model_cube_refuses_never_reaches_its_ref(configured, verdict):
     """The whole point. Nothing that answers a query has moved, and the rejected YAML is still
     readable at the ref the failure names."""
     seen = verdict(False)
     call = routes()
 
-    result = await publish.install(FILES)
+    result = await publish.install(FILES, ref="main")
 
     assert not result.compiled
     assert result.rejected_at == seen["ref"]
-    assert not call["merge"].called
+    assert not call["save"].called
     # Kept for reading; the sweep is what removes it.
     assert not call["delete"].called
 
@@ -120,8 +103,8 @@ async def test_a_model_cube_refuses_never_reaches_main(configured, verdict):
 async def test_two_builds_never_share_a_check_ref(configured, verdict):
     seen = verdict(False)
     routes()
-    first = (await publish.install(FILES)).rejected_at
-    second = (await publish.install(FILES)).rejected_at
+    first = (await publish.install(FILES, ref="main")).rejected_at
+    second = (await publish.install(FILES, ref="main")).rejected_at
     assert first != second and seen["ref"] == second
 
 
@@ -134,4 +117,28 @@ async def test_a_store_that_will_not_take_the_model_is_not_reported_as_a_compile
     verdict(True)
     routes(write_answer=httpx.Response(400, json={"error": "'cubes/a.txt' must be cubes/*.yml"}))
     with pytest.raises(Exception, match="cubes/a.txt"):
-        await publish.install({"cubes/a.txt": "x"})
+        await publish.install({"cubes/a.txt": "x"}, ref="main")
+
+
+@respx.mock
+async def test_a_clean_draft_of_the_ref_follows_the_build(configured, verdict):
+    from praxis.modelstore.editing import drafts
+
+    verdict(True)
+    routes()
+    drafts.sync("main", {"cubes/old.yml": "cubes: []\n"}, 2)
+    await publish.install(FILES, ref="main")
+    assert drafts.files("main") == FILES and drafts.origin_at("main").rev == 3
+
+
+@respx.mock
+async def test_a_dirty_draft_is_left_stale_rather_than_overwritten(configured, verdict):
+    from praxis.modelstore.editing import drafts
+
+    verdict(True)
+    routes()
+    drafts.sync("main", {"cubes/old.yml": "cubes: []\n"}, 2)
+    drafts.save("main", "views/mine.yml", "views: []\n")
+    await publish.install(FILES, ref="main")
+    assert "views/mine.yml" in drafts.files("main")
+    assert drafts.origin_at("main").rev == 2

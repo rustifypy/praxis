@@ -148,9 +148,8 @@ route, and the store mints the JWT for it, so nothing on this side handles a Cub
 builds a session; `open_store` re-reads the row for callers too deep to be handed one. The
 transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a store and one ref —
 which is what everything that queries takes, because a chat, a dashboard and a model being
-compiled are each pinned to one ref for their whole life. `workspace.stage` is why it is that way
-round: it reads main and the edited ref in the same call. A question chat and a dashboard are
-pinned to main.
+compiled are each pinned to one ref for their whole life. A question chat stores its ref, and
+blank means the default; a dashboard and an Agent's Run use the default ref.
 
 Do not migrate the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives
@@ -172,9 +171,10 @@ survives only in memory** — steps run minutes or days apart, each writes what 
 the `deployment` row.
 
 **`steps.action` is the only way to run a stage** (a caller chooses which and in what order, never
-how), and **`publish.install` is the only way a model reaches Cube — non-destructively**: create a
-fresh `check-<hex>` ref from the target ref → replace the whole model →
-`check` at that ref → merge or keep it. One Cube compiles every ref independently, so a model Cube
+how), and it targets one ref, resolved once (blank means the default). **`publish.install` is the
+only way a build reaches Cube — non-destructively**: it is `editing.refs.save` with
+`publish.check` as the check, so the model is saved whole to a fresh `check-<hex>` ref, checked
+there, and saved to the target ref only if it compiles. One Cube compiles every ref independently, so a model Cube
 refuses stays readable at its check ref (`GET /api/ide/refs/{ref}/rejected`) and nothing serving
 moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, matched by
 `client.THROWAWAY`, hidden from every route by `client.hidden`, and swept at job start
@@ -182,39 +182,49 @@ moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, m
 unlinking every `*.yml` in the served model — the single worst trap the codebase used to have.
 
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
-Changing a model by hand on a ref of its own, then merging to main.
+Changing a model by hand on a ref, and saving it. Read `docs/adr/0011` before adding anything
+that relates two refs: **refs are peers, saved whole**. A ref is created as a copy of another and
+nothing relates them afterwards — no branch, no merge, no history. `main` is edited and saved like
+any other ref and is the one that cannot be deleted. The **default ref** (`core.refs.default()`,
+on the deployment row) is what a chat, a dashboard, a Run and a build use when they name none;
+`ModelStore.resolve("")` is the only way to read it, and falls back to main when it names a ref
+the store no longer has. Rows in the `refs` table carry a label and where a ref was copied from;
+a store ref with no row is shown under its own name.
 
 **A ref being edited has a draft on this machine, and the draft is the current model.**
-`editing/drafts.py` holds two trees per ref — `origin/` as the store last handed it over, `model/` as it
-is being edited — plus `origin.json` carrying the store revision they came from. That is what
-makes "what have I changed" and "put it back" answerable without asking the store, and what makes
-staleness a `rev` comparison rather than a guess. **There is still no git here**: no repository, no
-subprocess, no history, no remote. Branching, committing and merging are things the portal *asks
-the store to do* over HTTP, and a draft is a working copy, never a second source of truth.
+`editing/drafts.py` holds two trees per ref — `origin/` as the store had it at the revision the
+draft was opened from, `model/` as it is being edited — plus `origin.json` carrying that `rev`.
+That is what makes "what have I changed" and "put it back" answerable without asking the store,
+and what makes staleness a `rev` comparison rather than a guess. A draft is a working copy, never
+a second source of truth.
 
 `workspace.py` is the one door for the HTTP routes and the editor tools, with three
-non-interchangeable entry points: `stage` (tiers 1-2, writes nothing), `verify` (tiers 1-3 plus
-impact on saved queries, on a throwaway ref it then deletes — this is Save), `publish` (tiers 1-2
-then one commit at the store — this *is* the deploy). `stage`'s `write`/`delete` are an *overlay*
-on the draft, not a change set: the only caller passing them is the agent gating a proposal it has
-not written anywhere. `workspace.ensure` checks a ref out on first touch, so every entry point is
+non-interchangeable entry points: `stage` (tiers 1-2, writes nothing), `validate` (tiers 1-3
+plus what it newly breaks in saved queries, on a throwaway ref it then deletes) and `save` (the
+same, then the whole draft stored). `stage`'s `write`/`delete` are an *overlay* on the draft, not
+a change set: the only caller passing them is the agent gating a proposal it has not written
+anywhere. `workspace.ensure` checks a ref out on first touch, so every entry point is
 self-healing.
 
-Landing a branch is `workspace.land`: fast-forward, else rebase, else **replay** the ref onto a
-fresh branch off main. The store fast-forwards only and main is generated, so a rebase conflicts
-on files nobody touched. It refuses a branch whose draft is unpublished.
+**`editing.refs.save` is the only way a ref changes**, for the editor and a build alike: save the
+model to a fresh `check-<hex>` with `if_rev=0`; check it there; compare saved queries against what
+was already broken; under the ref's lock, save it to the ref with `if_rev`; delete the check ref
+(a build keeps a rejected one). The store answers 409 for an `if_rev` that is no longer current,
+and that is someone else's save — the draft is kept and marked stale, never overwritten. The
+lock is a process-wide `asyncio.Lock` per ref: a route that finds it held answers `RefBusy`
+(409, "busy"), a build waits for it. A draft write takes the same lock, so a save never reads a
+draft that is half written.
 
-**Everything from `verify` on is set-shaped**: a change spanning two files can't compile one at a
-time, so a verdict covers the whole draft and one commit lands it. Cubes are **append-only**
-(add/edit descriptions, never rename or remove); views are freely rewritable, diffed against
-**main**. Failures are an `Outcome`/`Verdict`, never an exception. Main is generated, never edited
-— `workspace.editable` refuses it, and the store refuses a write to its prod ref too.
+Everything is **set-shaped**: a change spanning two files can't compile one at a time, so a
+verdict covers the whole draft and one request stores it. Cubes are **append-only** (add/edit
+descriptions, never rename or remove); views are freely rewritable. Failures are an
+`Outcome`/`Verdict`, never an exception. An unchanged body makes no new revision, so a save that
+changed nothing is not a write.
 
-The store takes **one file per request and commits separately**, and has no bulk read; the client
-hides both. So `ModelStore.edit` is deletes, then writes, then one commit — deletes first because
-a model missing a file compiles and one carrying a stale file beside its replacement does not —
-and it skips the commit when every write reported `changed: false`, since the store 409s an empty
-one. Merge is **fast-forward only**, into main and nowhere else.
+The client's file and catalog caches are **process-wide**, keyed by store and ref, and cleared by
+`put_model` and `delete_ref`, so a save through one session is never followed by another reading
+the old model. Deleting a ref deletes its editor chats and their checkpoints, moves its other
+chats to the default, and is refused for main, the default, and a ref a build is writing.
 
 ### Dashboards — `core/boards.py`, `modelstore/charts.py`, `api/dashboard/`
 The same machinery pointed at a repeated question. A tile stores the **query, not the rows**. Read
@@ -361,7 +371,7 @@ catalog, rows) in `modelstore/shape.py` / `modelstore/charts.py` — derived, ne
 returning `None` (no chart) is a normal, correct answer.
 
 **The HTTP surface is seven product areas**, each a package under `api/` and a prefix on the wire:
-`/api/onboarding` (connect → hand over → build), `/api/ide` (the model and its branches),
+`/api/onboarding` (connect → hand over → build), `/api/ide` (the model and its refs),
 `/api/chats` (a chat in use), `/api/dashboard`, `/api/agents` (an **Agent**, its **Runs**, and the
 chat that authors it), `/api/mcp`. An eighth prefix is a claim there is an eighth thing someone is
 trying to do.
@@ -442,6 +452,10 @@ included — a scratch dir is a scratch everything.
 **There is no migration mechanism, deliberately.** `CREATE TABLE IF NOT EXISTS` does not diff, so a
 new *table* appears on an existing db and a new *column* silently does not; changing a column means
 deleting the file. Affordable for one machine, the first thing to revisit if this ever runs shared.
+What there is instead is `core.db.SCHEMA_VERSION`, stamped in `PRAGMA user_version`: a file with
+tables and another version is refused, by the launcher before uvicorn starts and by
+`create_tables`, with the steps to start fresh. Bump it when a release changes a column, so the
+failure is a message at startup rather than a missing column at the first query.
 
 **A file is not a row.** An uploaded CSV, a script's chart and a file's profile live in the
 **sandbox service's** volume, one directory per chat, with no table — a row would only ever be a

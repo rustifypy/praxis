@@ -154,11 +154,11 @@ def check(base: dict[str, str], proposed: dict[str, str]) -> EditResult:
     warnings: list[str] = []
     before, base_errors = read(base)
     if base_errors:
-        # A `cubes` step Cube rejected is committed to main on purpose, so an unreadable main
-        # is a real state. Check what parsed and say so.
+        # The saved model is what the edit is compared with, and nothing guarantees a ref saved
+        # before this gate existed parses. Check what parsed and say so.
         warnings.append(
-            f"main does not fully parse ({base_errors[0]}), so some members could not be "
-            "checked for removal"
+            f"the saved model does not fully parse ({base_errors[0]}), so some members could "
+            "not be checked for removal"
         )
 
     for name, was in before.items():

@@ -118,9 +118,9 @@ export function SourceDetail({
             <h3>Rebuild</h3>
             <Info label="About rebuilding">
               Every stage from scratch: read the database, emit one cube per table, then
-              descriptions and views if you ask for them. It lands as one commit on main, so what
-              is there now stays in the store's history — but hand edits to main are overwritten,
-              which is why edits belong on a branch.
+              descriptions and views if you ask for them. It is saved to the default ref as one
+              new revision, replacing every file in it. There is no history to restore from, so hand
+              edits you want to keep belong on another ref.
             </Info>
             {!busy && (
               <Button variant="link" onClick={() => setRebuilding(false)}>
@@ -148,13 +148,14 @@ export function SourceDetail({
           }}
         >
           <p>
-            Every model file on main is rewritten in one commit, from the database as it is now.
-            Views and descriptions are regenerated, so anything hand-written on main is replaced.
+            Every model file on the default ref is rewritten in one save, from the database as it is
+            now. Views and descriptions are regenerated, so anything hand-written there is replaced,
+            and there is no history to bring it back from.
           </p>
           <p>
-            The store keeps what is there now as a commit, so the diff is readable afterwards —
-            and nothing stops serving in the meantime, because the new model is compiled on a
-            candidate first and only lands if Cube accepts it.
+            Nothing stops serving in the meantime: the new model is compiled on a throwaway ref
+            first and only saved if Cube accepts it. To keep the current model, make a new ref
+            from it before rebuilding.
           </p>
         </Confirm>
       )}

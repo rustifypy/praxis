@@ -16,7 +16,7 @@ CUBE_TIMEOUT_S = 120.0
 # to move when it is upgraded: the store reports no contract, so which build a hand-over names
 # is the only compatibility control the portal has. `latest` would make that silently untrue on
 # whichever machine happened to re-pull.
-MODELSTORE_IMAGE = "skshmjn/modelstore:0.1.0"
+MODELSTORE_IMAGE = "skshmjn/modelstore:0.2.0"
 CUBE_IMAGE = f"cubejs/cube:{CUBE_VERSION}"
 
 # Cube Store publishes one architecture per tag and no multi-arch manifest, so a pull for the
@@ -174,7 +174,7 @@ def repository_factory(ctx):
 
 @config("pre_aggregations_schema")
 def pre_aggregations_schema(ctx):
-    # Keyed on ref, never rev, so a branch can never read tables built from another model.
+    # Keyed on ref, never rev, so a ref can never read tables built from another ref's model.
     return "pre_aggs_" + re.sub(r"[^a-z0-9]+", "_", resolve(ctx)[0].lower())
 
 
@@ -191,7 +191,7 @@ SEMANTIC = """\
 # The store is the only door. Cube's port is not published; queries reach it at
 # `/refs/<ref>/query`, and the store mints the ref-scoped JWT itself, so CUBEJS_API_SECRET
 # never leaves this file. That JWT names a ref *and* a revision, which is what lets one Cube
-# serve every branch of the model at once and pick up a change within seconds, with no restart.
+# serve every ref of the model at once and pick up a change within seconds, with no restart.
 #
 # Cube Store is here because production mode makes it the queue/cache driver and refuses to
 # run a query without it.

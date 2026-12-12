@@ -34,6 +34,9 @@ async def lifespan(app: FastAPI):
     # Nothing to warm: every service is one someone else runs, so there is no image to build at
     # startup and no container to bring up.
     async with checkpointer() as saver:
+        # Its tables now rather than on first use, so deleting a ref's editor chats can delete
+        # their checkpoints before any chat has run.
+        await saver.setup()
         app.state.saver = saver
         # One cancel flag per in-flight turn, so the stop button has something to set.
         app.state.cancels = {}

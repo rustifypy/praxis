@@ -71,7 +71,8 @@ async def prepare(app, chat_id: str, question: str, files: list[str]):
     if chat.title == "New chat":
         await transcript.rename(chat_id, question[:60])
 
-    cube = await state.cube(app)
+    # A question chat binds to its own ref; `''`, the default, until refs can be picked.
+    cube = await state.cube(app, chat.ref)
 
     known: list[str] = []
     with contextlib.suppress(SandboxError):

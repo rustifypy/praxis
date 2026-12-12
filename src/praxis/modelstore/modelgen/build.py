@@ -237,7 +237,7 @@ def view_roots(schema: Schema) -> list[ViewRoot]:
     return out
 
 
-async def build_menu(schema: Schema) -> Menu:
+async def build_menu(schema: Schema, *, ref: str) -> Menu:
     """The candidates, plus real values for the low-cardinality text columns."""
     menu = Menu(measures=measure_candidates(schema), roots=view_roots(schema))
 
@@ -254,8 +254,9 @@ async def build_menu(schema: Schema) -> Menu:
             wanted.append(f"{table.name}.{column.name}")
             picked += 1
 
+    # Sampled through the ref the build is installing on: its cubes are the ones just installed.
     async with await open_store() as store:
-        cube = store.at()
+        cube = store.at(ref)
         for member in wanted:
             query = CubeQuery.model_validate({"dimensions": [member], "limit": SAMPLE_LIMIT})
             try:

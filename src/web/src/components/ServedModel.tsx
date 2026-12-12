@@ -7,7 +7,7 @@ import { Button } from "./Button";
 import { Empty } from "./Empty";
 import { Section } from "./Section";
 
-/** What Cube compiled for one branch — what survived compilation, not the YAML. */
+/** What Cube compiled for one ref — what survived compilation, not the YAML. */
 
 type Picked = { type: "entity"; id: string };
 

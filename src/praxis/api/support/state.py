@@ -13,7 +13,7 @@ from fastapi import HTTPException
 
 from ...core import db, jobs
 from ...core import deployment as connection
-from ...modelstore.client import Bound, ModelStore
+from ...modelstore.client import Bound, ModelStore, StoreError
 
 
 async def init_state(app) -> None:
@@ -40,10 +40,12 @@ def reloaded(app) -> None:
     app.state.health = None
 
 
-async def cube(app) -> Bound:
-    # A held client carries an address, so an edited URL has to replace it rather than be
-    # ignored — hence the key. What is held is the session; what is handed out is a view of it
-    # pinned to main, because a question chat and a dashboard are never on an edit ref.
+async def cube(app, ref: str = "") -> Bound:
+    """The app's store session, pinned to one ref: `''` is the default ref, resolved now.
+
+    A held client carries an address, so an edited URL has to replace it rather than be ignored
+    -- hence the key. Each caller binds once (a chat turn, a dashboard request, an MCP call), so
+    moving the default reaches every consumer on its next binding."""
     deployment = await connection.current()
     if deployment is None or not deployment.store_url:
         raise HTTPException(503, "no Cube deployment is configured")
@@ -53,4 +55,8 @@ async def cube(app) -> Bound:
             await app.state.cube.aclose()
         app.state.cube = ModelStore.for_deployment(deployment)
         app.state.cube_key = key
-    return app.state.cube.at()
+    try:
+        return app.state.cube.at(await app.state.cube.resolve(ref))
+    except StoreError as exc:
+        # A gone ref is 410: it existed, and something was still bound to it.
+        raise HTTPException(410 if exc.missing else 502, str(exc)) from None

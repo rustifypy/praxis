@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from ...core import deployment
 from .. import definitions
-from ..client import model_files
+from ..client import StoreError, open_store
 from . import build, decide, evidence, publish, read, selection
 from .evidence import STAGES, STEPS
 from .warehouse import Schema, dump_schema, load_schema
@@ -78,6 +78,8 @@ async def cubes(
     tables: list[str] | None = None,
     report: Report | None = None,
     state: dict | None = None,
+    *,
+    ref: str,
 ) -> StepResult:
     # Reading is its own action so the picker has something to show before this runs, but a
     # first run with nothing cached should not fail with "read it first". Decided here rather
@@ -119,11 +121,7 @@ async def cubes(
     _say(report, "cubes", {"message": f"installing {len(emitted.bodies)} cubes"})
     # Descriptions rewrite and revalidate this model, so the per-member sweep waits until then
     # rather than running twice.
-    validation = await publish.install(
-        publish.build_files(emitted.bodies),
-        members=False,
-        message=f"cubes — {len(emitted.bodies)} cubes from {schema_name}",
-    )
+    validation = await publish.install(publish.build_files(emitted.bodies), ref=ref, members=False)
     if not validation.compiled:
         raise StepFailed(_rejected("the model", validation))
 
@@ -152,11 +150,13 @@ async def cubes(
 # --- step 3: describe --------------------------------------------------------
 
 
-async def describe(report: Report | None = None, state: dict | None = None) -> StepResult:
+async def describe(
+    report: Report | None = None, state: dict | None = None, *, ref: str
+) -> StepResult:
     schema, bodies = _built(state if state is not None else await deployment.state())
 
     _say(report, "describe", {"message": "reading sample values"})
-    menu = await build.build_menu(schema)
+    menu = await build.build_menu(schema, ref=ref)
 
     total = len(schema.tables)
     enrichment = decide.Enrichment()
@@ -168,9 +168,9 @@ async def describe(report: Report | None = None, state: dict | None = None) -> S
     _say(report, "describe", {"message": "installing, validating every measure"})
     validation = await publish.install(
         publish.build_files(bodies, enrichment),
+        ref=ref,
         every_measure=True,
         enrichment=enrichment,
-        message=f"describe — {len(bodies)} cubes",
     )
     if not validation.compiled:
         raise StepFailed(_rejected("the described model", validation))
@@ -184,9 +184,9 @@ async def describe(report: Report | None = None, state: dict | None = None) -> S
         await decide.repair(enrichment, schema, validation.member_errors)
         validation = await publish.install(
             publish.build_files(bodies, enrichment),
+            ref=ref,
             every_measure=True,
             enrichment=enrichment,
-            message=f"describe — repaired {len(enrichment.repaired)} members",
         )
 
     await deployment.save_state({"enrichment": enrichment.model_dump()})
@@ -209,7 +209,7 @@ async def describe(report: Report | None = None, state: dict | None = None) -> S
 # --- step 4: views -----------------------------------------------------------
 
 
-async def views(report: Report | None = None, state: dict | None = None) -> StepResult:
+async def views(report: Report | None = None, state: dict | None = None, *, ref: str) -> StepResult:
     state = state if state is not None else await deployment.state()
     schema, bodies = _built(state)
     if "enrichment" not in state:
@@ -227,9 +227,9 @@ async def views(report: Report | None = None, state: dict | None = None) -> Step
     )
     validation = await publish.install(
         publish.build_files(bodies, enrichment),
+        ref=ref,
         every_measure=True,
         enrichment=enrichment,
-        message=f"views — {len(enrichment.views)} views",
     )
     if not validation.compiled:
         raise StepFailed(_rejected("the views", validation))
@@ -253,8 +253,8 @@ def _rejected(what: str, validation: publish.Validation) -> str:
     # The served model has not moved — that is the point of the check ref — so the message has
     # to say where the refused YAML is still readable.
     where = (
-        f"\n\nIt is kept, read-only, at the {validation.rejected_at!r} ref; the served model "
-        "has not changed."
+        f"\n\nIt is kept, read-only, at the {validation.rejected_at!r} ref; the ref it was "
+        "built for has not changed."
         if validation.rejected_at
         else ""
     )
@@ -291,17 +291,27 @@ async def action(
     schema: str = "public",
     tables: list[str] | None = None,
     report: Report | None = None,
+    ref: str = "",
 ) -> StepResult:
-    # Nothing here commits: `publish.install` is the only thing that writes the model, and it
-    # writes to a check ref whether Cube accepts it or not. A step that fails leaves the
-    # served model exactly as it was, so there is no rollback to arrange.
+    """Run one stage against `ref`, `''` being the default ref, resolved once here so every
+    install of the stage lands on the same ref even if the default moves meanwhile.
+
+    Nothing here writes a ref directly: `publish.install` is the only thing that does, and it
+    compiles on a check ref first. A step that fails leaves the ref exactly as it was, so there
+    is no rollback to arrange."""
     if name not in STAGES:
         raise StepFailed(f"unknown action {name!r} — one of {', '.join(STAGES)}")
 
     # A step may only run once the one before it has succeeded. Enforced here rather than in
     # the browser, which is advice — and shipped to it, so the advice cannot say otherwise.
     carried = await deployment.state()
-    found = evidence.of(definitions.read(await model_files())[0], carried)
+    try:
+        async with await open_store() as store:
+            ref = await store.resolve(ref)
+            files = await store.files(ref)
+    except StoreError as exc:
+        raise StepFailed(str(exc)) from None
+    found = evidence.of(definitions.read(files)[0], carried)
     if blocker := found.blocked(name):
         raise StepFailed(f"run {blocker} first")
 
@@ -309,11 +319,11 @@ async def action(
         if name == "read":
             result = StepResult(summary=await introspect(report))
         elif name == "cubes":
-            result = await cubes(schema, tables, report, carried)
+            result = await cubes(schema, tables, report, carried, ref=ref)
         elif name == "describe":
-            result = await describe(report, carried)
+            result = await describe(report, carried, ref=ref)
         elif name == "views":
-            result = await views(report, carried)
+            result = await views(report, carried, ref=ref)
         else:
             # The check above accepts anything in STAGES, so a name added there without a
             # branch here must be refused rather than fall through to `views`.

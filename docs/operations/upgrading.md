@@ -10,7 +10,7 @@ startup.
 
 | Image | Pinned to | Set in |
 |---|---|---|
-| Model store | `skshmjn/modelstore:0.1.0` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
+| Model store | `skshmjn/modelstore:0.2.0` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
 | Cube | `cubejs/cube:v1.7.26` | `core/deployenv.py` → `CUBE_VERSION` |
 | Cube Store | `cubejs/cubestore:v1.7.26` (`-arm64v8` on arm64) | `core/deployenv.py` → `CUBESTORE_IMAGE` |
 | Sandbox | `skshmjn/praxis-sandbox:0.1.0` | `core/deployenv.py` → `SANDBOX_IMAGE` |
@@ -30,7 +30,20 @@ may have changed too.
 ## Upgrading a service
 
 Move the pin in `core/deployenv.py`, re-download the file, `docker compose up -d`. The `model`
-volume carries over, so the data model and its history survive.
+volume carries over, so every ref's model survives.
+
+## 0.2.0: the store drops git
+
+Model store 0.2.0 keeps each ref as whole snapshots and a revision number; there is no git
+repository, no branch, no merge and no history. A ref is saved whole, and `main` is edited like
+any other. It refuses to start on a volume that still holds `repo.git`, and the portal refuses
+to start on a `praxis.db` from before this release, so the upgrade is a fresh start:
+
+1. Note anything worth keeping from the editor; drafts and editor chats do not carry over.
+2. `docker compose down -v` for the semantic deployment, which removes the old model volume.
+3. Delete `praxis.db` in `DATA_DIR` (the connection, chats and dashboards go with it).
+4. Start the portal, connect again, download the new semantic file and `docker compose up -d`.
+5. Run the four build steps.
 
 ## The database has no migrations
 

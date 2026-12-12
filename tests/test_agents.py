@@ -1191,7 +1191,11 @@ async def test_check_query_returns_the_header_a_prepared_script_reads(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))
@@ -1211,7 +1215,11 @@ async def test_validate_agent_checks_prepared_queries_against_the_model(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))

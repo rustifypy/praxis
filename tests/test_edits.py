@@ -243,7 +243,7 @@ def test_an_unparseable_main_warns_rather_than_blocking():
     broken = {**base(), "cubes/album.yml": "cubes:\n- name: [\n"}
     result = edits.check(broken, base())
     assert result.ok
-    assert "main does not fully parse" in result.warnings[0]
+    assert "the saved model does not fully parse" in result.warnings[0]
 
 
 # --- the ambiguous-sql warning ------------------------------------------------

@@ -2,9 +2,9 @@
 
 **It writes nothing.** Every change it makes goes into an overlay held for the turn and is
 emitted as a `proposal` event; a person accepts it hunk by hunk in the editor, and the editor's
-own Save and Commit are what reach the store. That is the whole reason the overlay exists — an
-agent whose writes were commits gave a person nothing to approve, because Cube was already
-serving them by the time the sentence explaining them was written.
+own Save is what reaches the store. That is the whole reason the overlay exists — an agent whose
+writes were saves gave a person nothing to approve, because Cube was already serving them by the
+time the sentence explaining them was written.
 
 The overlay is also why `read_model_file` reads it before the store: a second proposal in the
 same turn has to build on the first, or "and add another one" quietly reverts the first.
@@ -38,7 +38,7 @@ class EditContext:
     has not accepted them yet. Without it the agent's second proposal in a turn is gated against
     a model that does not include its first.
 
-    The store is here for `validate_model` alone, which asks through `workspace.verify` — that
+    The store is here for `validate_model` alone, which asks through `workspace.validate` — that
     compiles on a throwaway ref of its own, so a session pinned to this ref would be pointed at
     the wrong model.
     """
@@ -71,11 +71,6 @@ def build_editor_tools(ctx: EditContext) -> list:
         # `kind` is what the routes turn into a status code; here it only decides whether to
         # name the next step.
         end(tool_name, False, errors=outcome.errors)
-        if outcome.kind == "ref":
-            return (
-                f"{outcome.reason}. Tell the user to create a branch on the data page before you "
-                "edit anything."
-            )
         return outcome.reason
 
     async def _gated(path: str, body: str | None) -> workspace.Outcome:
@@ -110,8 +105,8 @@ def build_editor_tools(ctx: EditContext) -> list:
     async def read_model_file(path: str) -> str:
         """Read one model file, e.g. `cubes/invoice_line.yml` or `views/sales.yml`.
 
-        This is the file as it stands *including changes not yet published* — your own proposals
-        this turn, and anything the user has saved locally. Read before you propose: a proposal
+        This is the file as it stands *including changes not yet saved* — your own proposals this
+        turn, and anything the user has edited in the draft. Read before you propose: a proposal
         replaces the whole file.
         """
         try:
@@ -135,8 +130,9 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Propose replacing one model file with `text`, the whole file.
 
         **Nothing is written by this.** The user sees your version as a diff and accepts it line
-        by line; their Save is what compiles it and their Publish is what deploys it. So say what
-        you changed and why — they are reading the diff, not taking your word for it.
+        by line; their Save is what compiles it and puts it in front of everything that reads
+        this ref. So say what you changed and why — they are reading the diff, not taking your
+        word for it.
 
         Cubes are append-only: you may add measures, dimensions and segments, and edit
         `description`, `title`, `meta` and `format` on what exists — you may not rename or remove
@@ -204,9 +200,16 @@ def build_editor_tools(ctx: EditContext) -> list:
         """
         start("validate_model", "Compiling the proposed model")
         write, delete = ctx.change_set()
-        saved = await boards.saved_queries()
-        verdict = await workspace.verify(ctx.store, ctx.ref, write, delete, saved=saved)
-        if verdict.kind and verdict.kind != "rejected":
+        # Impact is about this ref: the queries bound to it. Every board is on the default ref,
+        # so editing any other ref breaks none of them.
+        try:
+            on_default = ctx.ref == await ctx.store.resolve("")
+        except StoreError as exc:
+            end("validate_model", False, errors=[str(exc)[:200]])
+            return f"Could not read the model: {exc}"
+        saved = await boards.saved_queries() if on_default else []
+        verdict = await workspace.validate(ctx.store, ctx.ref, write, delete, saved=saved)
+        if verdict.kind and verdict.kind not in ("rejected", "broken"):
             end("validate_model", False, errors=[verdict.reason[:200]])
             return verdict.reason
         if not verdict.compiled:

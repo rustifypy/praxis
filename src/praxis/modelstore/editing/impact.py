@@ -37,7 +37,8 @@ class Impact:
                     f"- {item.kind} {item.title!r} ({item.where}) reads {member}, which this "
                     f"model no longer serves{f' — closest: {hint}' if hint else ''}"
                 )
-        return f"{len(self.broken)} saved queries would break:\n" + "\n".join(lines)
+        many = "saved queries would" if len(self.broken) != 1 else "saved query would"
+        return f"{len(self.broken)} {many} break:\n" + "\n".join(lines)
 
 
 def missing_members(query: dict, catalog: Catalog) -> tuple[list[str], dict[str, list[str]]]:
@@ -53,7 +54,7 @@ def missing_members(query: dict, catalog: Catalog) -> tuple[list[str], dict[str,
         return [], {}
 
 
-def check(catalog: Catalog, saved: list[dict]) -> Impact:
+def check(catalog: Catalog, saved: list[dict], before: Catalog | None = None) -> Impact:
     """Which of `saved` reads a member this catalog no longer serves.
 
     The queries are passed in rather than read, and that is the whole arrangement: they live in
@@ -61,13 +62,19 @@ def check(catalog: Catalog, saved: list[dict]) -> Impact:
     the semantic layer. `test_layering.FORBIDDEN` is what keeps it that way. Each entry is
     `{kind, where, title, query}` — see `core.boards.saved_queries`.
 
-    Deliberately not a diff of main's members against the ref's: "is what this tile reads still
-    here" catches breakage whatever caused it — a renamed view, a changed alias, an include
+    Deliberately not a diff of one model's members against another's: "is what this tile reads
+    still here" catches breakage whatever caused it — a renamed view, a changed alias, an include
     quietly dropped.
+
+    With `before`, only what is **newly** broken: a query already broken against the model being
+    replaced is not this change's doing, and refusing a save over it would block every save of a
+    ref until someone fixed a tile.
     """
     impact = Impact(checked=len(saved))
     for entry in saved:
         absent, nearest = missing_members(entry["query"], catalog)
+        if absent and before is not None and missing_members(entry["query"], before)[0]:
+            continue
         if absent:
             impact.broken.append(
                 Broken(entry["kind"], entry["where"], entry["title"], absent, nearest)

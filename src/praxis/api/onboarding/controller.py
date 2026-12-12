@@ -106,11 +106,19 @@ async def start(app, stage: str, schema_name: str, tables: list[str] | None) -> 
             with contextlib.suppress(StoreError):
                 async with await open_store(timeout=ADMIN_TIMEOUT_S) as store:
                     await workspace.sweep(store)
+            # The build's ref, resolved once and recorded, so deleting it is refused while the
+            # build runs and a default moved meanwhile does not split the build across two refs.
+            try:
+                async with await open_store(timeout=ADMIN_TIMEOUT_S) as store:
+                    job.ref = await store.resolve("")
+            except StoreError as exc:
+                raise StepFailed(str(exc)) from None
             result = await modelgen.steps.action(
                 stage,
                 schema=schema_name,
                 tables=tables,
                 report=lambda name, payload: runner.emit("progress", step=name, **payload),
+                ref=job.ref,
             )
         except StepFailed as exc:
             # Cube's own refusal is in the message; there are no container logs to add, since

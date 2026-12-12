@@ -55,6 +55,8 @@ class Job:
     done: bool = False
     error: str = ""
     current: str = ""
+    # The ref a build writes, so deleting that ref can be refused while it runs.
+    ref: str = ""
     cancel: asyncio.Event = field(default_factory=asyncio.Event)
     watchers: set[asyncio.Queue] = field(default_factory=set)
     task: asyncio.Task | None = None

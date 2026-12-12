@@ -62,7 +62,7 @@ ask the model editor's assistant for descriptions and views instead.
 | **Build views** | Builds **views**: clean, joined surfaces for questions, grouped into folders |
 
 The AI returns **decisions**, never files. The portal writes the files, and **Cube is the
-judge**: each build goes to a temporary branch first, and only if Cube compiles it does it
+judge**: each build goes to a throwaway ref first, and only if Cube compiles it does it
 replace what is served. If Cube refuses, the message says what failed and *nothing was replaced*.
 
 ## The words

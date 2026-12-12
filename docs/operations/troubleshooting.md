@@ -25,7 +25,7 @@ Find the words you see, then read the fix.
 | `… answered, but not as the model store` (or sandbox) | Another program is on that port, or the two addresses are swapped | Check which address is which |
 | `the store rejected the portal's token — this deployment was run from a file rendered for a different connection` | The services were started from an old compose file | Download the file again and `docker compose up -d` |
 | `Cube is not ready behind the store` | Cube is still compiling, or cannot reach Cube Store or the warehouse | `docker compose logs cube-api` |
-| `the model store has nothing published to main yet` | Normal before the first model is built | Run the four build steps |
+| `the model store has nothing saved to main yet` | Normal before the first model is built | Run the four build steps |
 | `this sandbox speaks contract … and the portal expects 1` | Sandbox image does not match the portal | Re-run it from a freshly downloaded file |
 
 A wrong **warehouse password** passes every connection check. It shows up at **Read tables**,
@@ -42,7 +42,12 @@ A database on the same machine as Docker is `host.docker.internal`, not `localho
 | `schema '…' has not been read` | Building cubes before reading tables | Run **Read tables** first |
 | Cube reports zero cubes | A stray `.yml` outside `cubes/`/`views/` — Cube compiles every YAML under the model | The editor refuses such paths; remove any added by hand |
 | `ambiguous column` once a join is involved | A multi-column `sql:` expression without `{CUBE}.` | Qualify each column with `{CUBE}.` |
-| A merge refused because it would break dashboard tiles | The change removes or renames members a saved tile uses | Fix the tiles, or merge with force |
+| A save offered as **Save anyway** because it would break dashboard tiles | The change removes or renames members a saved tile uses | Fix the tiles, or save anyway |
+| `… changed since you opened it` (409) | Someone saved the ref, or a build rewrote it, after the draft was opened | Your edit is kept: copy what you need, **Discard**, and re-apply it |
+| `… is busy` (409) | Another save of the same ref is in progress | Try again in a moment |
+| `ref '…' does not exist` (410) | The ref was deleted, or the default pointed at a ref the store no longer has | Pick another ref; the default falls back to `main` |
+| `the model store … answered 405` | The store image is older than the portal (before 0.2.0 it had no whole-model save) | Move `MODELSTORE_IMAGE`, download the file again, `docker compose up -d` |
+| The store exits at startup with `repo.git` in the message | A volume from a store before 0.2.0 | See [Upgrading](upgrading.md#020-the-store-drops-git) |
 
 ## Asking questions
 

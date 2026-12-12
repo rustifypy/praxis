@@ -1,11 +1,11 @@
 import asyncio
 from copy import deepcopy
-from dataclasses import dataclass, field
 
 import yaml
 
-from ...core.deployment import MAIN
-from ..client import Bound, StoreError, open_store, throwaway
+from ..client import Bound, ModelStore, StoreError, open_store
+from ..editing import drafts, refs
+from ..editing.refs import Validation
 from ..schema import CubeQuery
 from .decide import CubeDecision, Enrichment, MeasureDecision, ViewDecision, exposed_members
 
@@ -15,18 +15,7 @@ COMPILE_TIMEOUT_S = 90.0
 NO_MATCH = "__praxis_probe_no_match__"
 
 
-@dataclass
-class Validation:
-    compiled: bool = False
-    compile_error: str = ""
-    entities: list[str] = field(default_factory=list)
-    member_errors: dict[str, str] = field(default_factory=dict)
-    # The throwaway ref a rejected model was kept at, so the YAML Cube refused can be read.
-    rejected_at: str = ""
-
-    @property
-    def ok(self) -> bool:
-        return self.compiled and not self.member_errors
+__all__ = ["Validation", "build_files", "check", "install"]
 
 
 # --- decisions to YAML ------------------------------------------------------
@@ -127,38 +116,44 @@ def build_files(bodies: dict[str, dict], enrichment: Enrichment | None = None) -
 async def install(
     files: dict[str, str],
     *,
+    ref: str,
     members: bool = True,
     every_measure: bool = False,
     enrichment: Enrichment | None = None,
-    ref: str = MAIN,
-    message: str = "rebuild",
 ) -> Validation:
-    # What makes a rebuild non-destructive: one Cube serves every ref at once, so the model is
-    # checked on a throwaway ref without taking anything down, and a model Cube refuses is a ref
-    # kept to read rather than YAML that has already replaced a working model. A fresh name per
-    # build, so the sweep (`workspace.sweep`) is what limits how many are kept.
-    checked = throwaway("check")
-    async with await open_store() as store:
-        await store.create_ref(checked, ref)
-        await store.replace(checked, files, f"{message} — check")
+    """Replace `ref`'s model with `files`, through `refs.save`: compiled and probed on a check
+    ref first, and saved only if Cube compiles it.
 
-        validation = await check(
-            every_measure=every_measure, members=members, enrichment=enrichment, ref=checked
+    Member errors are not fatal, so compilation alone decides whether this lands: a model that
+    compiles with fewer measures beats one that breaks at query time. A model Cube refuses is
+    kept at its check ref, read-only, and `rejected_at` names it.
+
+    A build waits for the ref's lock rather than being refused. Afterwards a clean draft of the
+    ref is re-read; a dirty one is left stale, so its edits are refused at Save rather than
+    silently written over what the build installed.
+    """
+
+    async def probed(_store: ModelStore, at: str) -> Validation:
+        return await check(
+            every_measure=every_measure, members=members, enrichment=enrichment, ref=at
         )
-        # Member errors are not fatal, so compilation alone decides whether this lands: a
-        # model that compiles with fewer measures beats one that breaks at query time.
-        if not validation.compiled:
-            validation.rejected_at = checked
-            return validation
 
-        await store.merge(checked, ref)
-        try:
-            await store.delete_ref(checked)
-        except StoreError:
-            # The model has landed, so raising here would report a rebuild that worked as a
-            # step that failed.
-            pass
-    return validation
+    def follow(rev: int) -> None:
+        if drafts.exists(ref) and not drafts.changes(ref).dirty:
+            drafts.sync(ref, files, rev)
+
+    async with await open_store() as store:
+        landed = await refs.save(
+            store,
+            ref,
+            files,
+            if_rev=None,
+            check=probed,
+            keep_rejected=True,
+            after=follow,
+            wait=True,
+        )
+    return landed.validation
 
 
 async def check(
@@ -166,7 +161,8 @@ async def check(
     every_measure: bool = False,
     members: bool = True,
     enrichment: Enrichment | None = None,
-    ref: str = MAIN,
+    *,
+    ref: str,
 ) -> Validation:
     # Compile errors from /v1/meta, then queries through /v1/sql.
     try:

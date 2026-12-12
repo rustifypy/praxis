@@ -1,6 +1,6 @@
 /**
  * The model's files in its only two groups, `cubes/` and `views/`. A solid dot is unsaved text; a
- * hollow one is saved to the draft but not yet published.
+ * hollow one is in the draft but not yet saved to the ref.
  */
 
 import { Badge } from "./Badge";
@@ -18,7 +18,7 @@ export function FileTree({
   files: string[];
   open: string;
   unsaved: Set<string>;
-  /** Saved to the draft, not yet published. */
+  /** In the draft, not yet saved to the ref. */
   dirty: Set<string>;
   onOpen: (path: string) => void;
   onNew: () => void;

@@ -95,12 +95,20 @@ async def test_reading_sees_what_is_staged_and_not_what_is_committed(store):
 # --- proposing ----------------------------------------------------------------
 
 
-async def test_proposing_on_main_is_refused(store):
-    """Not a UI rule — main is what the pipeline generates, and a tool call bypasses the UI."""
+async def test_main_is_proposed_to_like_any_ref(store):
+    """Every ref is editable now, main included; a proposal still writes nothing."""
     propose = named(tools.build_editor_tools(tools.EditContext(store, MAIN)), "propose_model_file")
     out = await propose.ainvoke({"path": "views/sales.yml", "text": "views: []\n"})
-    assert "create a branch" in out
-    assert store.commits == []
+    assert "Proposed views/sales.yml" in out
+    assert store.puts == []
+
+
+async def test_a_throwaway_is_never_proposed_to(store):
+    store.refs["check-1a2b3c4d"] = {}
+    ctx = tools.EditContext(store, "check-1a2b3c4d")
+    propose = named(tools.build_editor_tools(ctx), "propose_model_file")
+    out = await propose.ainvoke({"path": "views/sales.yml", "text": "views: []\n"})
+    assert "no ref named" in out
 
 
 async def test_a_proposal_that_breaks_a_cube_is_refused_with_the_reason(ctx):
@@ -123,7 +131,7 @@ async def test_an_allowed_proposal_is_staged_and_nothing_is_committed(ctx, store
     assert ctx.staged == {"cubes/album.yml": described}
     # The whole point of the change: the ref is exactly as it was.
     assert store.refs["edit"]["cubes/album.yml"] == dumped(ALBUM)
-    assert store.commits == []
+    assert store.puts == []
 
 
 async def test_a_second_proposal_builds_on_the_first(ctx):

@@ -6,7 +6,7 @@ import pytest
 from praxis.core.config import settings
 from praxis.core.deployment import MAIN, Deployment
 from praxis.modelstore.catalog import Catalog
-from praxis.modelstore.client import CompileResult, LoadResult, Ref, StoreError
+from praxis.modelstore.client import CompileResult, LoadResult, ModelStore, Put, Ref, StoreError
 from praxis.modelstore.schema import CubeQuery
 
 
@@ -23,6 +23,18 @@ def scratch_data_dir(monkeypatch, tmp_path_factory):
     """
     monkeypatch.setattr(settings, "data_dir", str(tmp_path_factory.mktemp("data")))
     monkeypatch.setattr(settings, "agents_dir", str(tmp_path_factory.mktemp("agents")))
+
+
+@pytest.fixture(autouse=True)
+def fresh_process_state():
+    """The client's caches and the save locks are the process's, so one test's catalog or held
+    lock must not reach the next."""
+    from praxis.modelstore import client
+    from praxis.modelstore.editing import refs
+
+    client._FILES.clear()
+    client._CATALOGS.clear()
+    refs._LOCKS.clear()
 
 
 @pytest.fixture
@@ -167,9 +179,7 @@ class Refs(dict):
         return [
             Ref(
                 name=name,
-                sha="",
                 rev=self._store.revs.get(name, 1),
-                dirty=False,
                 last_touch=self._store.touched.get(name),
             )
             for name in self
@@ -177,78 +187,92 @@ class Refs(dict):
 
 
 class FakeStore:
-    """Refs as dicts of path -> text. `edit` is the only mutation, as it is on the real one.
+    """Refs as dicts of path -> text, with the real store's rules: `put_model` replaces a ref
+    whole and is the only mutation, `if_rev` is checked, a body equal to the ref makes no new
+    rev, and a deleted ref keeps its rev counter.
 
-    `create_ref` and `delete_ref` are here for `workspace.verify`, which stands up a throwaway
-    ref to compile a change set on. `made` and `dropped` record them, so a test can assert that a
-    verify cleaned up after itself without inspecting `refs` for absence.
+    `refuse` is Cube's error for every compile (empty: it compiles). `served` turns a ref's files
+    into the catalog Cube would serve, for the impact checks; by default nothing. `pointer` is
+    the default ref; None reads `core.refs`, as the real `resolve` does.
+
+    `puts`, `made` and `dropped` record what happened, so a test can assert that a save created
+    and deleted its check ref without inspecting `refs` for absence.
     """
 
     def __init__(self, **refs: dict[str, str]):
         self.refs = Refs(self, {name: dict(files) for name, files in refs.items()})
         self.revs = dict.fromkeys(refs, 1)
-        self.commits: list[str] = []
-        self.made: list[tuple[str, str]] = []
+        self.puts: list[tuple[str, int | None]] = []
+        self.made: list[str] = []
         self.dropped: list[str] = []
         self.touched: dict[str, float] = {}
         self.fail = ""
+        self.refuse = ""
+        self.served = lambda files: Catalog([])
+        self.pointer: str | None = MAIN
 
-    async def files(self, ref: str = MAIN, *, refresh: bool = False) -> dict[str, str]:
+    def _answering(self) -> None:
         if self.fail:
             raise StoreError(self.fail)
-        return dict(self.refs.get(ref) or {})
 
-    async def file(self, path: str, ref: str = MAIN) -> str:
+    async def files(self, ref: str, *, refresh: bool = False) -> dict[str, str]:
+        self._answering()
+        if ref not in self.refs:
+            raise StoreError(f"unknown ref: {ref}", status=404)
+        return dict(self.refs[ref])
+
+    async def file(self, path: str, ref: str) -> str:
         files = self.refs.get(ref) or {}
         if path not in files:
             raise StoreError("no such file", status=404)
         return files[path]
 
-    async def rev(self, ref: str = MAIN) -> int:
-        if self.fail:
-            raise StoreError(self.fail)
+    async def rev(self, ref: str) -> int:
+        self._answering()
         if ref not in self.refs:
             raise StoreError(f"unknown ref: {ref}", status=404)
         return self.revs.get(ref, 1)
 
-    async def edit(self, ref, write=None, delete=None, message="edit model") -> int:
-        if self.fail:
-            raise StoreError(self.fail)
-        self.refs[ref].update(write or {})
-        for path in delete or []:
-            self.refs[ref].pop(path, None)
-        self.commits.append(message)
-        self.revs[ref] = self.revs.get(ref, 1) + 1
-        return self.revs[ref]
+    async def resolve(self, name: str) -> str:
+        if name or self.pointer is None:
+            # The real rules, reading the pointer from `core.refs` when it is not pinned here.
+            return await ModelStore.resolve(self, name)  # type: ignore[arg-type]
+        return self.pointer if self.pointer in self.refs else MAIN
 
-    async def replace(self, ref, files: dict[str, str], message: str) -> int:
+    async def put_model(self, ref: str, files: dict[str, str], *, if_rev: int | None) -> Put:
+        self._answering()
+        exists = ref in self.refs
+        current = self.revs.get(ref, 0) if exists else 0
+        if if_rev is not None and if_rev != current:
+            if if_rev and not exists:
+                raise StoreError(f"unknown ref: {ref}", status=404)
+            raise StoreError(f"{ref} is at rev {current}, not {if_rev}", status=409)
+        self.puts.append((ref, if_rev))
+        if exists and self.refs[ref] == files:
+            return Put(current, changed=False, created=False)
         self.refs[ref] = dict(files)
-        self.commits.append(message)
-        self.revs[ref] = self.revs.get(ref, 1) + 1
-        return self.revs[ref]
+        self.revs[ref] = self.revs.get(ref, 0) + 1
+        if not exists:
+            self.made.append(ref)
+        return Put(self.revs[ref], changed=True, created=not exists)
 
-    async def merge(self, from_ref: str, into: str = MAIN) -> int:
-        if self.fail:
-            raise StoreError(self.fail)
-        self.refs.setdefault(into, {}).update(self.refs.get(from_ref) or {})
-        self.revs[into] = self.revs.get(into, 1) + 1
-        return self.revs[into]
+    async def validate(self, ref: str, *, timeout: float | None = None):
+        self._answering()
+        return (not self.refuse, self.refuse, [] if self.refuse else ["album"])
 
-    async def create_ref(self, name: str, from_ref: str = MAIN) -> str:
-        if self.fail:
-            raise StoreError(self.fail)
-        self.refs[name] = dict(self.refs.get(from_ref) or {})
-        self.revs[name] = 1
-        self.made.append((name, from_ref))
-        return "sha"
+    async def catalog(self, ref: str, *, refresh: bool = False, timeout=None) -> Catalog:
+        self._answering()
+        if ref not in self.refs:
+            raise StoreError(f"unknown ref: {ref}", status=404, where="cube")
+        return self.served(self.refs[ref])
 
     async def delete_ref(self, name: str) -> None:
-        if self.fail:
-            raise StoreError(self.fail)
+        self._answering()
         if name not in self.refs:
-            # 404 is what the real store answers, and `verify` relies on `missing` to tell
+            # 404 is what the real store answers, and a save relies on `missing` to tell
             # "there was nothing to clear" from "it would not go".
-            raise StoreError(f"no such ref: {name!r}", status=404)
+            raise StoreError(f"unknown ref: {name}", status=404)
+        # The rev counter stays, as the store keeps it: a recreated ref continues from it.
         del self.refs[name]
         self.dropped.append(name)
 
@@ -308,7 +332,7 @@ def handing_over(cube):
     """The `state.cube` accessor, handing over a fake. Module-level because the `api` fixture
     itself needs it; a test that wants it asks for the `opening` fixture's sibling below."""
 
-    async def accessor(_app):
+    async def accessor(_app, ref: str = ""):
         return cube
 
     return accessor

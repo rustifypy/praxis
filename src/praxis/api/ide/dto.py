@@ -1,36 +1,52 @@
 """What the editor sends and receives.
 
-`extra="forbid"` on `Draft` and `FileBody` on purpose: a renamed field in the browser fails loudly
-here instead of acting on the default ref, which is main — the one ref nothing may write to.
+`extra="forbid"` on the bodies on purpose: a renamed field in the browser fails loudly here
+instead of acting on a ref nobody meant.
 """
 
-from pydantic import BaseModel, ConfigDict
-
-from ...core.deployment import MAIN
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class NewRef(BaseModel):
+    """A new ref, copied from another. `selection` is what it copies; only "everything" until
+    there are warehouses to choose between."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
     name: str
-    # Which ref the new one starts from. Defaults to main, which is what every branch started
-    # from when this was not a choice — so an older client that omits it gets what it always got.
-    from_ref: str = MAIN
+    label: str = ""
+    description: str = ""
+    # `from`, the word the plan and the form use; a Python keyword, hence the alias.
+    from_ref: str = Field(default="", alias="from")
+    selection: str = "everything"
+
+
+class RefPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = None
+    description: str | None = None
+
+
+class SaveRef(BaseModel):
+    """Save the ref's draft. `force` saves a model that newly breaks saved queries, and
+    overrides nothing else."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    force: bool = False
 
 
 class Message(BaseModel):
-    ref: str = MAIN
+    ref: str
 
 
 class Draft(BaseModel):
-    """Which ref a save, a check, a discard or a publish is about.
-
-    `extra="forbid"` so a renamed field in the browser fails loudly here instead of acting on the
-    default ref.
-    """
+    """Which ref a check or a discard is about."""
 
     model_config = ConfigDict(extra="forbid")
 
     ref: str
-    message: str = "edit model"
     # Discard only. None is the whole draft; a path is one file.
     path: str | None = None
 
@@ -42,17 +58,11 @@ class FileBody(BaseModel):
     text: str
 
 
-# --- shared -------------------------------------------------------------------
-
-
-# The kinds are the workspace's; the codes are HTTP's.
-
-
 class Question(BaseModel):
     """One message to the editor agent.
 
-    Nothing about the model travels with it any more: the agent reads the ref's draft, which is
-    where every unpublished edit already lives.
+    Nothing about the model travels with it: the agent reads the ref's draft, which is where
+    every unsaved edit already lives.
     """
 
     question: str
