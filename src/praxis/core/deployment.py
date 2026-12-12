@@ -114,7 +114,7 @@ async def save_state(patched: dict) -> None:
 
 # --- what the running deployment has not been told yet -------------------------
 #
-# `pending_apply` is `{key: {since, removed}}`. A key is added there when its credentials change
+# `pending_apply` is `{key: {since, removed}}`. A key is added there when its settings change
 # (`since`) or it is removed (`removed`); whether a `since` is still owed is derived on read, from
 # the warehouse's last check, so clearing never has to write.
 
@@ -146,7 +146,7 @@ def pending(state: dict, checks: dict[str, dict]) -> dict[str, dict]:
     """Which keys the running deployment still owes, from `state` and each key's last check.
 
     A `since` is settled by a check that passed and started after it: that check reached the
-    warehouse through the running Cube, so the running Cube has the credentials."""
+    warehouse through the running Cube, so the running Cube has its settings."""
     owed = {}
     for key, entry in (state.get("pending_apply") or {}).items():
         if entry.get("removed"):

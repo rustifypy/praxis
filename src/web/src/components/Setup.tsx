@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 
 import * as api from "../warehouses";
 import * as deploymentApi from "../deployment";
-import type { DeploymentRow, Reached, Service } from "../deployment";
+import type { DeploymentRow, EnvName, Reached, Service } from "../deployment";
 import type { JobState } from "../warehouses";
 import { Button } from "./Button";
+import { EnvFile } from "./EnvFile";
 import { WarehouseForm, warehouseName } from "./WarehouseForm";
 import { BuildModel } from "./BuildModel";
 import { Icon } from "./Icon";
@@ -62,6 +63,7 @@ export function Setup({
               blurb="Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it."
               placeholder="http://localhost:8000"
               stored={source.store_url}
+              env={source.env_names}
               onSaved={async () => {
                 // The file just run declares the warehouse, so a check that passes is what
                 // records it as applied. One that fails says why when the tables are read.
@@ -152,12 +154,15 @@ function Handover({
   blurb,
   placeholder,
   stored,
+  env = [],
   onSaved,
 }: {
   service: Service;
   blurb: string;
   placeholder: string;
   stored: string;
+  /** What the `.env` beside the file must hold; only the semantic layer has one. */
+  env?: EnvName[];
   onSaved: () => void | Promise<void>;
 }) {
   const [url, setUrl] = useState(stored);
@@ -195,12 +200,17 @@ function Handover({
         </a>
         <span className="stage-hint">
           {service === "semantic"
-            ? "It holds your warehouse password and this deployment's secrets. Treat it the way you would any credentials file — and keep it, since editing it later is how you change what this runs on."
+            ? "It holds this deployment's own secrets, and names your warehouse password without holding it. Treat it as a credentials file, and keep it: a later change is a fresh download over it."
             : "It holds the token this portal uses to reach the sandbox, and nothing else — not your warehouse password, and nothing that can sign a Cube token. Keep it, since editing it later is how you change its limits."}
         </span>
       </div>
 
-      <p>Save it anywhere, then in that directory — nothing else needs to be there:</p>
+      <EnvFile names={env} />
+
+      <p>
+        Save {env.length ? "both in one directory" : "it anywhere"}, then in that directory —
+        nothing else needs to be there:
+      </p>
       <pre className="deploy-cmd">docker compose up -d</pre>
 
       <label className="setup-url">

@@ -4,7 +4,7 @@
 
 | Secret | Lives in | Who uses it |
 |---|---|---|
-| Warehouse credentials | `praxis.db` (`deployment` row), and the semantic compose file | Cube only |
+| Warehouse passwords, tokens and keys | the `.env` beside the semantic compose file — **not** `praxis.db` | Cube only |
 | `CUBEJS_API_SECRET` | `praxis.db`, and the semantic compose file | the model store, to sign Cube JWTs. Never leaves that compose file at run time |
 | Model store token | `praxis.db`, and the semantic compose file | the portal, to call the store |
 | Sandbox token | `praxis.db`, and the sandbox compose file | the portal, to call the sandbox |
@@ -14,14 +14,27 @@
 The three deployment secrets are minted with `secrets.token_urlsafe` when you first connect, and
 leave the portal only inside the compose files you download.
 
+## Warehouse secrets are not kept
+
+A warehouse's password, token or key is never stored by the portal. When you type one, the answer
+shows it once as a line for the `.env` beside the semantic compose file, and the portal keeps
+only the variable's name. The compose file names each one as `${CUBEJS_DS_<KEY>_…}`, so
+`docker compose up` refuses to start, naming the variable, while one is missing from `.env`.
+Everything else about a warehouse — host, port, database, user, a CA certificate — is stored, so
+the compose file can always be downloaded again whole.
+
+The value then lives in two places, both yours: the `.env` file, and the `cube-api` container's
+environment (visible to anyone who can run `docker inspect`). Keep the `.env` private and out of
+version control.
+
 ## The database file
 
-`~/.praxis/praxis.db` holds the warehouse credentials **as plaintext JSON**. The portal sets
-it to mode `600` (readable only by you) every time it starts. Keep `DATA_DIR` on a disk you
-trust, and treat a copy of the file as a copy of the password.
+`~/.praxis/praxis.db` holds the deployment's own secrets and the MCP tokens, but no warehouse
+secret. The portal sets it to mode `600` (readable only by you) every time it starts. Keep
+`DATA_DIR` on a disk you trust.
 
-`GET /api/onboarding/deployment/{service}/compose` is the only route that returns credential
-values, and it answers as a download (`Content-Disposition: attachment`).
+`GET /api/onboarding/deployment/{service}/compose` is the only route that returns secret values
+— the deployment's own — and it answers as a download (`Content-Disposition: attachment`).
 
 ## What the agents cannot do
 

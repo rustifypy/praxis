@@ -16,7 +16,7 @@ import re
 import pytest
 import yaml
 
-from praxis.core import deployenv
+from praxis.core import deployenv, warehouses
 from praxis.core.deployment import Deployment
 from praxis.core.warehouses import Warehouse
 
@@ -29,21 +29,26 @@ SHOP = Deployment(
 RETAIL = Warehouse(
     key="retail",
     driver="postgres",
-    credentials={
+    settings={
         "CUBEJS_DB_HOST": "warehouse.internal",
         "CUBEJS_DB_NAME": "shop",
         "CUBEJS_DB_USER": "praxis",
-        "CUBEJS_DB_PASS": "hunter2",
     },
+    secrets=["CUBEJS_DB_PASS"],
 )
+
+# How the hand-over names a secret: a variable the `.env` beside it must supply.
+FROM_ENV = re.compile(r"\$\{(CUBEJS_DS_[A-Z0-9_]+):\?add \1 to the \.env beside this file\}")
 
 
 def semantic(*rows: Warehouse, deployment: Deployment = SHOP) -> str:
     return deployenv.semantic(deployment, list(rows) or [RETAIL])
 
 
-def one(driver: str, **credentials: str) -> Warehouse:
-    return Warehouse(key="wh", driver=driver, credentials=credentials)
+def one(driver: str, **values: str) -> Warehouse:
+    """A warehouse as the add route stores it: secret values dropped, their names kept."""
+    settings, secrets = warehouses.split(values)
+    return Warehouse(key="wh", driver=driver, settings=settings, secrets=sorted(secrets))
 
 
 def cube_env(text: str) -> dict:
@@ -73,10 +78,13 @@ def test_no_variable_survives_the_render():
     at `up` with compose's message about an environment nobody was told to set.
 
     A literal `$` may appear, but only doubled — compose interpolates the whole file after
-    parsing it, config content included, so a single one is a variable nobody set."""
+    parsing it, config content included, so a single one is a variable nobody set. The one
+    variable left is a secret's, read from the `.env`, and each says so when it is missing."""
     for text in (semantic(), deployenv.sandbox(SHOP)):
-        assert "${" not in text
-        assert "$" not in text.replace("$$", "")
+        rest = FROM_ENV.sub("", text)
+        assert "${" not in rest
+        assert "$" not in rest.replace("$$", "")
+    assert FROM_ENV.findall(semantic()) == ["CUBEJS_DS_RETAIL_DB_PASS"]
 
 
 def test_the_file_is_self_contained():
@@ -97,14 +105,52 @@ def test_every_secret_the_semantic_layer_needs_is_there():
 
 
 def test_each_warehouse_is_passed_through_whole_under_its_key():
-    """Including the password — this is the one place values leave the process, because nothing
-    can start the deployment without them. Every variable carries the key, which is Cube's own
-    rule for a data source's settings."""
+    """Every variable carries the key, which is Cube's own rule for a data source's settings.
+    The password is there by name only: its value is in the `.env`, never in this file."""
     env = settings_in(semantic())
     assert env["CUBEJS_DS_RETAIL_DB_TYPE"] == "postgres"
-    assert env["CUBEJS_DS_RETAIL_DB_PASS"] == "hunter2"
     assert env["CUBEJS_DS_RETAIL_DB_NAME"] == "shop"
+    assert FROM_ENV.fullmatch(env["CUBEJS_DS_RETAIL_DB_PASS"])
     assert "CUBEJS_DB_PASS" not in env, "an undecorated password reaches no data source"
+
+
+def test_no_secret_value_is_ever_in_the_file():
+    """What was typed into a secret field is split off before anything is stored, so the
+    hand-over cannot hold it: it names the variable, and `env_names` lists what to supply."""
+    found = one("snowflake", CUBEJS_DB_USER="me", CUBEJS_DB_PASS="hunter2", CUBEJS_DB_NAME="d")
+    assert found.secrets == ["CUBEJS_DB_PASS"]
+    assert "hunter2" not in semantic(found)
+    assert deployenv.env_names([found]) == [
+        {"name": "CUBEJS_DS_WH_DB_PASS", "key": "wh", "setting": "CUBEJS_DB_PASS"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CUBEJS_DB_PASS",
+        "CUBEJS_AWS_SECRET",
+        "CUBEJS_DB_DATABRICKS_TOKEN",
+        "CUBEJS_DB_DUCKDB_MOTHERDUCK_TOKEN",
+        "CUBEJS_DB_BQ_CREDENTIALS",
+        "CUBEJS_DB_SNOWFLAKE_PRIVATE_KEY",
+    ],
+)
+def test_every_secret_field_in_the_form_is_kept_out_of_the_store(name):
+    settings, secrets = warehouses.split({name: "x", "CUBEJS_DB_HOST": "h"})
+    assert secrets == {name: "x"} and settings == {"CUBEJS_DB_HOST": "h"}
+
+
+def test_an_env_line_reaches_the_deployment_as_typed():
+    """Compose reads `.env` too: single quotes are literal, `$` and `#` included. A value
+    holding a single quote is double-quoted, where `\\`, `\\"` and `$$` are its escapes."""
+    assert (
+        deployenv.env_line("wh", "CUBEJS_DB_PASS", 'p$ss#w"d') == "CUBEJS_DS_WH_DB_PASS='p$ss#w\"d'"
+    )
+    assert (
+        deployenv.env_line("wh", "CUBEJS_DB_PASS", "it's $1 \\")
+        == 'CUBEJS_DS_WH_DB_PASS="it\'s $$1 \\\\"'
+    )
 
 
 def test_default_is_declared_by_type_alone():
@@ -122,7 +168,7 @@ def test_with_no_warehouse_the_file_still_renders():
 
 
 def test_two_warehouses_are_two_data_sources():
-    crm = Warehouse(key="crm", driver="mysql", credentials={"CUBEJS_DB_HOST": "crm.internal"})
+    crm = Warehouse(key="crm", driver="mysql", settings={"CUBEJS_DB_HOST": "crm.internal"})
     env = settings_in(semantic(RETAIL, crm))
     assert env["CUBEJS_DATASOURCES"] == "default,retail,crm"
     assert env["CUBEJS_DS_CRM_DB_TYPE"] == "mysql"
@@ -233,32 +279,23 @@ def test_a_missing_required_value_is_refused_rather_than_rendered():
     assert "MODELSTORE_SERVICE_TOKEN" in str(caught.value) or "API_SECRET" in str(caught.value)
 
 
-def test_a_pasted_key_and_a_pasted_certificate_survive_the_file():
-    """Both are text someone pastes, because the deployment reading them may not be on this
-    machine and a file path would name a file it cannot see. Neither is a YAML scalar: a key
-    file starts with `{`, which bare would parse as a YAML mapping, and a certificate is several
-    lines, which bare is not a value at all. So this asserts through a real YAML parse."""
+def test_a_pasted_certificate_survives_the_file():
+    """It is pasted, because the deployment reading it may not be on this machine and a file
+    path would name a file it cannot see, and it is several lines, which bare is not a YAML
+    value at all. So this asserts through a real YAML parse. A certificate is public, so it is
+    a setting; a key file is a secret and goes to the `.env`."""
     certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
-    env = cube_env(
-        semantic(
-            one(
-                "bigquery",
-                CUBEJS_DB_BQ_CREDENTIALS='{"type": "service_account", "project_id": "acme"}',
-                CUBEJS_DB_SSL_CA=certificate,
-            )
-        )
-    )
-    assert json.loads(env["CUBEJS_DS_WH_DB_BQ_CREDENTIALS"])["project_id"] == "acme"
+    env = cube_env(semantic(one("postgres", CUBEJS_DB_SSL_CA=certificate)))
     assert env["CUBEJS_DS_WH_DB_SSL_CA"] == certificate, "the certificate lost its line breaks"
 
 
-def test_a_dollar_sign_in_a_password_reaches_the_deployment_whole():
+def test_a_dollar_sign_in_a_setting_reaches_the_deployment_whole():
     """Compose interpolates its own variables *after* parsing the YAML, so `$` doubles on the
-    way out: unescaped, `pa$sword` would arrive as `pa` plus a warning about an environment
+    way out: unescaped, `sa$les` would arrive as `sa` plus a warning about an environment
     nobody was asked to set."""
-    written = cube_env(semantic(one("postgres", CUBEJS_DB_PASS="pa$sword")))["CUBEJS_DS_WH_DB_PASS"]
-    assert written == "pa$$sword", "compose will eat the rest of this value"
-    assert written.replace("$$", "$") == "pa$sword", "what the container ends up with"
+    written = cube_env(semantic(one("postgres", CUBEJS_DB_NAME="sa$les")))["CUBEJS_DS_WH_DB_NAME"]
+    assert written == "sa$$les", "compose will eat the rest of this value"
+    assert written.replace("$$", "$") == "sa$les", "what the container ends up with"
 
 
 def test_what_a_warehouse_cannot_connect_without_is_answered_in_words():
@@ -296,8 +333,8 @@ def test_a_warehouse_the_portal_does_not_know_renders_the_same():
 
 
 def test_cube_keys_its_compiled_model_on_the_snapshot_ctime_too():
-    """The store restarts a deleted ref's revs at 1, so `ref@rev` alone would serve a
-    recreated ref the old model out of Cube's cache. The snapshot's ctime tells the two apart."""
+    """A ref recreated after its rev file was swept starts again at 1, so `ref@rev` alone would
+    serve it the old model out of Cube's cache. The snapshot's ctime tells the two apart."""
     from praxis.core.deployenv import CUBE_CONFIG
 
     assert 'return f"{ref}@{snap.name}@{snap.stat().st_ctime_ns}"' in CUBE_CONFIG

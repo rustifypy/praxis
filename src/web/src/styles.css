@@ -6860,3 +6860,26 @@ textarea {
   font-size: var(--text-2xs);
   overflow-wrap: anywhere;
 }
+
+/* The `.env` a hand-over names its secrets from: the lines, with Copy beside them. */
+.env-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.env-file p {
+  margin: 0;
+}
+
+.env-file-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.env-file-body .deploy-cmd {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}

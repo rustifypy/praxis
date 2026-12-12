@@ -4,7 +4,7 @@
  */
 
 import { json } from "./api";
-import type { DeploymentRow } from "./deployment";
+import { remember, type DeploymentRow } from "./deployment";
 
 export type StepName = "cubes" | "describe" | "views";
 
@@ -49,7 +49,10 @@ export interface WarehouseRow {
   label: string;
   description: string;
   driver: string;
-  credential_keys: string[];
+  /** Names of the settings that are set; a secret's value is in the `.env`, never here. */
+  set_keys: string[];
+  /** Which of those are secrets: kept in the `.env` beside the hand-over, not by the portal. */
+  secret_keys: string[];
   /** Half removed: its folders or its row are still there. Retrying finishes it. */
   removing: boolean;
   /** Its cubes have been built at least once, which fixes its driver. */
@@ -133,18 +136,24 @@ export interface NewWarehouse {
 
 /** Store a warehouse's settings; the first one mints the deployment's secrets. **Starts
  *  nothing**: the running deployment learns of it when the hand-over is run again. */
-export const addWarehouse = (body: NewWarehouse) =>
-  post("/api/onboarding/warehouses", body) as Promise<DeploymentRow>;
+export async function addWarehouse(body: NewWarehouse): Promise<DeploymentRow> {
+  const row = (await post("/api/onboarding/warehouses", body)) as DeploymentRow & { env: string[] };
+  remember(row.env);
+  return row;
+}
 
 /** A blank value keeps what is stored. A changed setting is owed a re-run of the hand-over. */
-export const editWarehouse = (
+export async function editWarehouse(
   key: string,
   body: { label?: string; description?: string; values?: Record<string, string> },
-) =>
-  json<DeploymentRow>(`/api/onboarding/warehouses/${encodeURIComponent(key)}`, {
-    method: "PATCH",
-    body: JSON.stringify(body),
-  });
+): Promise<DeploymentRow> {
+  const row = await json<DeploymentRow & { env: string[] }>(
+    `/api/onboarding/warehouses/${encodeURIComponent(key)}`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+  remember(row.env);
+  return row;
+}
 
 /** Whether the running Cube can query the warehouse. Passing settles a pending hand-over. */
 export const checkWarehouse = (key: string) =>

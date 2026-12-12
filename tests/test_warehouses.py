@@ -15,7 +15,7 @@ async def shop():
     await db.create_tables()
     await _deployment.ensure()
     await warehouses.add(
-        Warehouse(key="shop", driver="postgres", label="Shop", credentials={"CUBEJS_DB_NAME": "s"})
+        Warehouse(key="shop", driver="postgres", label="Shop", settings={"CUBEJS_DB_NAME": "s"})
     )
     return "shop"
 
@@ -47,7 +47,7 @@ def test_variables_cube_reads_only_for_every_warehouse_are_refused_on_one():
 async def test_a_row_round_trips_whatever_variables_were_typed(shop):
     found = await warehouses.get(shop)
     assert found is not None
-    assert found.credentials == {"CUBEJS_DB_NAME": "s"}
+    assert found.settings == {"CUBEJS_DB_NAME": "s"}
     assert (found.name, found.driver, found.modelled) == ("Shop", "postgres", False)
 
 

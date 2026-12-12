@@ -1,9 +1,10 @@
 """The onboarding routes, in the order the work happens.
 
 Connecting is **two steps**, and the portal cannot do the middle one: `POST /warehouses` stores a
-warehouse's credentials (minting the deployment's secrets with the first), someone runs the
-compose file the hand-over renders, and `PUT /deployment` receives the addresses and checks each
-before storing. Building the model is what finishes it.
+warehouse's settings (minting the deployment's secrets with the first) and answers its secrets
+once as `.env` lines, someone runs the compose file the hand-over renders beside that `.env`,
+and `PUT /deployment` receives the addresses and checks each before storing.
+Building the model is what finishes it.
 
 Two routers, because the nouns are two: `/deployment` and `/warehouses` are what is deployed,
 `/pipeline` is the model being built out of it.
@@ -58,7 +59,8 @@ async def get_deployment(request: Request) -> dict | None:
 
 @router.get("/deployment/{service}/compose")
 async def compose(service: str) -> Response:
-    """The compose file for one service, credentials included, as a download. No side effects."""
+    """The compose file for one service, the deployment's secrets included, as a download. No
+    side effects."""
     try:
         if service not in SERVICES:
             raise HTTPException(404, f"no such service {service!r} — one of {', '.join(SERVICES)}")
@@ -125,7 +127,10 @@ async def list_warehouses() -> list[dict]:
 @router.post("/warehouses")
 async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
     """Add a warehouse; the first one creates the deployment and mints its secrets. Starts
-    nothing: the running deployment learns of it when the hand-over is run again."""
+    nothing: the running deployment learns of it when the hand-over is run again.
+
+    A password, token or key is not stored: the answer carries it once as `env`, the lines for
+    the `.env` beside the hand-over, and it is forgotten when the request ends."""
     state.idle(request.app)
     key = body.key.strip()
     if refusal := warehouses.valid_key(key):
@@ -144,9 +149,10 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
             409, f"a deployment holds at most {warehouses.MAX_WAREHOUSES} warehouses"
         )
 
-    credentials = controller.envs(body.values)
-    if owed := deployenv.missing(driver, credentials):
+    typed = controller.envs(body.values)
+    if owed := deployenv.missing(driver, typed):
         raise HTTPException(400, f"still needs {', '.join(owed)}")
+    settings, secrets = warehouses.split(typed)
 
     await connection.ensure()
     await warehouses.add(
@@ -155,18 +161,20 @@ async def add_warehouse(body: NewWarehouse, request: Request) -> dict:
             driver=driver,
             label=body.label.strip(),
             description=body.description,
-            credentials=credentials,
+            settings=settings,
+            secrets=sorted(secrets),
         )
     )
     await connection.mark_pending(key)
     state.reloaded(request.app)
-    return await controller.read_view(request)
+    return {**await controller.read_view(request), "env": controller.env_lines(key, secrets)}
 
 
 @router.patch("/warehouses/{key}")
 async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dict:
     """Label, description and settings. A changed setting resets the check and marks the key
-    pending, since the running deployment still has the old one.
+    pending, since the running deployment still has the old one. A typed secret is answered as
+    `env` and not stored, as when adding.
 
     A new driver is a different database: its settings replace the stored ones rather than
     merging, and every step, cached table and check goes with the old one. Refused once the
@@ -175,7 +183,7 @@ async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dic
     found = await controller.found_warehouse(key)
     if found.removing:
         raise HTTPException(409, f"warehouse {key!r} is being removed")
-    credentials = None
+    typed = None
     driver = None
     if body.driver is not None and body.driver.strip() != found.driver:
         if found.modelled:
@@ -186,28 +194,38 @@ async def edit_warehouse(key: str, body: EditWarehouse, request: Request) -> dic
             )
         state.idle(request.app)
         driver = controller.checked_driver(body.driver)
-        credentials = controller.envs(body.values)
-        if owed := deployenv.missing(driver, credentials):
+        typed = controller.envs(body.values)
+        if owed := deployenv.missing(driver, typed):
             raise HTTPException(400, f"still needs {', '.join(owed)}")
     elif body.values:
         state.idle(request.app)
-        credentials = {**found.credentials, **controller.envs(body.values)}
+        typed = controller.envs(body.values)
 
+    settings = secrets = None
+    said: dict[str, str] = {}
+    if typed is not None:
+        stored, said = warehouses.split(typed)
+        if driver is None:  # merged into what is stored
+            settings = {**found.settings, **stored}
+            secrets = sorted({*found.secrets, *said})
+        else:  # a different database: what was stored goes
+            settings, secrets = stored, sorted(said)
     await warehouses.update(
         key,
         label=body.label.strip() if body.label is not None else None,
         description=body.description,
         driver=driver,
-        credentials=credentials,
+        settings=settings,
+        secrets=secrets,
     )
     if driver is not None:
         await warehouses.reset(key)
-    elif credentials is not None:
+    elif typed is not None:
         await warehouses.forget_check(key)
-    if credentials is not None:
+    if typed is not None:
         await connection.mark_pending(key)
     state.reloaded(request.app)
-    return await controller.read_view(request)
+    return {**await controller.read_view(request), "env": controller.env_lines(key, said)}
 
 
 @router.delete("/warehouses/{key}")

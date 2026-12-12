@@ -69,6 +69,16 @@
   "deployment: a warehouse added": {
     "default_ref": "",
     "deployed": false,
+    "env": [
+      "CUBEJS_DS_CHINOOK_DB_PASS='chinook'"
+    ],
+    "env_names": [
+      {
+        "key": "chinook",
+        "name": "CUBEJS_DS_CHINOOK_DB_PASS",
+        "setting": "CUBEJS_DB_PASS"
+      }
+    ],
     "health": {
       "detail": "",
       "ok": false,
@@ -90,13 +100,6 @@
     "warehouses": [
       {
         "built_on": "",
-        "credential_keys": [
-          "CUBEJS_DB_HOST",
-          "CUBEJS_DB_NAME",
-          "CUBEJS_DB_PASS",
-          "CUBEJS_DB_PORT",
-          "CUBEJS_DB_USER"
-        ],
         "cubes": [],
         "description": "Music store",
         "driver": "postgres",
@@ -106,6 +109,16 @@
         "modelled": false,
         "refs": [],
         "removing": false,
+        "secret_keys": [
+          "CUBEJS_DB_PASS"
+        ],
+        "set_keys": [
+          "CUBEJS_DB_HOST",
+          "CUBEJS_DB_NAME",
+          "CUBEJS_DB_PASS",
+          "CUBEJS_DB_PORT",
+          "CUBEJS_DB_USER"
+        ],
         "steps": {},
         "views": []
       }
@@ -115,6 +128,13 @@
   "deployment: read back": {
     "default_ref": "",
     "deployed": false,
+    "env_names": [
+      {
+        "key": "chinook",
+        "name": "CUBEJS_DS_CHINOOK_DB_PASS",
+        "setting": "CUBEJS_DB_PASS"
+      }
+    ],
     "health": {
       "detail": "",
       "ok": false,
@@ -136,13 +156,6 @@
     "warehouses": [
       {
         "built_on": "",
-        "credential_keys": [
-          "CUBEJS_DB_HOST",
-          "CUBEJS_DB_NAME",
-          "CUBEJS_DB_PASS",
-          "CUBEJS_DB_PORT",
-          "CUBEJS_DB_USER"
-        ],
         "cubes": [],
         "description": "Music store",
         "driver": "postgres",
@@ -152,6 +165,16 @@
         "modelled": false,
         "refs": [],
         "removing": false,
+        "secret_keys": [
+          "CUBEJS_DB_PASS"
+        ],
+        "set_keys": [
+          "CUBEJS_DB_HOST",
+          "CUBEJS_DB_NAME",
+          "CUBEJS_DB_PASS",
+          "CUBEJS_DB_PORT",
+          "CUBEJS_DB_USER"
+        ],
         "steps": {},
         "views": []
       }
@@ -667,13 +690,6 @@
   "warehouses: listed": [
     {
       "built_on": "",
-      "credential_keys": [
-        "CUBEJS_DB_HOST",
-        "CUBEJS_DB_NAME",
-        "CUBEJS_DB_PASS",
-        "CUBEJS_DB_PORT",
-        "CUBEJS_DB_USER"
-      ],
       "cubes": [],
       "description": "Music store",
       "driver": "postgres",
@@ -683,6 +699,16 @@
       "modelled": false,
       "refs": [],
       "removing": false,
+      "secret_keys": [
+        "CUBEJS_DB_PASS"
+      ],
+      "set_keys": [
+        "CUBEJS_DB_HOST",
+        "CUBEJS_DB_NAME",
+        "CUBEJS_DB_PASS",
+        "CUBEJS_DB_PORT",
+        "CUBEJS_DB_USER"
+      ],
       "steps": {},
       "views": []
     }

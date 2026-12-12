@@ -207,8 +207,10 @@ warehouses = Table(
     Column("label", String, nullable=False, default=""),
     Column("description", String, nullable=False, default=""),
     Column("driver", String, nullable=False),
-    # Undecorated `CUBEJS_*` names; the hand-over decorates them with the key.
-    Column("credentials", JSON, nullable=False, default=dict),
+    # Undecorated `CUBEJS_*` names; the hand-over decorates them with the key. `settings` holds
+    # values; `secrets` holds only the names of settings whose values are never stored here.
+    Column("settings", JSON, nullable=False, default=dict),
+    Column("secrets", JSON, nullable=False, default=list),
     Column("removing", Integer, nullable=False, default=0),
     Column("steps", JSON, nullable=False, default=dict),
     Column("state", JSON, nullable=False, default=dict),
@@ -223,7 +225,7 @@ warehouses = Table(
 # Bumped by any change to the tables above. There is no migration, so a file made by another
 # version is refused at startup rather than half-working: `create_all` adds a new table and
 # silently never a new column. Recorded in `PRAGMA user_version`.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class StaleDatabase(RuntimeError):

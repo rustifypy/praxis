@@ -11,6 +11,7 @@ import type { JobState, RemovalPlan, WarehouseRow } from "../warehouses";
 import { Button } from "./Button";
 import { BuildModel } from "./BuildModel";
 import { Confirm } from "./Confirm";
+import { EnvFile } from "./EnvFile";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
 import { ModelEditor } from "./ModelEditor";
@@ -111,6 +112,7 @@ export function DataPage({
               <code>docker compose up -d</code> beside it. A warehouse whose old settings still
               work may test as reachable before then.
             </p>
+            <EnvFile names={source.env_names} />
             <div className="apply-actions">
               <a className="deploy-download" href={deploymentApi.composeUrl("semantic")} download>
                 Download docker-compose.yml

@@ -10,14 +10,16 @@ you tell the portal the address. There are two services, and they share nothing:
 | | The semantic layer | The sandbox |
 |---|---|---|
 | What it is | The model store, Cube and Cube Store | Where the agent runs Python |
-| Holds | Your warehouse credentials | No credential at all |
+| Holds | Your warehouse credentials, its passwords read from your `.env` | No credential at all |
 | Address on this machine | `http://localhost:8000` | `http://localhost:8600` |
 
 ## The semantic layer
 
-1. Click **Download docker-compose.yml**. The file contains your warehouse credentials — keep it
-   private, and do not commit it.
-2. Put it in a folder of its own, and in that folder run:
+1. Click **Download docker-compose.yml**. It holds this deployment's own secrets — keep it
+   private, and do not commit it. It names your warehouse password without holding it.
+2. Put it in a folder of its own, beside a file named `.env` holding the lines the page shows
+   (**Copy** takes them all). Praxis shows a password once, as you typed it, and does not keep
+   it; a line ending in `=` is one already in your `.env`. Then, in that folder, run:
 
     ```bash
     docker compose up -d
@@ -38,7 +40,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 <li class="live"><span class="ui-n">2</span><div class="ui-body">
 <div class="ui-h2">The semantic layer</div>
 <p class="ui-muted">Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it.</p>
-<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds your warehouse password and this deployment's secrets.</span></div>
+<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds this deployment's own secrets, and names your warehouse password without holding it.</span></div>
 <p style="margin-top:10px">Save it anywhere, then in that directory — nothing else needs to be there:</p>
 <div class="ui-code">docker compose up -d</div>
 <label class="ui-field"><span>Its address, as this machine reaches it</span><span class="ui-input focus">http://localhost:8000</span></label>

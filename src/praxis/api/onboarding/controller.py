@@ -1,4 +1,4 @@
-"""Onboarding, from the credentials to a model: the deployment, its warehouses, what answers,
+"""Onboarding, from a warehouse's settings to a model: the deployment, its warehouses, what answers,
 and running one stage as a job.
 
 `start` is the only one that touches `app`, and it has to: a stage is a background job, so the
@@ -216,7 +216,7 @@ async def held_by(rows: list[Warehouse]) -> tuple[dict[str, list[str]], str, str
 
 
 def warehouse_view(found: Warehouse, refs: list[str], files: dict | None) -> dict:
-    """One warehouse as every screen draws it. Every field but the credential values."""
+    """One warehouse as every screen draws it. Names of its settings, never their values."""
     entities = definitions.read(files or {})[0]
     evidenced = evidence.of(entities, found.state, found.key)
     return {
@@ -224,8 +224,10 @@ def warehouse_view(found: Warehouse, refs: list[str], files: dict | None) -> dic
         "label": found.name,
         "description": found.description,
         "driver": found.driver,
-        # Names only, never values, so the edit form can show which fields are set.
-        "credential_keys": sorted(found.credentials),
+        # Names only, so the edit form can show which fields are set. A secret's value is not
+        # stored at all: it is in the `.env` beside the hand-over.
+        "set_keys": sorted({*found.settings, *found.secrets}),
+        "secret_keys": sorted(found.secrets),
         "removing": found.removing,
         "modelled": found.modelled,
         "steps": found.steps,
@@ -276,6 +278,8 @@ async def view(request: Request, deployment: Deployment) -> dict:
             carried, {found.key: found.last_check for found in rows}
         ),
         "warehouses": [warehouse_view(found, holding.get(found.key, []), files) for found in rows],
+        # What the `.env` beside the semantic hand-over must hold. Names only.
+        "env_names": deployenv.env_names(rows),
         "health": probed["health"],
         "store_error": store_error,
         "serving": probed["serving"],
@@ -308,6 +312,11 @@ def envs(values: dict[str, str]) -> dict[str, str]:
             f"{', '.join(refused)} applies to every warehouse at once, so it cannot be set on one",
         )
     return envs
+
+
+def env_lines(key: str, secrets: dict[str, str]) -> list[str]:
+    """What was just typed for the `.env`, said once: nothing keeps it after this answer."""
+    return [deployenv.env_line(key, name, value) for name, value in sorted(secrets.items())]
 
 
 def checked_driver(driver: str) -> str:

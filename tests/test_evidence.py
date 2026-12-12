@@ -14,12 +14,12 @@ from praxis.modelstore.definitions import Definition
 from praxis.modelstore.modelgen import evidence
 from praxis.modelstore.modelgen.evidence import STEPS, onboarded
 
-CREDENTIALS = {"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_PASS": "secret"}
 SHOP = Warehouse(
     key="shop",
     driver="postgres",
     description="Orders.",
-    credentials=CREDENTIALS,
+    settings={"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_HOST": "db.internal"},
+    secrets=["CUBEJS_DB_PASS"],
     state={"ref": "main", "bodies": {}},
 )
 
@@ -123,10 +123,11 @@ def test_a_model_without_a_sandbox_is_not_finished_setup():
 # --- what leaves the process -------------------------------------------------
 
 
-def test_a_warehouse_never_carries_a_credential_value():
+def test_a_warehouse_carries_the_names_of_its_settings_never_their_values():
     body = warehouse_view(SHOP, ["main"], {})
-    assert "secret" not in json.dumps(body)
-    assert body["credential_keys"] == sorted(CREDENTIALS)
+    assert "db.internal" not in json.dumps(body)
+    assert body["set_keys"] == ["CUBEJS_DB_HOST", "CUBEJS_DB_NAME", "CUBEJS_DB_PASS"]
+    assert body["secret_keys"] == ["CUBEJS_DB_PASS"]
     assert (body["built_on"], body["refs"], body["modelled"]) == ("main", ["main"], True)
 
 

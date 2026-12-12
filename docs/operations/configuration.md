@@ -1,9 +1,10 @@
 # Configuration
 
 The portal reads its own settings from `.env` in the directory it is started from (names are
-case-insensitive). These are the portal's settings only. Warehouse credentials, Cube's secret,
-service tokens and service ports are generated into the downloaded compose files and do **not**
-belong here.
+case-insensitive). These are the portal's settings only. Cube's secret, service tokens and
+service ports are generated into the downloaded compose files, and a warehouse password goes into
+the `.env` beside the semantic compose file — a different file from this one. None of them
+belongs here.
 
 !!! note
     `pydantic-settings` reads `.env` into the portal's settings object and puts nothing into the

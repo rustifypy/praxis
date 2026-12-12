@@ -24,7 +24,7 @@ async def recorded() -> dict:
 @pytest.fixture
 async def store():
     await db.create_tables()
-    await warehouses.add(Warehouse(key=KEY, driver="postgres", credentials={"x": "1"}))
+    await warehouses.add(Warehouse(key=KEY, driver="postgres", settings={"x": "1"}))
 
 
 @pytest.fixture(autouse=True)

@@ -1,4 +1,4 @@
-"""What onboarding sends and receives: the credentials, the addresses, and each stage.
+"""What onboarding sends and receives: a warehouse's settings, the addresses, and each stage.
 
 Two of these mirror a shape another tier builds, and the reason is different in each case:
 
@@ -118,7 +118,7 @@ class NewWarehouse(BaseModel):
 
 class EditWarehouse(BaseModel):
     """Every field optional. `values` merge into what is stored, a blank one meaning "keep";
-    a new `driver` replaces the credentials with `values` alone, and is refused once the
+    a new `driver` replaces the stored settings with `values` alone, and is refused once the
     warehouse is modelled."""
 
     label: str | None = None

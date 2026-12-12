@@ -276,7 +276,7 @@ const WAREHOUSES: Warehouse[] = [
         required: true,
         base64: true,
         bad: keyfile,
-        hint: "Paste the whole JSON key file. It is stored and handed over as base64.",
+        hint: "Paste the whole JSON key file. It goes into your .env as base64, and praxis does not keep it.",
       },
       {
         env: "CUBEJS_DB_BQ_LOCATION",
@@ -446,7 +446,8 @@ export function WarehouseForm({
   // overwrite settings the connection does not have.
   const warehouse = WAREHOUSES.find((w) => w.key === driver);
   const fields = warehouse?.fields ?? [];
-  const stored = new Set(editing?.credential_keys ?? []);
+  const stored = new Set(editing?.set_keys ?? []);
+  const inEnv = new Set(editing?.secret_keys ?? []);
 
   // Editing starts blank: the server reads blank as "unchanged" and never sends stored values.
   useEffect(() => {
@@ -537,7 +538,7 @@ export function WarehouseForm({
         <span className="conn-label">
           {field.label}
           {!editing && !field.required && <em>optional</em>}
-          {keep && <em>stored</em>}
+          {keep && <em>{inEnv.has(field.env) ? "in your .env" : "stored"}</em>}
           {/* In the label's row: what sits below the box varies per field. */}
           {field.kind === "secret" && value && (
             <Button
@@ -812,8 +813,8 @@ export function WarehouseForm({
 
       <p className="drawer-blurb">
         {editing
-          ? "The deployment reads these from the file it was started with, so a change here is applied by re-running it from a freshly downloaded one — a container's settings cannot be edited in place."
-          : "These go into the file you run the deployment with, here or on a server."}
+          ? "The deployment reads these from the file it was started with, so a change here is applied by re-running it from a freshly downloaded one — a container's settings cannot be edited in place. A new password or key is shown once, as a line for your .env, and not kept."
+          : "These go into the file you run the deployment with, here or on a server. A password or key goes into a .env beside it instead: it is shown to you once and praxis does not keep it."}
       </p>
 
       {error && <p className="drawer-error">{error}</p>}

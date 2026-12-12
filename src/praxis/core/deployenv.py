@@ -120,7 +120,7 @@ REQUIRED: dict[str, dict[str, str]] = {
 # Where the renderer writes a block rather than a value, so it cannot be a `${...}` scalar:
 # which CUBEJS_DB_* keys a warehouse needs is per-connection, so no fixed set of lines could
 # serve every one of them.
-CREDENTIALS = "# PRAXIS:CREDENTIALS"
+WAREHOUSES = "# PRAXIS:WAREHOUSES"
 
 # Where `platform: linux/amd64` goes when the JDK image is needed, and nothing otherwise.
 CUBE_PLATFORM = "# PRAXIS:CUBE_PLATFORM"
@@ -132,7 +132,7 @@ DEFAULT_TYPE = "postgres"
 
 # Cube's config, shipped as an inline compose config rather than baked into an image of ours —
 # so the hand-over needs no registry but Docker Hub. A block for the same reason as the
-# credentials: it contains a `$` (the anchor in SAFE_REF), and compose interpolates the whole
+# warehouses: it contains a `$` (the anchor in SAFE_REF), and compose interpolates the whole
 # file after parsing it, so every one has to be doubled and the renderer's unresolved-variable
 # guard has to skip it.
 CUBE_PY = "# PRAXIS:CUBE_PY"
@@ -232,7 +232,9 @@ x-cube-env: &cube-env
   CUBEJS_API_SECRET: ${CUBEJS_API_SECRET}
   # Every warehouse, as configured in the portal. Each one's variables carry its key
   # (`CUBEJS_DS_<KEY>_…`), and `default` is declared by type alone because Cube requires it.
-  # PRAXIS:CREDENTIALS
+  # Passwords, tokens and keys are not in this file: each is read from the `.env` beside it,
+  # and `docker compose up` refuses to start while one is missing.
+  # PRAXIS:WAREHOUSES
   CUBEJS_CUBESTORE_HOST: cubestore
   CUBEJS_CUBESTORE_PORT: "3030"
   CUBEJS_DEFAULT_API_SCOPES: meta,data,graphql,sql
@@ -347,7 +349,7 @@ volumes:
 """
 
 
-def missing(driver: str, credentials: dict[str, str]) -> list[str]:
+def missing(driver: str, values: dict[str, str]) -> list[str]:
     """What this warehouse cannot connect without and was not given, in plain words.
 
     Words rather than variable names because the answer becomes a message someone reads. It
@@ -356,9 +358,7 @@ def missing(driver: str, credentials: dict[str, str]) -> list[str]:
     and a guessed requirement would refuse exactly that.
     """
     return [
-        word
-        for key, word in REQUIRED.get(driver, {}).items()
-        if not credentials.get(key, "").strip()
+        word for key, word in REQUIRED.get(driver, {}).items() if not values.get(key, "").strip()
     ]
 
 
@@ -368,16 +368,15 @@ def decorate(key: str, name: str) -> str:
     return f"CUBEJS_DS_{key.upper()}_{name.removeprefix('CUBEJS_')}"
 
 
-def credential_lines(warehouses: list[Warehouse]) -> list[str]:
-    """The environment for every warehouse, each decorated with its key.
+def warehouse_lines(warehouses: list[Warehouse]) -> list[str]:
+    """The environment for every warehouse, each variable decorated with its key.
 
     Every value is quoted, and quoted as JSON because YAML's double-quoted style takes the same
-    escapes: a service-account key is a JSON object, whose bare `{` would parse as a YAML flow
-    mapping, and a certificate is several lines, which is not a scalar at all. Both reach the
-    container intact through `"...\\n..."` — YAML unescapes it and Cube reads real newlines.
-    Then `$` doubles, because compose interpolates its own variables after parsing the YAML, so
-    a password containing one would otherwise arrive truncated with a warning about an
-    environment nobody set."""
+    escapes: a certificate is several lines, which is not a scalar at all, and reaches the
+    container intact through `"...\\n..."`. Then `$` doubles, because compose interpolates its own
+    variables after parsing the YAML, so a value containing one would otherwise arrive
+    truncated. A secret is not a value here but a reference to the `.env`, with `:?` so a
+    missing one stops `up` by name instead of starting a Cube that cannot log in."""
 
     def line(name: str, value: str) -> str:
         return f"{name}: {json.dumps(value).replace('$', '$$')}"
@@ -388,10 +387,38 @@ def credential_lines(warehouses: list[Warehouse]) -> list[str]:
         lines.append(line(decorate(found.key, "CUBEJS_DB_TYPE"), found.driver))
         lines += [
             line(decorate(found.key, name), value)
-            for name, value in found.credentials.items()
+            for name, value in found.settings.items()
             if name != "CUBEJS_DB_TYPE"
         ]
+        for name in found.secrets:
+            env = decorate(found.key, name)
+            lines.append(f"{env}: ${{{env}:?add {env} to the .env beside this file}}")
     return lines
+
+
+def env_names(warehouses: list[Warehouse]) -> list[dict[str, str]]:
+    """Every variable the `.env` beside the semantic hand-over must hold: which warehouse it is
+    for, and which of its settings."""
+    return [
+        {"name": decorate(found.key, name), "key": found.key, "setting": name}
+        for found in warehouses
+        for name in found.secrets
+    ]
+
+
+def env_line(key: str, name: str, value: str) -> str:
+    """One line of that `.env`, for a value just typed and about to be forgotten.
+
+    Single quotes are literal to compose, `$` included. A value holding a single quote is
+    double-quoted instead, where compose reads `\\` and `\\"` as escapes and `$$` as a
+    dollar sign."""
+    env = decorate(key, name)
+    if "'" not in value and "\n" not in value:
+        return f"{env}='{value}'"
+    escaped = (
+        value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "$$").replace("\n", "\\n")
+    )
+    return f'{env}="{escaped}"'
 
 
 def semantic(deployment: Deployment, warehouses: list[Warehouse]) -> str:
@@ -409,7 +436,7 @@ def semantic(deployment: Deployment, warehouses: list[Warehouse]) -> str:
             "CUBE_TIMEOUT_S": f"{CUBE_TIMEOUT_S:.0f}",
         },
         blocks={
-            CREDENTIALS: credential_lines(warehouses),
+            WAREHOUSES: warehouse_lines(warehouses),
             CUBE_PLATFORM: ["platform: linux/amd64"] if jdk else [],
             # Doubled for the same reason, and a block for the same reason: compose interpolates
             # the config's content too, so the `$` anchoring SAFE_REF would arrive as a warning

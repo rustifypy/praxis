@@ -16,6 +16,16 @@ const SERVING_NOTE: Record<Exclude<ServingState, "ok">, string> = {
   empty: "no model yet",
 };
 
+/** A variable the `.env` beside the semantic hand-over must hold: a warehouse's secret, which
+ *  the portal stores by name only. */
+export interface EnvName {
+  name: string;
+  /** The warehouse it belongs to. */
+  key: string;
+  /** Its undecorated setting, e.g. CUBEJS_DB_PASS. */
+  setting: string;
+}
+
 /** Why a key is owed a re-run of the semantic hand-over. */
 export interface Pending {
   since?: number;
@@ -36,6 +46,8 @@ export interface DeploymentRow {
   /** Warehouses changed since the running deployment was last checked against them. */
   pending_apply: Record<string, Pending>;
   warehouses: WarehouseRow[];
+  /** Every variable the semantic `.env` must hold, by name. */
+  env_names: EnvName[];
   health: Reached;
   /** What Cube is serving now, from /v1/meta; `steps` is only what this portal did. */
   serving: { cubes: number; views: string[]; described: number } | null;
@@ -62,8 +74,26 @@ export const deployment = () => json<DeploymentRow | null>("/api/onboarding/depl
 
 export type Service = "semantic" | "sandbox";
 
-/** A download, not a fetch: it carries credentials, which should never land in the DOM. */
+/** A download, not a fetch: it carries the deployment's secrets, which should never land in
+ *  the DOM. */
 export const composeUrl = (service: Service) => `/api/onboarding/deployment/${service}/compose`;
+
+/**
+ * `.env` lines for secrets typed on this page, by variable name. The server answers each once,
+ * when it is typed, and keeps only the name, so this map is the only copy: it lives as long as
+ * the page and is never written anywhere.
+ */
+const said = new Map<string, string>();
+
+export function remember(lines: string[] | undefined) {
+  for (const line of lines ?? []) said.set(line.slice(0, line.indexOf("=")), line);
+}
+
+/** The `.env` for `names`: what was typed here in full, the rest as a name to fill in. */
+export function envText(names: EnvName[]): { text: string; blank: number } {
+  const lines = names.map((n) => said.get(n.name) ?? `${n.name}=`);
+  return { text: lines.join("\n") + "\n", blank: names.filter((n) => !said.has(n.name)).length };
+}
 
 /** Whether a deployment answers — the wizard's check and the health probe share this shape. */
 export interface Reached {

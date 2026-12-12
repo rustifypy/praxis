@@ -404,7 +404,7 @@ the same argument the rail makes about chat versus data.
 
 ## The deployment — the portal runs nothing
 
-The portal holds credentials, mints secrets, renders a compose file per service, and is told where
+The portal holds warehouse settings, mints secrets, renders a compose file per service, and is told where
 things are. It starts nothing — not Cube, the store, the sandbox, or a probe — so it can never
 observe a stop. **Two deployments, sharing nothing:**
 
@@ -436,8 +436,17 @@ copy here, with the store's own `compose.yml` as its reference — they can drif
 deliberately, and `MODELSTORE_IMAGE` is the line to move when the store is upgraded. Pinning is
 the only compatibility control there is: **the store reports no contract**, so `CONTRACT` is the
 sandbox's alone and `reachable.semantic` checks none.
-`GET /api/onboarding/deployment/{service}/compose` is the only route that returns credential *values* (that is
+`GET /api/onboarding/deployment/{service}/compose` is the only route that returns secret *values* (that is
 its whole purpose) and answers `Content-Disposition: attachment`.
+
+**A warehouse's secrets are never stored.** `warehouses.SECRET` is the one rule for which
+settings are secret (a name holding PASS, SECRET, TOKEN, CREDENTIALS or PRIVATE_KEY);
+`warehouses.split` takes them off what was typed before anything is written, so the row keeps
+`settings` (values) and `secrets` (names only). The add and edit routes answer the typed values
+once as `env` — `.env` lines, quoted by `deployenv.env_line` — and the hand-over names each as
+`${CUBEJS_DS_<KEY>_…:?…}`, so `up` stops by name while one is missing. The browser holds the
+answered lines in memory for the life of the page (`deployment.remember`) and nowhere else. Do not
+add a way to read a secret back: there is nothing to read, and that is the point.
 
 Connecting is **two steps** because the portal can't do the middle one: `POST /warehouses` stores
 a warehouse and, the first time, mints secrets with no addresses → someone runs the compose file
@@ -456,8 +465,8 @@ cost a request. `api/onboarding/reachable.py` holds both reachability questions.
 **The accessors live beside the schema**, one module per group: `deployment.py`, `warehouses.py`,
 `refs.py`, `access.py`, `transcript.py`, `boards.py`. That is the rule that keeps `core` from being a junk drawer despite its size — a module
 belongs here when it needs nothing from above, and a table's accessors never do.
-The file is **chmod 600** (`db.create_tables` sets it) because `warehouses.credentials` is
-plaintext JSON with each warehouse's password. `DATA_DIR` scopes the whole install, warehouses
+The file is **chmod 600** (`db.create_tables` sets it) because the `deployment` row holds the
+secrets the hand-over is minted with; no warehouse password is in it. `DATA_DIR` scopes the whole install, warehouses
 included — a scratch dir is a scratch everything.
 
 **There is no migration mechanism, deliberately.** `CREATE TABLE IF NOT EXISTS` does not diff, so a
@@ -570,11 +579,12 @@ None of these is guessable from Cube's docs:
   add one case without it.
 - **`python-multipart` is a separate dependency**; without it `UploadFile` fails at *request* time,
   not import — the upload route looks fine until the first file.
-- **Compose interpolates `$` *after* the YAML is parsed**, so every credential value in the
-  hand-over is written JSON-quoted with `$` doubled (`deployenv.semantic`). Unquoted, a pasted
-  service-account key parses as a YAML flow mapping and a certificate is not a scalar at all;
-  un-doubled, a password containing `$` arrives truncated. This is also why `render`'s
-  unresolved-variable guard skips the credentials block.
+- **Compose interpolates `$` *after* the YAML is parsed**, so every setting value in the
+  hand-over is written JSON-quoted with `$` doubled (`deployenv.warehouse_lines`). Unquoted, a
+  certificate is not a scalar at all; un-doubled, a value containing `$` arrives truncated. This
+  is also why `render`'s unresolved-variable guard skips the warehouses block — which is also
+  where the `${…:?…}` references to the `.env` are. The `.env` has its own rule: single quotes
+  are literal there, and a value holding one is double-quoted with `\`, `\"` and `$$`.
 - **A warehouse's settings are not all `CUBEJS_DB_*`** — Athena's are `CUBEJS_AWS_*`, which is why
   `controller.ENV_PREFIXES` is a tuple. Which settings each warehouse needs lives twice, on
   purpose: `deployenv.REQUIRED` refuses, and `WarehouseForm.tsx`'s table draws the form.

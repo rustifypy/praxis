@@ -40,6 +40,11 @@ UNDECORATED_ONLY = frozenset(
     }
 )
 
+# Settings whose values this portal never stores: a password, a token, a key. The hand-over names
+# each as a variable that the `.env` beside it supplies, so the value lives only with the
+# deployment that uses it, and nothing here can leak what it never had.
+SECRET = re.compile(r"PASS|SECRET|TOKEN|CREDENTIALS|PRIVATE_KEY")
+
 # Every warehouse is a data source in one Cube and one hand-over, read on every compile; past a
 # handful the compose file and the Data page stop being something a person reads at a glance.
 MAX_WAREHOUSES = 8
@@ -51,7 +56,8 @@ class Warehouse:
     driver: str
     label: str = ""
     description: str = ""
-    credentials: dict[str, str] = field(default_factory=dict)
+    settings: dict[str, str] = field(default_factory=dict)
+    secrets: list[str] = field(default_factory=list)
     removing: bool = False
     steps: dict = field(default_factory=dict)
     state: dict = field(default_factory=dict)
@@ -80,8 +86,14 @@ def valid_key(key: str) -> str:
     return ""
 
 
-def refused_variables(credentials: dict[str, str]) -> list[str]:
-    return sorted(name for name in credentials if name in UNDECORATED_ONLY)
+def refused_variables(values: dict[str, str]) -> list[str]:
+    return sorted(name for name in values if name in UNDECORATED_ONLY)
+
+
+def split(values: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """(what may be stored, what may not) — the second is said once and then forgotten."""
+    secret = {name: value for name, value in values.items() if SECRET.search(name)}
+    return {name: value for name, value in values.items() if name not in secret}, secret
 
 
 def _of(row) -> Warehouse:
@@ -90,7 +102,8 @@ def _of(row) -> Warehouse:
         driver=row["driver"],
         label=row["label"],
         description=row["description"],
-        credentials=row["credentials"] or {},
+        settings=row["settings"] or {},
+        secrets=row["secrets"] or [],
         removing=bool(row["removing"]),
         steps=row["steps"] or {},
         state=row["state"] or {},
@@ -133,7 +146,8 @@ async def add(found: Warehouse) -> None:
                 label=found.label,
                 description=found.description,
                 driver=found.driver,
-                credentials=found.credentials,
+                settings=found.settings,
+                secrets=found.secrets,
                 removing=0,
                 steps={},
                 state={},
@@ -150,7 +164,8 @@ async def update(
     label: str | None = None,
     description: str | None = None,
     driver: str | None = None,
-    credentials: dict[str, str] | None = None,
+    settings: dict[str, str] | None = None,
+    secrets: list[str] | None = None,
 ) -> None:
     changed = {
         column: value
@@ -158,7 +173,8 @@ async def update(
             ("label", label),
             ("description", description),
             ("driver", driver),
-            ("credentials", credentials),
+            ("settings", settings),
+            ("secrets", secrets),
         )
         if value is not None
     }
@@ -245,7 +261,7 @@ async def start_check(key: str) -> str:
 
 async def finish_check(key: str, check_id: str, status: str, detail: str) -> bool:
     """Write a check's result only if it is still the latest. The check that started first can
-    finish last, and its answer is about credentials that may since have changed."""
+    finish last, and its answer is about settings that may since have changed."""
     async with db.connect() as conn:
         written = await conn.execute(
             sa.update(db.warehouses)
