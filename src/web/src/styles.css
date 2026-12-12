@@ -1064,10 +1064,77 @@ a.btn {
   min-height: 0;
 }
 
-/* Positioning context for the jump pill, on the chat's `.main` only — the sources page's
-   drawer resolves against something else. */
-.chat-main {
+/* ---------- the chat panel: Chat's page, and docked beside the model and an agent ---------- */
+
+/* The positioning context for the jump pill. */
+.chat-panel {
   position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: calc(var(--control-sm) + var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-scope {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Docked, the panel is too narrow for Chat's centred 760px column: everything takes its width. */
+.chat-panel.docked .transcript {
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.chat-panel.docked .row {
+  width: auto;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.chat-panel.docked .row.user {
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--space-4) 0 var(--space-3) auto;
+}
+
+.chat-panel.docked .welcome {
+  width: auto;
+  margin: var(--space-2) 0 0;
+}
+
+.chat-panel.docked .suggestions {
+  grid-template-columns: 1fr;
+}
+
+.chat-panel.docked .suggestion-name {
+  font-size: var(--text-sm);
+}
+
+.chat-panel.docked .composer-wrap {
+  width: auto;
+  margin: 0 var(--space-4) var(--space-4);
+}
+
+.chat-panel.docked .jump {
+  bottom: 120px;
 }
 
 .jump {
@@ -1192,13 +1259,6 @@ a.btn {
   margin: 0 0 var(--space-3);
 }
 
-.suggest-label {
-  margin: var(--space-6) 0 var(--space-3);
-  font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--faint);
-}
 
 .suggestions {
   display: grid;
@@ -1217,8 +1277,9 @@ a.btn {
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
-  opacity: 0;
-  animation: rise var(--motion-slow) var(--ease) forwards;
+  /* `both`: hidden through its stagger delay, then its own opacity. `rise` names only a start,
+     so `forwards` with a hidden start ended hidden. */
+  animation: rise var(--motion-slow) var(--ease) both;
   transition:
     border-color var(--motion-fast),
     transform var(--motion-fast) var(--ease);
@@ -1234,21 +1295,6 @@ a.btn {
   align-items: center;
   gap: var(--space-3);
   font-size: var(--text-md);
-}
-
-.suggestion-kind {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--faint);
-  font-family: var(--mono);
-  font-size: var(--text-2xs);
-}
-
-.suggestion-kind.view {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .suggestion-meta {
@@ -2615,7 +2661,14 @@ a.btn {
   background: none;
   color: var(--ink);
   font: inherit;
+  /* Its height is measured from its content, and a chat mounted hidden measures nothing. */
+  min-height: 1lh;
   max-height: 200px;
+}
+
+/* Set, not left to the browser: its default all but vanished on the dark panel. */
+.composer textarea::placeholder {
+  color: var(--faint);
 }
 
 .composer button:active {
@@ -4640,76 +4693,6 @@ a.btn {
 
 .editor-broken li {
   margin-bottom: var(--space-1);
-}
-
-/* ---------- the editor chat ---------- */
-
-/* Takes the panel's full height; the ask is pinned to the bottom and the log fills the rest. */
-.edchat {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  padding: var(--space-4);
-}
-
-.edchat-examples {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-1);
-}
-
-/* A suggestion is a sentence, so it wraps: a `.btn` holds one line and ran off the panel. */
-.edchat-examples .btn {
-  height: auto;
-  min-height: var(--control);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-sm);
-  line-height: 1.35;
-  text-align: left;
-  white-space: normal;
-}
-
-/* `min-height: 0` lets `flex: 1` shrink, so the log scrolls and the composer stays put. */
-.edchat-log {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: var(--space-1);
-}
-
-/* Chat rows centre in a 760px column; in a panel this narrow that gutter goes. */
-.edchat-log .row {
-  width: auto;
-  margin-left: 0;
-  margin-right: 0;
-}
-
-.edchat-log .row.user {
-  width: fit-content;
-  max-width: 100%;
-  margin: var(--space-4) 0 var(--space-3) auto;
-}
-
-/* `auto`: with nothing said yet there is no log to push it down, and it sat mid-panel. */
-.edchat-ask {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: auto;
-  padding-top: var(--space-3);
-}
-
-.edchat-ask input {
-  flex: 1;
-  min-width: 0;
-}
-
-.edchat-ask input,
-.edchat-ask button {
-  min-height: var(--control);
-  line-height: 1.2;
 }
 
 /* =============================== mcp =============================== */

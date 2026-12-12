@@ -355,7 +355,10 @@ via `llm_turn/tools/trace.py`, so a gate rejection reaches the browser with its 
 exception is `output` (a running script's stdout, live-only — the whole of it lands trimmed on
 `tool_end`); check a type is already stored elsewhere before adding another wire-only one. **All
 three agents share every seam**: `run_turn`, `api.streamTurn`, `events.applyEvent`,
-`Transcript.tsx`, `Approval.tsx` — a second copy drifts and drops something.
+`Transcript.tsx`, `Approval.tsx`, and `ChatPanel.tsx` with its `useTurn` — a second copy drifts and
+drops something. A chat differs only in what it is handed: where a turn streams, the suggestions,
+whether files attach. Only Chat keeps history; the model's and an agent's chats start empty on
+every visit and make their chat on the first message.
 A Run shares `run_turn`, `api.streamTurn` and `Approval` and needed two parameters rather than a
 fork: `run_turn` takes its sink and its checkpointer thread, and `Approval` takes where the answer
 goes. It does **not** share `Transcript`: a Run answers in its files, and a transcript of a

@@ -141,8 +141,7 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | PUT | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Edit an output at its Gate. 409 if not at a Gate or not that Phase's output. Later Phases become stale |
 | GET | `/api/agents/{agent}/runs/{run_id}/preview/{path}` | The head of a run file, with every row counted |
 | POST | `/api/agents/{agent}/runs/{run_id}/phases/{dir_name}/rerun` | Point the run back at a Phase. Does not execute it |
-| POST | `/api/agents/chats` | Get or create an Agent's authoring chat. Body `{agent}` |
-| GET | `/api/agents/chats/{chat_id}/events` | Its transcript |
+| POST | `/api/agents/chats` | A new authoring chat for an Agent, replacing its last one. Body `{agent}` |
 | POST | `/api/agents/chats/{chat_id}/messages` | One authoring turn, SSE |
 | POST | `/api/agents/chats/{chat_id}/stop` | Cancel the turn |
 

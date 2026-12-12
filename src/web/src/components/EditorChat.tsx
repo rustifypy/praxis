@@ -1,25 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import * as api from "../api";
-import { applyEvent } from "../events";
 import * as refsApi from "../refs";
-import type { Item } from "../types";
 
-import { Button } from "./Button";
-import { Empty } from "./Empty";
-import { Transcript } from "./Transcript";
+import { ChatPanel, useTurn } from "./ChatPanel";
 
 // About whatever model is open, never one database's tables: a chip naming a cube that is not
 // there is a question the agent can only answer with "there is no such cube".
 const EXAMPLES = [
-  "Which members have no description yet?",
-  "What measures is this model missing?",
-  "Make a view of the main fact table and its dimensions",
+  { question: "Which members have no description yet?" },
+  { question: "What measures is this model missing?" },
+  { question: "Make a view of the main fact table and its dimensions" },
 ];
 
 /**
  * The model editor's chat. It never writes the buffer: proposals go up to the editor, which owns
- * it. Starts empty each session; a chat is created on the first message.
+ * it. It keeps no history: it starts empty each visit, and a chat is made on the first message.
  */
 export function EditorChat({
   modelRef,
@@ -34,114 +30,48 @@ export function EditorChat({
   onReview: (path: string, text: string | null) => void;
 }) {
   const [chat, setChat] = useState<string | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const abort = useRef<AbortController | null>(null);
-  const tail = useRef<HTMLDivElement>(null);
 
-  // A ref switch starts a new conversation.
-  useEffect(() => {
-    setChat(null);
-    setItems([]);
-    setError("");
-  }, [modelRef]);
-
-  useEffect(() => {
-    tail.current?.scrollIntoView({ block: "end" });
-  }, [items]);
-
-  const ask = async (text: string) => {
-    if (!text.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    setQuestion("");
-    const controller = new AbortController();
-    abort.current = controller;
-    const turn = async (id: string) => {
+  const turn = useTurn({
+    async *stream(question, _files, signal) {
+      const id = chat ?? (await refsApi.createEditChat(modelRef)).id;
       setChat(id);
-      for await (const event of refsApi.sendEditMessage(id, text, controller.signal)) {
-        setItems((prev) => applyEvent(prev, event));
-      }
-    };
-    try {
       try {
-        await turn(chat ?? (await refsApi.createEditChat(modelRef)).id);
+        yield* refsApi.sendEditMessage(id, question, signal);
       } catch (e) {
         // The chat went with its ref (deleted and made again elsewhere): start a new one once.
         // A 410 is the ref itself being gone, which a new chat cannot fix.
         if (!(chat && e instanceof api.HttpError && e.status === 404)) throw e;
-        setItems([]);
-        await turn((await refsApi.createEditChat(modelRef)).id);
+        const made = (await refsApi.createEditChat(modelRef)).id;
+        setChat(made);
+        yield* refsApi.sendEditMessage(made, question, signal);
       }
-    } catch (e) {
-      if (!controller.signal.aborted) setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      abort.current = null;
-    }
+    },
+    stop: () => (chat ? api.stopChat(chat) : Promise.resolve()),
+  });
+  const { reset } = turn;
+
+  const fresh = () => {
+    setChat(null);
+    reset();
   };
 
-  const stop = async () => {
-    if (chat) await api.stopChat(chat);
-    abort.current?.abort();
-    setBusy(false);
-  };
+  // A ref switch starts a new conversation.
+  useEffect(() => {
+    setChat(null);
+    reset();
+  }, [modelRef, reset]);
 
   return (
-    <div className="edchat">
-      {items.length === 0 ? (
-        <Empty
-          action={
-            <div className="edchat-examples">
-            {EXAMPLES.map((e) => (
-              <Button key={e} onClick={() => setQuestion(e)} disabled={busy}>
-                {e}
-              </Button>
-              ))}
-            </div>
-          }
-        >
-          It reads before it proposes, and it saves nothing — every change comes back as a diff
-          for you to accept. It cannot save.
-        </Empty>
-      ) : (
-        <div className="edchat-log">
-          <Transcript
-            items={items}
-            chatId={chat ?? ""}
-            proposals={{ textOf, reviewed, onReview }}
-          />
-          <div ref={tail} />
-        </div>
-      )}
-
-      {error && <div className="editor-note bad">{error}</div>}
-
-      <form
-        className="edchat-ask"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(question);
-        }}
-      >
-        <input
-          value={question}
-          placeholder={`Ask for a change to ${modelRef}…`}
-          onChange={(e) => setQuestion(e.target.value)}
-          disabled={busy}
-        />
-        {busy ? (
-          <Button type="button" onClick={() => void stop()}>
-            Stop
-          </Button>
-        ) : (
-          <Button type="submit" variant="primary" disabled={!question.trim()}>
-            Send
-          </Button>
-        )}
-      </form>
-    </div>
+    <ChatPanel
+      docked
+      turn={turn}
+      chatId={chat}
+      scope={modelRef}
+      placeholder={`Ask for a change to ${modelRef}…`}
+      intro="It reads before it proposes, and every change comes back as a diff for you to accept. It cannot save."
+      suggestions={EXAMPLES}
+      onNew={fresh}
+      proposals={{ textOf, reviewed, onReview }}
+    />
   );
 }

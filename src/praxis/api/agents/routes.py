@@ -253,28 +253,25 @@ async def delete_run(agent: str, run_id: str, request: Request) -> dict:
 
 
 @chats.post("")
-async def open_chat(body: dict) -> dict:
-    """The Agent's chat, made on first ask and the same one afterwards.
+async def open_chat(body: dict, request: Request) -> dict:
+    """A new chat for the Agent, replacing the one before it.
 
-    One chat per Agent, bound in `agents/<agent>/chat.json`. An Agent's authoring conversation is
-    about that Agent for its whole life, on the argument an edit chat is about one ref.
+    The authoring chat keeps no history, like the model editor's: each conversation starts empty.
+    It is still bound in `agents/<agent>/chat.json`, because that binding is how a turn finds which
+    Agent it is writing. The chat it replaces is deleted with its checkpoints, unless a turn is
+    still running on it, which another tab may be watching.
     """
     agent = str(body.get("agent", ""))
     if agent:
         controller.agent_or_404(agent)
-        if existing := agent_chat.chat_of(agent):
-            found = await transcript.get(existing)
-            if found is not None:
-                return {"chat_id": found.id, "agent": agent, "title": found.title}
     made = await transcript.create(title=agent or "New agent", kind="agent")
     if agent:
+        before = agent_chat.chat_of(agent)
         agent_chat.bind_chat(agent, made.id)
+        if before and before not in request.app.state.cancels:
+            await transcript.delete_chat(before)
+            await transcript.forget_checkpoints(before)
     return {"chat_id": made.id, "agent": agent, "title": made.title}
-
-
-@chats.get("/{chat_id}/events")
-async def read_chat_events(chat_id: str) -> list[dict]:
-    return await transcript.events(chat_id)
 
 
 @chats.post("/{chat_id}/messages")

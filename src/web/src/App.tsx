@@ -1,25 +1,23 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "./api";
-import { Button } from "./components/Button";
 import { ChatHeader } from "./components/ChatHeader";
 import { ChatNav } from "./components/ChatNav";
-import { Composer } from "./components/Composer";
+import { ChatPanel, useTurn } from "./components/ChatPanel";
 import type { ComposerHandle } from "./components/Composer";
 import { DashboardGrid } from "./components/DashboardGrid";
 import { NameDialog } from "./components/NameDialog";
 import { AgentGrid, folderName } from "./components/AgentGrid";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
-import { Transcript } from "./components/Transcript";
-import { Welcome } from "./components/Welcome";
-import { applyEvent, buildTranscript } from "./events";
+import { questionsFor } from "./components/Welcome";
+import { buildTranscript } from "./events";
 import { useHash } from "./hooks";
 import * as warehousesApi from "./warehouses";
 import * as deploymentApi from "./deployment";
 import type { DeploymentRow } from "./deployment";
 import type { JobState } from "./warehouses";
-import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
+import type { Chat, DashboardRow, AgentSummary } from "./types";
 import { lazyPart } from "./components/Stale";
 
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
@@ -34,22 +32,9 @@ const DataPage = lazyPart(() =>
   import("./components/DataPage").then((m) => m.DataPage),
 );
 
-/** What the agent is doing right now, read off the tail of the transcript. */
-function statusOf(items: Item[], busy: boolean): string {
-  if (!busy) return "";
-  const last = items[items.length - 1];
-  if (last?.kind === "tool" && !last.end) return last.label || last.tool;
-  if (last?.kind === "thinking" && last.live) return "Thinking";
-  if (last?.kind === "answer" && last.live) return "Writing the answer";
-  return "Working";
-}
-
 export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [turnStart, setTurnStart] = useState<number | undefined>();
   const [cubeUrl, setCubeUrl] = useState("");
   const [entities, setEntities] = useState<
     { name: string; view: boolean; members: number }[]
@@ -85,28 +70,37 @@ export default function App() {
   const [drawer, setDrawer] = useState<string | null>(null);
   const editing = drawer ? source?.warehouses.find((w) => w.key === drawer) : undefined;
 
-  const abort = useRef<AbortController | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
-  // A ref so scrolling doesn't re-render the transcript; `tailing` mirrors it for drawing.
-  const pinned = useRef(true);
-  const [tailing, setTailing] = useState(true);
 
-  const follow = useCallback(() => {
-    pinned.current = true;
-    setTailing(true);
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, []);
+  /** A chat row is made on the first thing that needs one — a question, a file, a ref — so an
+   *  empty "New chat" never lands in the list. */
+  const ensure = async () => {
+    if (activeId) return activeId;
+    const chat = await api.createChat();
+    setChats((prev) => [chat, ...prev]);
+    setActiveId(chat.id);
+    return chat.id;
+  };
 
-  const open = useCallback(async (id: string) => {
-    abort.current?.abort();
-    setActiveId(id);
-    setBusy(false);
-    pinned.current = true;
-    setTailing(true);
-    setItems(buildTranscript(await api.chatEvents(id)));
-  }, []);
+  const turn = useTurn({
+    async *stream(question, files, signal) {
+      yield* api.sendMessage(await ensure(), question, files, signal);
+    },
+    stop: () => (activeId ? api.stopChat(activeId) : Promise.resolve()),
+    // The list shows a chat's title, which its first turn writes.
+    onDone: () => void api.listChats().then(setChats),
+  });
+  const { reset } = turn;
+  const suggestions = useMemo(() => questionsFor(entities), [entities]);
+
+  const open = useCallback(
+    async (id: string) => {
+      setActiveId(id);
+      reset();
+      reset(buildTranscript(await api.chatEvents(id)));
+    },
+    [reset],
+  );
 
   // Why a list could not be read, so an empty list is never shown as "none yet".
   const [unlisted, setUnlisted] = useState<{ boards?: string; agents?: string }>({});
@@ -247,65 +241,22 @@ export default function App() {
     void refreshSource();
   }, [refreshSource]);
 
-  // Not scrollIntoView: a smooth scroll retriggered on every token judders.
-  useEffect(() => {
-    const el = scroller.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [items]);
-
-  const create = useCallback(async () => {
-    const chat = await api.createChat();
-    setChats((prev) => [chat, ...prev]);
-    setActiveId(chat.id);
-    setItems([]);
+  const create = useCallback(() => {
+    setActiveId(null);
+    reset();
     window.location.hash = "";
-  }, []);
+  }, [reset]);
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        void create();
+        create();
       }
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [create]);
-
-  const send = async (question: string, files: string[]) => {
-    if (!activeId) return;
-    const controller = new AbortController();
-    abort.current = controller;
-    setBusy(true);
-    setTurnStart(Date.now());
-    follow();
-
-    try {
-      for await (const event of api.sendMessage(
-        activeId,
-        question,
-        files,
-        controller.signal,
-      )) {
-        setItems((prev) => applyEvent(prev, event));
-      }
-    } catch (err) {
-      // An aborted fetch is the stop button working, not a failure.
-      if (!controller.signal.aborted) {
-        setItems((prev) => [...prev, { kind: "error", message: String(err) }]);
-      }
-    } finally {
-      setBusy(false);
-      setTurnStart(undefined);
-      setChats(await api.listChats());
-    }
-  };
-
-  const stop = async () => {
-    if (activeId) await api.stopChat(activeId);
-    abort.current?.abort();
-    setBusy(false);
-  };
 
   const remove = async (id: string) => {
     await api.deleteChat(id);
@@ -313,7 +264,7 @@ export default function App() {
     setChats(remaining);
     if (id === activeId) {
       setActiveId(null);
-      setItems([]);
+      reset();
       if (remaining.length) await open(remaining[0].id);
     }
   };
@@ -377,7 +328,7 @@ export default function App() {
           chats={chats}
           activeId={activeId}
           onSelect={(id) => void open(id)}
-          onCreate={() => void create()}
+          onCreate={create}
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
         />
@@ -478,74 +429,31 @@ export default function App() {
             )}
           </main>
         ) : (
-          <main className="main chat-main">
+          <main className="main">
             <ChatHeader
               source={source}
               reading={!booted}
               cubeUrl={cubeUrl}
               onShowData={showData}
               chatRef={chats.find((c) => c.id === activeId)?.ref ?? null}
-              asked={items.length > 0}
+              asked={turn.items.length > 0}
               onRebind={async (ref) => {
-                if (!activeId) return;
-                await api.rebindChat(activeId, ref);
-                setChats((prev) => prev.map((c) => (c.id === activeId ? { ...c, ref } : c)));
+                const id = await ensure();
+                await api.rebindChat(id, ref);
+                setChats((prev) => prev.map((c) => (c.id === id ? { ...c, ref } : c)));
               }}
             />
 
-            <div
-              className="transcript"
-              ref={scroller}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                const near =
-                  el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-                if (near !== pinned.current) {
-                  pinned.current = near;
-                  setTailing(near);
-                }
-              }}
-            >
-              {items.length === 0 && (
-                <Welcome
-                  entities={entities}
-                  onPick={(q) => {
-                    if (!activeId)
-                      void create().then(() => composer.current?.fill(q));
-                    else composer.current?.fill(q);
-                  }}
-                />
-              )}
-
-              <Transcript
-                items={items}
-                chatId={activeId ?? ""}
-                onRetry={
-                  busy
-                    ? undefined
-                    : () => {
-                        const asked = items.findLast((item) => item.kind === "user");
-                        if (asked?.kind === "user") void send(asked.text, asked.files);
-                      }
-                }
-              />
-            </div>
-
-            {!tailing && items.length > 0 && (
-              <Button className="jump" onClick={follow}>
-                ↓ {busy ? "Jump to what it is writing" : "Jump to the end"}
-              </Button>
-            )}
-
-            <Composer
+            <ChatPanel
               ref={composer}
+              turn={turn}
               chatId={activeId}
-              busy={busy}
-              disabled={!activeId}
-              startedAt={turnStart}
-              status={statusOf(items, busy)}
-              onSend={(q, files) => void send(q, files)}
-              onStop={() => void stop()}
+              attach
+              ensure={ensure}
+              placeholder="Ask about your data…"
+              title="Ask about your data"
+              intro="Questions become governed Cube queries — never raw SQL. Every step shows up below, including the ones the gate rejects."
+              suggestions={suggestions}
             />
           </main>
         )}

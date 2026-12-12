@@ -25,12 +25,6 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/agents/chats/{chat_id}/events",
-      "name": "read_chat_events",
-      "answers": "array"
-    },
-    {
       "method": "POST",
       "path": "/api/agents/chats/{chat_id}/messages",
       "name": "send_message",

@@ -1551,14 +1551,18 @@ async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
     assert [row["id"] for row in listed.json()] == [run_id]
 
 
-async def test_an_agent_chat_is_made_once_and_bound_to_its_agent(api):
-    """One chat per Agent for the life of the Agent, bound in the folder rather than on a column."""
+async def test_an_agent_chat_starts_fresh_and_replaces_the_one_before(api):
+    """The authoring chat keeps no history: each one is new, bound in the folder, and the chat
+    it replaces is gone."""
+    from praxis.core import transcript
+
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     first = await api.post("/api/agents/chats", json={"agent": "weekly"})
     assert first.status_code == 200
     again = await api.post("/api/agents/chats", json={"agent": "weekly"})
-    assert again.json()["chat_id"] == first.json()["chat_id"]
-    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == first.json()["chat_id"]
+    assert again.json()["chat_id"] != first.json()["chat_id"]
+    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == again.json()["chat_id"]
+    assert await transcript.get(first.json()["chat_id"]) is None
 
 
 async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):

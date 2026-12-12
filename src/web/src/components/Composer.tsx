@@ -15,8 +15,11 @@ export interface ComposerHandle {
  *  is spent on it. */
 export function Composer({
   chatId,
+  ensure,
+  attach,
   busy,
   disabled,
+  placeholder,
   startedAt,
   status,
   onSend,
@@ -24,8 +27,12 @@ export function Composer({
   ref,
 }: {
   chatId: string | null;
+  ensure?: () => Promise<string>;
+  /** Whether files can be attached. Off, no drop target is installed either. */
+  attach: boolean;
   busy: boolean;
   disabled: boolean;
+  placeholder: string;
   startedAt?: number;
   status: string;
   onSend: (question: string, files: string[]) => void;
@@ -48,10 +55,16 @@ export function Composer({
     },
   }));
 
+  // Another chat's files are not this one's. A chat being made for a dropped file is the same
+  // conversation, so the move from no chat to one keeps them.
+  const was = useRef(chatId);
   useEffect(() => {
-    setAttached([]);
-    setSending([]);
-    setFailed("");
+    if (was.current !== null) {
+      setAttached([]);
+      setSending([]);
+      setFailed("");
+    }
+    was.current = chatId;
   }, [chatId]);
 
   useEffect(() => {
@@ -67,12 +80,15 @@ export function Composer({
 
   const take = useCallback(
     async (files: FileList | null) => {
-      if (!chatId || !files?.length) return;
+      if (!files?.length) return;
       setFailed("");
+      let id = chatId;
       for (const file of Array.from(files)) {
         setSending((prev) => [...prev, file.name]);
         try {
-          const upload = await api.uploadFile(chatId, file);
+          id ??= (await ensure?.()) ?? null;
+          if (!id) throw new Error("There is no chat to attach this to.");
+          const upload = await api.uploadFile(id, file);
           setAttached((prev) => [...prev, upload]);
         } catch (err) {
           setFailed(String(err instanceof Error ? err.message : err));
@@ -81,11 +97,12 @@ export function Composer({
         }
       }
     },
-    [chatId],
+    [chatId, ensure],
   );
 
   // On the window: a file dropped elsewhere would be navigated to, losing the turn in flight.
   useEffect(() => {
+    if (!attach) return;
     const dragging = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
     const over = (e: DragEvent) => {
       if (!dragging(e)) return;
@@ -107,7 +124,7 @@ export function Composer({
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
     };
-  }, [take]);
+  }, [take, attach]);
 
   const submit = () => {
     const question = value.trim();
@@ -169,7 +186,7 @@ export function Composer({
           rows={1}
           value={value}
           disabled={disabled}
-          placeholder={disabled ? "Create a chat to start" : "Ask about your data…"}
+          placeholder={placeholder}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -179,6 +196,8 @@ export function Composer({
           }}
         />
 
+        {attach && (
+          <>
         <input
           ref={picker}
           className="composer-picker"
@@ -198,6 +217,8 @@ export function Composer({
         >
           <Icon name="plus" />
         </Button>
+          </>
+        )}
 
         {busy ? (
           <Button variant="danger" className="stop" onClick={onStop} title="Stop the agent">
@@ -212,8 +233,8 @@ export function Composer({
 
       {!disabled && (
         <p className="composer-hint">
-          <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. Drop a
-          file anywhere to attach it.
+          <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line.
+          {attach && " Drop a file anywhere to attach it."}
         </p>
       )}
     </div>

@@ -334,9 +334,6 @@ export const openAgentChat = (agent: string) =>
     body: JSON.stringify({ agent }),
   });
 
-export const agentChatEvents = (id: string) =>
-  json<AgentEvent[]>(`/api/agents/chats/${id}/events`);
-
 export const sendAgentMessage = (id: string, question: string, signal: AbortSignal) =>
   streamTurn(`/api/agents/chats/${id}/messages`, { question }, signal);
 
