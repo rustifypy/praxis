@@ -20,13 +20,25 @@ const DECIDED = {
   no: "Declined",
 };
 
+// A question rather than a script: whether two warehouses' columns are one key. No "always":
+// each pair is its own question, and a chat already asks a pair only once.
+const MATCH = [
+  { decision: "yes", label: "Yes, same key", hint: "look the values up" },
+  { decision: "no", label: "No", hint: "they are not the same" },
+] as const;
+
+const MATCH_DECIDED = { yes: "Looking up…", always: "Looking up…", no: "Not the same key" };
+
 export function Approval({
   chatId,
   decide: sendTo,
+  question,
 }: {
   chatId: string;
   /** Where the answer goes (a Run's route). Defaults to this chat's approve route. */
   decide?: (choice: "yes" | "always" | "no") => Promise<unknown>;
+  /** What is asked, when it is not "run this script". */
+  question?: string;
 }) {
   const [decided, setDecided] = useState<keyof typeof DECIDED | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,13 +56,15 @@ export function Approval({
     }
   };
 
-  if (decided) return <div className="ask-done">{DECIDED[decided]}</div>;
+  if (decided) {
+    return <div className="ask-done">{(question ? MATCH_DECIDED : DECIDED)[decided]}</div>;
+  }
 
   return (
     <div className="ask">
-      <span className="ask-label">Run this script?</span>
+      <span className="ask-label">{question || "Run this script?"}</span>
       <div className="ask-choices">
-        {CHOICES.map((choice) => (
+        {(question ? MATCH : CHOICES).map((choice) => (
           <Button
             key={choice.decision}
             className={`ask-choice ask-${choice.decision}`}

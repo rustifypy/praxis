@@ -117,8 +117,9 @@ def semantic_check(query: CubeQuery, catalog: Catalog) -> GateResult:
         named = "; ".join(f"{key}: {', '.join(members)}" for key, members in sorted(keys.items()))
         errors.append(
             f"members come from {len(keys)} warehouses ({named}), and one query reads one "
-            "warehouse. Query each warehouse separately, then combine the results in Python: "
-            "export_result each, then run_python (in an Agent's Phase, extract each instead)."
+            "warehouse. Query each warehouse separately: to narrow one by the other, run the "
+            "second with filter_from naming the first result; to compare totals, export_result "
+            "each, then run_python (in an Agent's Phase, extract each instead)."
         )
     # Reaching across entities of one warehouse with no view covering them may not be joinable.
     elif len(cubes) > 1 and not catalog.views_containing(known):

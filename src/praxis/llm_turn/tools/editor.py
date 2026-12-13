@@ -106,8 +106,8 @@ def build_editor_tools(ctx: EditContext) -> list:
 
     @tool
     async def read_model_file(path: str) -> str:
-        """Read one model file, e.g. `cubes/retail/retail_orders.yml` or
-        `views/retail/retail_sales.yml`.
+        """Read one model file, such as `cubes/<key>/<key>_<name>.yml` or
+        `views/<key>/<key>_<name>.yml`.
 
         This is the file as it stands *including changes not yet deployed* — your own proposals this
         turn, and anything the user has edited in the draft. Read before you propose: a proposal

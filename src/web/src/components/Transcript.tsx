@@ -80,6 +80,7 @@ export function Transcript({
                   query={item.query}
                   script={item.script}
                   awaiting={item.awaiting}
+                  question={item.question}
                   end={item.end}
                   startedAt={item.startedAt}
                   ms={item.ms}

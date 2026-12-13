@@ -25,7 +25,7 @@ class MemberDescription(BaseModel):
 
 class MeasureDecision(BaseModel):
     column: str = Field(description="A column from the candidate list.")
-    name: str = Field(description="snake_case measure name, e.g. revenue.")
+    name: str = Field(description="snake_case measure name, saying what it totals or counts.")
     aggregation: str = Field(description=f"One of: {', '.join(AGGREGATIONS)}.")
     expression: str = Field(
         default="",
@@ -53,7 +53,7 @@ class FolderDecision(BaseModel):
 
 
 class ViewDecision(BaseModel):
-    name: str = Field(description="snake_case view name, e.g. sales.")
+    name: str = Field(description="snake_case view name, for the subject it answers.")
     description: str
     ai_context: str = Field(description="When to prefer this view, and any caveats.")
     cubes: list[ViewCube]

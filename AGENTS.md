@@ -138,8 +138,8 @@ Cube JSON queries that pass a four-tier gate:
 
 Failures return as **text the agent can act on, never exceptions** — tier-2 rejections carry the
 nearest matching member names. Tier 2 also refuses members from two warehouses (`definitions.warehouse_of`
-reads the key off the name): Cube cannot join across data sources, so the refusal points at the
-sandbox instead. `gate.run` is all four tiers (what a chat turn wants); `check`/
+reads the key off the name): Cube cannot join across data sources, so the refusal points at a
+lookup or the sandbox instead. `gate.run` is all four tiers (what a chat turn wants); `check`/
 `execute` split at the 3/4 seam for dashboard paths that need to know a query is sound *without*
 running it. `execute` takes the `GateResult`, not the query, so the SQL/warnings survive instead of
 being recompiled.
@@ -163,6 +163,19 @@ board or Agent holding work may choose another ref (`state.gone` is the test). B
 boards, answering for any other as for one that is not there. An MCP
 connection and a build may still name no ref, and there blank means the default. Startup pins
 any blank chat, board or `agent.yml` to the default once (`refs.pin_blank`, `revise.pin_ref`).
+
+**A chat answers across warehouses with a lookup** (`modelstore/lookup.py`, `run_query`'s
+`filter_from`): a dimension column of an earlier result becomes an `equals` filter on a
+dimension of the next query, its values read off the stored result so the model never retypes
+them. `lookup.plan` refuses what would answer wrongly while looking right — a first result at
+`max_rows`, more than `lookup_max_values` values, a measure, a time, two types. Across
+warehouses nothing says the keys match, so the user is asked mid-step through the same queue
+and card as a script (`trace.ask`, one question at a time on `Session.asking`), and the yes is
+written on the step's `tool_end` (`lookup.confirmed`), where `matched_pairs` reads it back, so
+a chat asks each pair once. The event carries the query as written and the lookup beside it,
+never the values. A tile of a looked-up query is refused (`dashboards.looked_up`): it would
+answer for every key. Chat only — a Phase has `extract` and MCP its own `run_query`, and neither
+has anyone to ask.
 
 Do not move the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives

@@ -66,7 +66,7 @@ review: required       # or: none — required is the default and usually right
 tools: [query, python] # omit if the phase only writes prose
 inputs:
   - reference: _config/voice.md              # from the agent, same every run
-  - working: 01_pull/output/revenue.csv      # from this run, made by an earlier phase
+  - working: 01_pull/output/totals.csv       # from this run, made by an earlier phase
 outputs:
   - summary.md
 ```
@@ -171,7 +171,7 @@ nothing more. The run page flags a run whose model ran something else.
    document.
 2. **Break where a person would want to look.** The gate exists so the run can be corrected at
    the point correction is cheapest. Put one there.
-3. **Name outputs for what they are** — `revenue-by-region.csv`, `structural-plan.md`. Someone
+3. **Name outputs for what they are** — `totals-by-month.csv`, `structural-plan.md`. Someone
    reads these in a file list months later.
 4. **Put stable rules in `_config/`, not in the phase's prose.** Prose is what this step does;
    reference material is what is always true. Rules in prose get copied into three phases and

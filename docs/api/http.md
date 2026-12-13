@@ -90,7 +90,7 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | GET | `/api/chats/{chat_id}/events` | The transcript |
 | POST | `/api/chats/{chat_id}/messages` | One question turn, SSE. Body `{question, files}` |
 | POST | `/api/chats/{chat_id}/stop` | Cancel the turn in flight |
-| POST | `/api/chats/{chat_id}/approve` | Answer a script approval. Body `{decision: "yes" \| "always" \| "no"}`. 404 if nothing is waiting |
+| POST | `/api/chats/{chat_id}/approve` | Answer what a step is asking: a script approval, or whether two warehouses' columns are one key. Body `{decision: "yes" \| "always" \| "no"}`; `always` stops scripts asking, never a lookup. 404 if the chat has no turn |
 | POST | `/api/chats/{chat_id}/files` | Upload (multipart `file`) to the sandbox; returns its profile. 413 over 100 MB |
 | GET | `/api/chats/{chat_id}/files/{path}` | Download a workspace file |
 | GET | `/api/chats/{chat_id}/preview/{path}` | The head of a workspace file, as a table or text |

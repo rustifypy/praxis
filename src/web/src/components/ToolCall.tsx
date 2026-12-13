@@ -20,6 +20,7 @@ export function ToolCall({
   query,
   script,
   awaiting,
+  question,
   end,
   startedAt,
   ms,
@@ -34,6 +35,7 @@ export function ToolCall({
   query?: unknown;
   script?: string;
   awaiting?: boolean;
+  question?: string;
   end?: ToolEnd;
   startedAt?: number;
   ms?: number;
@@ -69,7 +71,9 @@ export function ToolCall({
   // Only a gate rejection has no note, and only that one is retried.
   else if (failed) summary = end?.note || "rejected · retrying";
   else if (tool === "run_query")
-    summary = `${end?.rows_total ?? 0} rows · ${duration(end?.duration_ms ?? ms)}`;
+    summary =
+      `${end?.rows_total ?? 0} rows · ${duration(end?.duration_ms ?? ms)}` +
+      (end?.lookup ? ` · ${end.note}` : "");
   else if (tool === "search_model") summary = `${end?.hits ?? 0} matches`;
   else if (end?.note) summary = end.note;
   else summary = duration(ms);
@@ -130,7 +134,15 @@ export function ToolCall({
           {hasScript && (
             <Script chatId={chatId} path={label} given={script} wanted={open} asking={asking} />
           )}
-          {asking && <Approval chatId={chatId} decide={approve} />}
+          {asking && <Approval chatId={chatId} decide={approve} question={question} />}
+          {end?.lookup && (
+            <div className="lookup">
+              {end.lookup.values.toLocaleString()} values of <code>{end.lookup.column}</code>{" "}
+              looked up as <code>{end.lookup.member}</code>
+              {end.lookup.across && ` (${end.lookup.across.join(" → ")})`}
+              {end.lookup.confirmed && ", which you said are the same key"}.
+            </div>
+          )}
 
           {query ? <Detail title="Cube query" body={JSON.stringify(query, null, 2)} /> : null}
           {end?.sql ? <Detail title="SQL" body={end.sql} mono="sql" /> : null}

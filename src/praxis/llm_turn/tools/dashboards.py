@@ -1,11 +1,12 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain.tools import tool
 
 from ...core import boards
 from ...modelstore import charts
 from ...modelstore.catalog import Catalog
+from ..session import QueryRecord
 from .trace import end, start
 
 EVENT_KEYS = frozenset({"tool", "call", "label", "ok", "note", "errors"})
@@ -21,6 +22,8 @@ class DashboardContext:
     # listed, read nor changed: its stored queries name that ref's members, and a chat on one ref
     # sees only that ref's model.
     ref: str = ""
+    # The chat's queries, the session's own list, so one run this turn is in it.
+    executed: list[QueryRecord] = field(default_factory=list)
 
 
 def _ref(name: str) -> str:
@@ -28,6 +31,22 @@ def _ref(name: str) -> str:
 
 
 def build_dashboard_tools(ctx: DashboardContext) -> list:
+    def looked_up(query: dict) -> str:
+        """Why `query` cannot be a tile, when this chat answered it with a lookup: the stored
+        query leaves the carried values out, so a tile of it would answer for every key, and a
+        tile is one query, so it cannot do the lookup itself."""
+        same = json.dumps(query, sort_keys=True)
+        for record in ctx.executed:
+            if record.lookup and json.dumps(record.query, sort_keys=True) == same:
+                return (
+                    "This query was answered with filter_from, narrowed by "
+                    f"{record.lookup.get('values', 0):,} values of {record.lookup.get('column')} "
+                    "from an earlier result, and a tile is one query that cannot carry them. "
+                    "Saved as it is, it would answer for every key. Tell the user it cannot be "
+                    "a tile, or save the query without that narrowing under a title that says so."
+                )
+        return ""
+
     async def own(dashboard_id: str) -> tuple[boards.Dashboard | None, str]:
         """The board, when it is on this chat's ref; otherwise None and why. A board on another
         ref answers as one that is not there, so nothing about it reaches this chat."""
@@ -109,6 +128,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
             end("add_tile", False)
             return refusal
 
+        if refusal := looked_up(query):
+            end("add_tile", False, errors=[refusal])
+            return refusal
+
         checked = charts.validate(query, chart, ctx.catalog)
         if not checked.ok:
             # A rejection is text to act on, exactly as the query gate returns.
@@ -139,6 +162,9 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
 
         # Validated as the pair it will become: a new chart has to suit the stored query,
         # and a new query has to still support the stored chart.
+        if query is not None and (refusal := looked_up(query)):
+            end("update_tile", False, errors=[refusal])
+            return refusal
         time_member = None
         if query is not None or chart is not None:
             checked = charts.validate(
