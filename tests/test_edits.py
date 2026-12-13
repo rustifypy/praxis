@@ -282,6 +282,14 @@ def test_unqualified_columns():
     assert edits.unqualified_columns("CONCAT('x', {CUBE}.title)") == set()
 
 
+def test_a_member_reference_is_not_a_column():
+    """`{name}` is Cube's reference to another member, which Cube qualifies itself: a measure
+    built from two others has no column in it to qualify."""
+    assert edits.unqualified_columns("{total_revenue} / NULLIF({total_units_sold}, 0)") == set()
+    assert edits.unqualified_columns("{orders.count} * qty") == {"qty"}
+    assert edits.unqualified_columns("{customers}.country || code") == {"code"}
+
+
 def test_an_added_measure_with_unqualified_sql_warns_but_passes():
     body = deepcopy(ALBUM)
     body["measures"].append({"name": "margin", "type": "sum", "sql": "price - cost"})

@@ -35,7 +35,11 @@ KEYWORDS = SQL_WORDS | frozenset(
 tight, while this one only suppresses false warnings on hand-written SQL."""
 
 # `{CUBE}.col`, `{CUBE}."Order Total"` or `{CUBE}.\`order\``: one qualified column each.
-QUALIFIED = re.compile(r"\{CUBE\}\s*\.\s*(?:" + IDENTIFIER + r'|"(?:[^"]|"")+"|`(?:[^`]|``)+`)')
+# `{CUBE}.col`, `{other_cube}.col`, and a bare `{member}` or `{cube.member}`: Cube resolves
+# every braced reference itself, so none of them is a column left for the database to guess.
+QUALIFIED = re.compile(
+    r"\{[A-Za-z_][\w.]*\}(?:\s*\.\s*(?:" + IDENTIFIER + r'|"(?:[^"]|"")+"|`(?:[^`]|``)+`))?'
+)
 CALL = re.compile(IDENTIFIER + r"\s*\(")
 
 
