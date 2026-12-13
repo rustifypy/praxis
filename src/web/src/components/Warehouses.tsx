@@ -223,6 +223,10 @@ function WarehousePage({
   onEdit: () => void;
 }) {
   const [testing, setTesting] = useState(false);
+  // The last test's answer, said once: a pass changes nothing else on the page but "tested
+  // just now", which a test a minute earlier already said.
+  const [tested, setTested] = useState<api.WarehouseCheck | null>(null);
+  useEffect(() => setTested(null), [warehouse.key]);
   const [error, setError] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
@@ -232,12 +236,12 @@ function WarehousePage({
 
   const busy = Boolean(job && !job.done);
   const mine = Boolean(job && job.key === warehouse.key);
+  // A finished job of this warehouse's — a Re-read or a build — changes its tables and model.
+  const settled = mine && job?.done ? (job.id ?? "") : "";
   const check = warehouse.last_check;
   const step = warehouse.steps as Record<string, { status?: string; error?: string }>;
 
   useEffect(() => {
-  // A finished job of this warehouse's — a Re-read or a build — changes its tables and model.
-  const settled = mine && job?.done ? (job.id ?? "") : "";
     if (rebuilding) void refsApi.refs().then(setRefs).catch(() => setRefs(null));
   }, [rebuilding]);
 
@@ -253,8 +257,9 @@ function WarehousePage({
   const test = () =>
     run(async () => {
       setTesting(true);
+      setTested(null);
       try {
-        await api.checkWarehouse(warehouse.key);
+        setTested(await api.checkWarehouse(warehouse.key));
         onRefresh();
       } finally {
         setTesting(false);
@@ -371,6 +376,15 @@ function WarehousePage({
       )}
       {!warehouse.removing && step.remove?.status === "error" && (
         <p className="banner warn">The last removal was undone: {step.remove.error}</p>
+      )}
+      {tested?.status === "ok" && (
+        <p className="banner good">
+          Reached {warehouse.label} through the running Cube
+          {tested.started_at && tested.finished_at
+            ? ` in ${Math.max(0.1, tested.finished_at - tested.started_at).toFixed(1)}s`
+            : ""}
+          .
+        </p>
       )}
       {!pending && check.status === "failed" && (
         <p className="banner bad">
@@ -554,6 +568,11 @@ function Tables({
         Tables
       </SectionLabel>
       {error && <p className="banner bad">{error}</p>}
+      {failed && (
+        <p className="banner bad">
+          The tables could not be read again: {failed}. What is listed is the read before.
+        </p>
+      )}
       {cache && !read && (
         <Empty title="Not read yet">
           Its tables are read when its model is built, or when you re-read them.
@@ -568,11 +587,6 @@ function Tables({
       ))}
       {cache.schemas.map((schema) => (
         <div key={schema.schema} className="wh-table-wrap">
-      {failed && (
-        <p className="banner bad">
-          The tables could not be read again: {failed}. What is listed is the read before.
-        </p>
-      )}
           <table className="wh-table wh-tables">
             <thead>
               <tr>
