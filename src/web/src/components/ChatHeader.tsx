@@ -1,6 +1,7 @@
 import type { DeploymentRow } from "../deployment";
 import { deploymentName, healthOf, servingNote } from "../deployment";
 import { useRefFacts } from "../hooks";
+import { countsNote } from "../refs";
 import { RefChoice } from "./RefChoice";
 
 /** What this conversation is querying, in one line; the chip links to Setup's Warehouses.
@@ -63,13 +64,7 @@ export function ChatHeader({
             keys.length === 1
               ? (source.warehouses.find((w) => w.key === keys[0])?.label ?? keys[0])
               : `${keys.length} warehouses`,
-          meta: [
-            `${facts.counts.cubes} cube${facts.counts.cubes === 1 ? "" : "s"}`,
-            `${facts.counts.views} view${facts.counts.views === 1 ? "" : "s"}`,
-            facts.counts.described >= facts.counts.members
-              ? "all described"
-              : `${facts.counts.described} of ${facts.counts.members} described`,
-          ].join(", "),
+          meta: countsNote(facts.counts),
         }
       : null;
 

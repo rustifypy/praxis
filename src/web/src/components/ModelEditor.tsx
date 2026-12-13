@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { HttpError } from "../api";
 import * as api from "../refs";
 import type { CheckResult, ModelFiles, Refs, DeployResult, ServedModel } from "../refs";
+import { countsNote } from "../refs";
 import { Button } from "./Button";
 import { Changes } from "./Changes";
 import { Ask } from "./Confirm";
@@ -16,6 +17,7 @@ import { Kit } from "./Kit";
 import { Problems } from "./Problems";
 import { labelOf, RefPicker } from "./RefPicker";
 import { DefaultSheet, DeleteRefSheet, MadeOn, NewRefDialog, RejectedSheet } from "./RefSheets";
+import { PageHeader } from "./PageHeader";
 import { lazyPart } from "./Stale";
 
 /** Loaded when a file is first opened: CodeMirror is a quarter of the bundle. */
@@ -49,11 +51,14 @@ const newView = (name: string) => `views:
  * Both write what was typed into the draft first.
  */
 export function ModelEditor({
+  meta,
   deployed,
   warehouses,
   settled = "",
   onChanged,
 }: {
+  /** What the header says before the chosen ref's model is read: the deployment's own note. */
+  meta: string;
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
   /** The warehouses' keys, each one a folder a new view can be made in. */
@@ -391,62 +396,70 @@ export function ModelEditor({
   return (
     <Kit>
       <div className="editor">
-        <div className="editor-bar">
-          <RefPicker
-            refs={refs}
-            on={on}
-            busy={Boolean(busy)}
-            onSwitch={switchTo}
-            onCreate={() => setNaming(true)}
-            onDelete={setDeleting}
-            onMakeDefault={setDefaulting}
-            onRejected={setRejected}
-          />
-
-          <Info label="About the model">
-            Everything the agent brings to a question, and where you change it. These files are the
-            model the ref you are on serves; anything you change shows against what it serves, line
-            by line, until you deploy. Ctrl-S keeps your edits in this machine's draft; Deploy
-            compiles the whole draft and the ref serves it within seconds. Every ref is a whole
-            copy of the model, and chats, dashboards and builds that name no ref use the default.
-          </Info>
-
-          <span className="editor-spacer" />
-
-          {editable && (
+        <PageHeader
+          title="Model"
+          // The chosen ref's own counts once its model is read, so the header and the picker
+          // beside the title never describe two refs.
+          meta={model?.counts ? countsNote(model.counts) : meta}
+          status={
+            <span className="model-ref">
+              <RefPicker
+                refs={refs}
+                on={on}
+                busy={Boolean(busy)}
+                onSwitch={switchTo}
+                onCreate={() => setNaming(true)}
+                onDelete={setDeleting}
+                onMakeDefault={setDefaulting}
+                onRejected={setRejected}
+              />
+              <Info label="About the model">
+                Everything the agent brings to a question, and where you change it. These files are
+                the model the ref you are on serves; anything you change shows against what it
+                serves, line by line, until you deploy. Ctrl-S keeps your edits in this machine's
+                draft; Deploy compiles the whole draft and the ref serves it within seconds. Every
+                ref is a whole copy of the model; each chat, dashboard and Agent stays on the ref
+                it was made on, and the default is what a new one starts on.
+              </Info>
+            </span>
+          }
+          actions={
             <>
-              <Button disabled={Boolean(busy) || !on} onClick={validate}>
-                {busy === "validate" ? "Compiling…" : "Validate"}
-              </Button>
-              {breaking ? (
-                <Button variant="danger" disabled={Boolean(busy)} onClick={() => deploy(true)}>
-                  {busy === "deploy" ? "Deploying…" : `Deploy anyway, breaking ${breaking}`}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
-                  title={
-                    listing?.stale
-                      ? `${label} was deployed elsewhere since you opened it`
-                      : pending === 0
-                        ? "Nothing to deploy"
-                        : `Compile and deploy to ${label}`
-                  }
-                  onClick={() => (madeOn ? setWarning(true) : deploy())}
-                >
-                  {busy === "deploy" ? "Deploying…" : `Deploy${pending ? ` ${pending}` : ""}`}
+              {editable && (
+                <>
+                  <Button disabled={Boolean(busy) || !on} onClick={validate}>
+                    {busy === "validate" ? "Compiling…" : "Validate"}
+                  </Button>
+                  {breaking ? (
+                    <Button variant="danger" disabled={Boolean(busy)} onClick={() => deploy(true)}>
+                      {busy === "deploy" ? "Deploying…" : `Deploy anyway, breaking ${breaking}`}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
+                      title={
+                        listing?.stale
+                          ? `${label} was deployed elsewhere since you opened it`
+                          : pending === 0
+                            ? "Nothing to deploy"
+                            : `Compile and deploy to ${label}`
+                      }
+                      onClick={() => (madeOn ? setWarning(true) : deploy())}
+                    >
+                      {busy === "deploy" ? "Deploying…" : `Deploy${pending ? ` ${pending}` : ""}`}
+                    </Button>
+                  )}
+                </>
+              )}
+    {editable && !chatOpen && (
+                <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
+                  <Icon name="chevron-left" /> Show the chat
                 </Button>
               )}
             </>
-          )}
-
-          {editable && !chatOpen && (
-            <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
-              <Icon name="chevron-left" /> Show the chat
-            </Button>
-          )}
-        </div>
+          }
+        />
 
         {listing?.stale && (
           <div className="editor-note bad">

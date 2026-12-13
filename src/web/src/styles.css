@@ -4456,17 +4456,9 @@ a.btn {
 
 /* ---------- the model editor ---------- */
 
-.editor-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-3);
-}
 
 /* Inputs do not inherit body line-height and buttons do, so height is set, not padded. */
-.editor-bar button,
-.editor-bar input,
+.page-head-actions button,
 .editor-actions button {
   min-height: var(--control);
   line-height: 1.2;
@@ -4965,7 +4957,6 @@ a.btn {
 
 /* The bar keeps the page margin; panes go edge to edge. Margin, not padding, so the notes'
    borders wrap their text; after every rule above, two of which set `margin` in full. */
-.editor > .editor-bar,
 .editor > .editor-note,
 .editor > .editor-notice {
   margin-left: var(--space-7);
@@ -6771,4 +6762,12 @@ a.btn {
   font-weight: 400;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The ref the model page is on, beside its title: the picker and what it means. */
+.model-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: var(--space-2);
 }

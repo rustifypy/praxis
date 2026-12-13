@@ -68,6 +68,18 @@ const post = (path: string, body?: unknown) =>
   json(path, { method: "POST", body: JSON.stringify(body ?? {}) });
 
 /** The compiled model for one ref; blank is the default ref. */
+/** "5 cubes, 2 views, 22 of 27 described": one ref's counts, as every header says them. */
+export function countsNote(counts: ModelCounts): string {
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return [
+    plural(counts.cubes, "cube"),
+    plural(counts.views, "view"),
+    counts.described >= counts.members
+      ? "all described"
+      : `${counts.described} of ${counts.members} described`,
+  ].join(", ");
+}
+
 export const model = (ref = "") =>
   json<ServedModel>(`/api/ide/model?ref=${encodeURIComponent(ref)}`);
 
