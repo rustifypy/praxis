@@ -1,6 +1,7 @@
 import type { DeploymentRow } from "../deployment";
 import { healthOf } from "../deployment";
 import type { JobState } from "../warehouses";
+import { IconButton } from "./Button";
 
 /** Setup's sections, in the order someone meets them: connect, shape, share, and where it runs. */
 export const SECTIONS = [
@@ -50,20 +51,43 @@ export function owed(
   };
 }
 
-/** Setup's own column, where Chat has its list. */
+/** Setup's own column, where Chat has its list. Folded, it is a strip holding the way back, so
+ *  a page as wide as the model editor can have the room; the rail's dot still says what is owed. */
 export function SetupNav({
   section,
   owes,
+  folded,
+  onFold,
   onSelect,
 }: {
   section: Section;
   owes: Partial<Record<Section, string>>;
+  folded: boolean;
+  onFold: (folded: boolean) => void;
   onSelect: (section: Section) => void;
 }) {
+  if (folded) {
+    return (
+      <nav className="nav folded" aria-label="Setup">
+        <IconButton
+          name="chevron-right"
+          size="sm"
+          label="Show Setup's sections"
+          onClick={() => onFold(false)}
+        />
+      </nav>
+    );
+  }
   return (
     <nav className="nav" aria-label="Setup">
       <header className="nav-head">
         <h2>Setup</h2>
+        <IconButton
+          name="chevron-left"
+          size="sm"
+          label="Hide Setup's sections"
+          onClick={() => onFold(true)}
+        />
       </header>
       <ul className="setup-nav">
         {SECTIONS.map((s) => (

@@ -712,6 +712,10 @@ a.btn {
   grid-template-columns: 56px minmax(0, 1fr);
 }
 
+.app.nav-folded {
+  grid-template-columns: 56px 40px minmax(0, 1fr);
+}
+
 /* ============================ shared motion ============================ */
 
 @keyframes rise {
@@ -885,6 +889,11 @@ a.btn {
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--space-2);
+}
+
+.nav.folded {
+  align-items: center;
+  padding: var(--space-5) 0 var(--space-4);
 }
 
 .nav-head h2 {
@@ -3769,6 +3778,9 @@ a.btn {
 @media (max-width: 980px) {
   .app {
     grid-template-columns: 52px 204px minmax(0, 1fr);
+  }
+  .app.nav-folded {
+    grid-template-columns: 52px 40px minmax(0, 1fr);
   }
 
 }

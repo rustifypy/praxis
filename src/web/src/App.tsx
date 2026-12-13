@@ -22,6 +22,9 @@ import type { JobState } from "./warehouses";
 import type { Chat, DashboardRow, AgentSummary } from "./types";
 import { lazyPart } from "./components/Stale";
 
+/** Where the folded Setup column is remembered, as the theme is. */
+const SETUP_FOLDED = "praxis.setup-folded";
+
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
 const WarehouseDrawer = lazyPart(() =>
   import("./components/WarehouseForm").then((m) => m.WarehouseDrawer),
@@ -78,6 +81,8 @@ export default function App() {
   const [building, setBuilding] = useState(false);
   // A key: that warehouse is being edited. "": one is being added.
   const [drawer, setDrawer] = useState<string | null>(null);
+  // Remembered like the theme: whoever folds it wants the room on every visit.
+  const [setupFolded, setSetupFolded] = useState(() => localStorage.getItem(SETUP_FOLDED) === "1");
   const editing = drawer ? source?.warehouses.find((w) => w.key === drawer) : undefined;
 
   const composer = useRef<ComposerHandle>(null);
@@ -323,7 +328,9 @@ export default function App() {
       // Only Chat has a list column. Boards and Agents open on a grid of cards, and a board or
       // an agent opens over the full width: tiles and a canvas need the room more than switching
       // needs a list beside them.
-      className={`app ${view === "chat" || view === "setup" ? "" : "no-nav"}`}
+      className={`app ${
+        view === "chat" || view === "setup" ? "" : "no-nav"
+      } ${view === "setup" && setupFolded ? "nav-folded" : ""}`}
     >
       <Rail
         view={view}
@@ -346,7 +353,17 @@ export default function App() {
           onDelete={(id) => void remove(id)}
         />
       ) : view === "setup" ? (
-        <SetupNav section={setup.section} owes={owes} onSelect={(next) => showSetup(next)} />
+        <SetupNav
+          section={setup.section}
+          owes={owes}
+          folded={setupFolded}
+          onFold={(next) => {
+            setSetupFolded(next);
+            if (next) localStorage.setItem(SETUP_FOLDED, "1");
+            else localStorage.removeItem(SETUP_FOLDED);
+          }}
+          onSelect={(next) => showSetup(next)}
+        />
       ) : null}
 
       <Suspense fallback={null}>
