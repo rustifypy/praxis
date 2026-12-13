@@ -15,9 +15,10 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from ...agents import authoring, layout, revise, runner, state, structure
+from ...agents import authoring, contract, layout, revise, runner, state, structure
 from ...agents import chat as agent_chat
-from ...core import transcript
+from ...core import refs, transcript
+from ..support import state as app_state
 from ..support.preview import FilePreview
 from ..support.stream import turn_stream
 from . import controller, dto
@@ -50,8 +51,23 @@ async def create_agent(body: dto.NewAgent) -> dict:
         raise HTTPException(409, f"{body.name} already exists")
     # Scaffolded through `authoring`, which is where what a new Agent *is* lives. The route had
     # its own copy for an hour and the two already disagreed about the opening line of CONTEXT.md.
-    authoring.scaffold(runner.root(), body.name, body.title, body.description)
+    authoring.scaffold(
+        runner.root(), body.name, body.title, await refs.pinned(body.ref), body.description
+    )
     return agent_chat.summary(body.name)
+
+
+@router.put("/{agent}/ref")
+async def move_agent(agent: str, body: dto.AgentRef, request: Request) -> dict:
+    """Choose another ref for an Agent whose ref was deleted, written into `agent.yml` with its
+    comments kept. Refused while its ref still exists: what a Run reads is the Agent's own
+    choice, made when it was made, and the agent chat is where its files change."""
+    directory = controller.agent_or_404(agent)
+    loaded, _ = contract.load(directory)
+    if loaded is not None and not await app_state.gone(request.app, loaded.spec.ref):
+        raise HTTPException(409, f"{agent} runs on {loaded.spec.ref!r}, which still exists")
+    revise.pin_ref(directory, body.ref)
+    return controller.agent_detail(agent)
 
 
 @router.get("/{agent}")

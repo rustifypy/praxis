@@ -107,9 +107,10 @@ silent overwrite.
 _Avoid_: sha, commit — a rev counts deploys; it is not a content hash
 
 **Default ref**:
-The **Ref** a new chat, a dashboard, an Agent's Run and a model build use when they name none.
-A pointer on the deployment row, moved deliberately and checked against saved queries first;
-`main` when it is unset or names a ref the store no longer has.
+The **Ref** a new chat, dashboard or Agent starts on, written into it by name when it is made, and
+what an MCP connection or a model build uses when it names none. A pointer on the deployment
+row; moving it moves nothing already made. `main` when it is unset or names a ref the store no
+longer has.
 _Avoid_: main — main is a ref, and the default may be another; production, live
 
 **Throwaway ref**:

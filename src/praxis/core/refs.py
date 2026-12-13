@@ -8,8 +8,11 @@ Rows and the pointer only. Whether the store *has* a ref is a store question, so
 consumer's ref becomes a store ref is `ModelStore.resolve`, a tier up: `core` cannot ask the
 store.
 
-A consumer stores a ref name, and `''` means "the default": the pointer is read when the
-consumer binds, never copied into it, so moving the default moves every consumer at once.
+**A chat, a board and an Agent each name one ref, chosen when it is made.** The default is
+only what that choice starts on: it is copied into the consumer at creation (`pinned`), never
+followed afterwards, so moving the default moves nothing already made. Deleting a ref moves
+nothing either: what named it keeps naming it, and asks for another ref when next opened. MCP
+connections and model builds may still name no ref, and `''` there means the default.
 """
 
 import re
@@ -81,20 +84,32 @@ async def create(name: str, *, label: str = "", description: str = "", created_f
         )
 
 
-async def delete(name: str) -> int:
-    """Drop the row and move every chat and board on the ref to the default, in one
-    transaction. Returns how many chats and boards moved."""
+async def delete(name: str) -> None:
+    """Drop the row. Chats and boards naming the ref keep naming it: they were made on it, and
+    which ref they move to is for whoever opens one next to choose."""
     async with db.connect() as conn:
-        moved = await conn.execute(
+        await conn.execute(sa.delete(db.refs).where(db.refs.c.name == name))
+
+
+async def pinned(name: str) -> str:
+    """The ref a new chat or board is made on: the one asked for, or the default as it is now."""
+    return name or await default()
+
+
+async def pin_blank() -> int:
+    """Name the default on every chat and board that stores `''`, which followed the default
+    before each was pinned to one ref. Run at startup; once nothing is blank it does nothing."""
+    name = await default()
+    async with db.connect() as conn:
+        chats = await conn.execute(
             sa.update(db.chats)
-            .where(db.chats.c.ref == name, db.chats.c.kind != "model")
-            .values(ref="")
+            .where(db.chats.c.ref == "", db.chats.c.kind != "model")
+            .values(ref=name)
         )
         boards = await conn.execute(
-            sa.update(db.dashboards).where(db.dashboards.c.ref == name).values(ref="")
+            sa.update(db.dashboards).where(db.dashboards.c.ref == "").values(ref=name)
         )
-        await conn.execute(sa.delete(db.refs).where(db.refs.c.name == name))
-    return (moved.rowcount or 0) + (boards.rowcount or 0)
+    return (chats.rowcount or 0) + (boards.rowcount or 0)
 
 
 async def default() -> str:
@@ -109,24 +124,23 @@ async def set_default(name: str) -> None:
     await connection.save_state({"default_ref": name})
 
 
-async def boards_on(name: str, *, is_default: bool) -> int:
-    """How many boards bind to this ref: by name, and the `''` ones when it is the default."""
-    on = [name, ""] if is_default else [name]
+async def boards_on(name: str) -> list[str]:
+    """The titles of the boards made on this ref, which deleting or deploying it warns about."""
     async with db.connect() as conn:
         found = await conn.execute(
-            sa.select(sa.func.count()).select_from(db.dashboards).where(db.dashboards.c.ref.in_(on))
+            sa.select(db.dashboards.c.title)
+            .where(db.dashboards.c.ref == name)
+            .order_by(db.dashboards.c.title)
         )
-    return int(found.scalar_one())
+    return list(found.scalars())
 
 
-async def chats_on(name: str, *, is_default: bool) -> int:
-    """How many question chats bind to this ref: by name, and the `''` ones when it is the
-    default."""
-    on = [name, ""] if is_default else [name]
+async def chats_on(name: str) -> int:
+    """How many question chats were made on this ref."""
     async with db.connect() as conn:
         found = await conn.execute(
             sa.select(sa.func.count())
             .select_from(db.chats)
-            .where(db.chats.c.ref.in_(on), db.chats.c.kind != "model")
+            .where(db.chats.c.ref == name, db.chats.c.kind != "model")
         )
     return int(found.scalar_one())

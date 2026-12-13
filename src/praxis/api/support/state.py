@@ -11,7 +11,8 @@ reads is part of the rule, not a string each route gets to spell for itself.
 
 from fastapi import HTTPException
 
-from ...core import db, jobs
+from ...agents import layout, revise, runner
+from ...core import db, jobs, refs
 from ...core import deployment as connection
 from ...modelstore.client import Bound, ModelStore, StoreError
 
@@ -20,6 +21,14 @@ async def init_state(app) -> None:
     # One creator for the schema and the file mode, called once here rather than by each store,
     # where every call would be reflection round trips to create nothing.
     await db.create_tables()
+    # Before every chat, board and Agent was made on a named ref, `''` meant "the default".
+    # Each is written down as the default it followed, once, so none moves when it moves.
+    await refs.pin_blank()
+    default = await refs.default()
+    for name in runner.agents():
+        directory = layout.agent_dir(runner.root(), name)
+        if revise.unpinned(directory):
+            revise.pin_ref(directory, default)
     app.state.jobs = jobs.Runner()
     # (monotonic time, probe), or None. See `connection.HEALTH_TTL_S`.
     app.state.health = None
@@ -38,6 +47,17 @@ def reloaded(app) -> None:
     # Nothing to restart: Cube asks the store for the version of the ref it serves on every
     # request, so a commit is picked up on its own and only the cached probe is stale.
     app.state.health = None
+
+
+async def gone(app, ref: str) -> bool:
+    """Whether a ref something was made on has since been deleted, which is what lets a chat or
+    a board that holds answers or tiles move to another one. Any other failure to bind is not
+    an answer to that, so it is False."""
+    try:
+        await cube(app, ref)
+    except HTTPException as exc:
+        return exc.status_code == 410
+    return False
 
 
 async def cube(app, ref: str = "") -> Bound:

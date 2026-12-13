@@ -17,7 +17,9 @@ import pytest
 from praxis.agents import contract, layout, state
 
 
-def build(root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly", **files) -> Path:
+def build(
+    root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly\nref: main", **files
+) -> Path:
     """An agent folder on disk. `phases` maps `NN_name` to its `phase.yml` body; `files` maps any
     other path in the agent to its contents, so a test names only what it is about."""
     agent = root / "weekly"
@@ -373,7 +375,7 @@ def phase_of(dir_name: str, spec: str, prose: str) -> contract.Phase:
 
 def agent_of() -> contract.Agent:
     return contract.Agent(
-        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly"), "Revenue, weekly."
+        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly", ref="main"), "Revenue, weekly."
     )
 
 

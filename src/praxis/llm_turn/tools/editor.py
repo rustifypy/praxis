@@ -205,17 +205,10 @@ def build_editor_tools(ctx: EditContext) -> list:
         """
         start("validate_model", "Compiling the proposed model")
         write, delete = ctx.change_set()
-        # Impact is about this ref: the queries bound to it. Every board and Agent is on the
-        # default ref, so editing any other ref breaks none of them.
-        try:
-            on_default = ctx.ref == await ctx.store.resolve("")
-        except StoreError as exc:
-            end("validate_model", False, errors=[str(exc)[:200]])
-            return f"Could not read the model: {exc}"
-        bound = [ctx.ref, ""] if on_default else [ctx.ref]
+        # Impact is about this ref: the queries of the boards and Agents made on it.
         saved = [
-            *await boards.saved_queries(bound),
-            *(query for query in ctx.prepared if query.get("ref", "") in bound),
+            *await boards.saved_queries([ctx.ref]),
+            *(query for query in ctx.prepared if query.get("ref", "") == ctx.ref),
         ]
         verdict = await workspace.validate(ctx.store, ctx.ref, write, delete, saved=saved)
         if verdict.kind and verdict.kind not in ("rejected", "broken"):

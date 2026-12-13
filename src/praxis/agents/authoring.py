@@ -25,6 +25,7 @@ from pathlib import Path
 import httpx
 from langchain.tools import tool
 
+from ..core import refs
 from ..core.config import settings
 from ..llm_turn.retrieval import LexicalRetriever, render
 from ..llm_turn.tools.trace import end, start
@@ -52,7 +53,7 @@ class AgentContext:
         return layout.agent_dir(self.root, self.name)
 
 
-def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
+def scaffold(root: Path, name: str, title: str, ref: str, description: str = "") -> Path:
     """The folders and two files a new Agent starts as.
 
     One function for the tool and the route both, because what a new Agent *is* is one rule. The
@@ -60,13 +61,16 @@ def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
     `CONTEXT.md` opening line than the agent's did.
 
     No phases: an Agent with an invented `01_something` would be a guess at the work, and the whole
-    point of the authoring conversation is to ask instead.
+    point of the authoring conversation is to ask instead. `ref` is the one it was made on, by
+    name: never blank, so moving the default never moves it.
     """
     directory = layout.agent_dir(root, name)
     (directory / layout.PHASES).mkdir(parents=True)
     (directory / layout.CONFIG).mkdir(exist_ok=True)
     (directory / layout.AGENT_YML).write_text(
-        f"title: {title}\n" + (f"description: {description}\n" if description else "")
+        f"title: {title}\n"
+        + (f"description: {description}\n" if description else "")
+        + f"ref: {ref}\n"
     )
     opening = description or "What this agent is for, and how its phases fit."
     (directory / layout.CONTEXT_MD).write_text(f"# {title}\n\n{opening}\n")
@@ -211,7 +215,7 @@ def build_agent_tools(context: AgentContext) -> list:
         return f"Deleted {path}.\n\n{said(report)}"
 
     @tool
-    def create_agent(name: str, title: str, description: str = "") -> str:
+    async def create_agent(name: str, title: str, description: str = "") -> str:
         """Make a new agent folder and point this chat at it.
 
         `name` is the folder's name and the agent's identity: lower case, digits and hyphens.
@@ -226,7 +230,8 @@ def build_agent_tools(context: AgentContext) -> list:
         if directory.exists():
             end("create_agent", False, errors=["exists"])
             return f"{name} already exists. Read it with `list_agent_files` before changing it."
-        scaffold(context.root, name, title, description)
+        # On the default as it is now, written down by name; the person moves it from the page.
+        scaffold(context.root, name, title, await refs.default(), description)
         context.name = name
         end("create_agent", True, note=name)
         return (
@@ -285,10 +290,7 @@ def build_agent_tools(context: AgentContext) -> list:
         # compiles it. It needs the served model, so it is asked here and not on every write.
         # And whether the ref `agent.yml` names still exists: a deleted ref leaves the Agent
         # naming it, listed when it went and refused here until it names another.
-        asks_store = agent is not None and (
-            agent.spec.ref or any(p.spec.queries for p in agent.phases)
-        )
-        if agent is not None and report.ok and asks_store:
+        if agent is not None and report.ok:
             try:
                 async with await open_store() as store:
                     bound = store.at(await store.resolve(agent.spec.ref))
@@ -311,8 +313,8 @@ def build_agent_tools(context: AgentContext) -> list:
             except StoreError as exc:
                 if exc.missing and agent.spec.ref:
                     report.errors.append(
-                        f"agent.yml names the ref `{agent.spec.ref}`, which does not exist — name "
-                        "another, or remove `ref:` to follow the default"
+                        f"agent.yml names the ref `{agent.spec.ref}`, which was deleted — the "
+                        "person chooses another on the agent's page"
                     )
                 else:
                     report.warnings.append(f"prepared queries were not checked — {exc}")

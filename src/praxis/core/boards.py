@@ -95,17 +95,17 @@ async def get(dashboard_id: str) -> Dashboard | None:
     return Dashboard(**row) if row else None
 
 
-async def rebind(dashboard_id: str, ref: str) -> bool:
+async def rebind(dashboard_id: str, ref: str, *, tiled: bool = False) -> bool:
     """Move a board to another ref, only while it has no tile, deleted ones included: a tile was
     checked against its board's ref. One statement, so a tile added meanwhile is never on a ref
-    it was not checked against. False when the board is gone or has tiles."""
+    it was not checked against. `tiled` lifts that for a board whose ref was deleted; its next
+    refresh compiles every tile against the new one first. False when the board is gone or has
+    tiles and not `tiled`."""
+    empty = [] if tiled else [~sa.exists().where(db.tiles.c.dashboard_id == dashboard_id)]
     async with db.connect() as conn:
         moved = await conn.execute(
             sa.update(db.dashboards)
-            .where(
-                db.dashboards.c.id == dashboard_id,
-                ~sa.exists().where(db.tiles.c.dashboard_id == dashboard_id),
-            )
+            .where(db.dashboards.c.id == dashboard_id, *empty)
             .values(ref=ref, updated_at=time.time())
         )
     return moved.rowcount == 1
@@ -396,7 +396,7 @@ def _result(row) -> TileResult:
 
 async def saved_queries(refs: list[str] | None = None) -> list[dict]:
     """Every stored query, with enough context to name the thing that would break; with `refs`,
-    only boards bound to one of those names (`''` being the default).
+    only boards made on one of those refs.
 
     `{kind, where, title, query}` and not a type of its own, because the only consumer is
     `modelstore.editing.impact`, which must not import from here — a model edit asking "what

@@ -1,4 +1,5 @@
-"""Connecting a file to a Phase — the canvas's drawn connector — with `phase.yml`'s comments kept.
+"""Connecting a file to a Phase — the canvas's drawn connector — and choosing the ref an Agent
+runs on, with the comments in `phase.yml` and `agent.yml` kept.
 
 A person who wrote a comment in `phase.yml` meant it to stay, so the file is edited round-trip
 with `ruamel.yaml` rather than parsed and dumped: the new input is appended and every other line,
@@ -19,6 +20,34 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 from . import contract, layout
+
+
+def pin_ref(directory: Path, ref: str) -> None:
+    """Write `ref:` into `agent.yml`, every other line as it was. What choosing another ref for an
+    Agent whose ref was deleted does, and what startup does for one written before every Agent
+    named its ref. A file that does not parse as a mapping is left alone for its author."""
+    path = directory / layout.AGENT_YML
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    try:
+        data = yaml.load(path.read_text())
+    except (OSError, YAMLError):
+        return
+    if not isinstance(data, CommentedMap):
+        return
+    data["ref"] = ref
+    buffer = StringIO()
+    yaml.dump(data, buffer)
+    path.write_text(buffer.getvalue())
+
+
+def unpinned(directory: Path) -> bool:
+    """An `agent.yml` that parses and names no ref: one written while blank meant the default."""
+    try:
+        data = YAML(typ="safe").load((directory / layout.AGENT_YML).read_text())
+    except (OSError, YAMLError):
+        return False
+    return isinstance(data, dict) and not data.get("ref")
 
 
 class Change(BaseModel):

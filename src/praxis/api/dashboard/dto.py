@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 class NewDashboard(BaseModel):
     title: str = "New dashboard"
-    # The ref its tiles are asked of; `''` follows the default.
+    # The ref its tiles are asked of; `''` is the default as it is now, stored by name.
     ref: str = ""
 
 

@@ -67,6 +67,12 @@
       "answers": "Written"
     },
     {
+      "method": "PUT",
+      "path": "/api/agents/{agent}/ref",
+      "name": "move_agent",
+      "answers": "object"
+    },
+    {
       "method": "GET",
       "path": "/api/agents/{agent}/runs",
       "name": "list_runs",

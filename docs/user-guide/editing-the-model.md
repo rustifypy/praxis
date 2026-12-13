@@ -56,9 +56,11 @@ errors that stop it compiling, and things that compile but fail later — includ
 queries would break*, with the closest member names. A deploy that would break saved queries is
 offered as the red **Deploy anyway, breaking N**. Prefer fixing the tiles first.
 
-There is no merge. To make everything use a ref you prepared, **Make … the default…** from the
-picker. It is checked against every saved dashboard query first; if any would break, the button
-becomes **Make default anyway, breaking N**.
+Deploying a ref that dashboards or agents were made on first names them and asks to go on; it is a
+warning, not a refusal.
+
+There is no merge. Every chat, dashboard and agent is made on one ref and stays on it. **Make …
+the default…** from the picker changes only what new ones start on; nothing already made moves.
 
 ## Rules Cube enforces through the editor
 
@@ -80,7 +82,7 @@ if you want to keep what is there.
 | **Undo** (beside a change) | Put that one change back to what the ref serves |
 | **Revert** (solid dot — typed, not in the draft) | Undo your typing in that file |
 | **Discard** (hollow dot — in the draft, not deployed) | Reset that file to what was deployed when you opened the ref |
-| Delete ref (bin icon) | Says what uses it, then asks you to type the name. Its chats move to the default; its editor chats are deleted. `main` and the default cannot be deleted |
+| Delete ref (bin icon) | Names the dashboards and agents made on it, then asks you to type the name. Its editor chats are deleted. Its chats, dashboards and agents are not moved: each says its ref was deleted when opened, and asks for another. `main` and the default cannot be deleted |
 
 **Someone else deployed first.** If the ref was deployed elsewhere after you opened it — in another
 tab, or by a build — Deploy is turned off and a banner says so. Your edits stay: copy what you

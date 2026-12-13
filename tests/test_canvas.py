@@ -15,7 +15,7 @@ from praxis.api.agents import canvas
 
 def folder(root: Path, files: dict[str, str]) -> Path:
     agent = root / "weekly"
-    for path, text in {"agent.yml": "title: Weekly\n", **files}.items():
+    for path, text in {"agent.yml": "title: Weekly\nref: main\n", **files}.items():
         target = agent / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(textwrap.dedent(text).lstrip())
@@ -134,7 +134,7 @@ def test_a_phase_that_does_not_parse_is_still_a_block_with_its_errors(tmp_path):
 
 
 def test_errors_about_the_whole_agent_stay_off_the_blocks(tmp_path):
-    graph = drawn(folder(tmp_path, {"agent.yml": "title: Weekly\n"}))
+    graph = drawn(folder(tmp_path, {"agent.yml": "title: Weekly\nref: main\n"}))
     assert graph["phases"] == []
     assert graph["errors"] == [
         f"{layout.PHASES}/ holds no NN_name folders, so there is nothing to run"

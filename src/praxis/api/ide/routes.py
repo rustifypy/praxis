@@ -21,7 +21,7 @@ from ...core import transcript, warehouses
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
 from ...modelstore.client import hidden, open_store
-from ...modelstore.editing import drafts, impact, refs, workspace
+from ...modelstore.editing import drafts, refs, workspace
 from ...modelstore.modelgen import publish
 from ..mcp import controller as mcp_controller
 from ..support import state
@@ -174,7 +174,7 @@ async def list_refs() -> dict:
                 # Which warehouses it holds, and files outside every warehouse's folders.
                 "warehouses": sorted(definitions.warehouses_in(paths)),
                 "stray": definitions.stray(paths, rows),
-                "uses": await controller.uses(ref.name, is_default=ref.name == default),
+                "uses": await controller.uses(ref.name),
             }
         )
     out.sort(key=lambda r: (not r["default"], r["name"]))
@@ -234,36 +234,27 @@ async def create_ref(body: NewRef) -> dict:
 
 
 @router.post("/refs/{ref}/default")
-async def make_default(ref: str, request: Request, force: bool = False) -> dict:
-    """Move the default pointer to this ref. Nothing is rewritten: every consumer stores `''`
-    for the default and resolves it when it binds, so all of them move at once.
-
-    Without `force`, answers the impact first: the saved queries on the default, checked against
-    this ref's model, and only those it newly breaks compared with the current default's. With
-    nothing broken, or with `force` (**Make default anyway**), it moves.
+async def make_default(ref: str, request: Request) -> dict:
+    """Move the default pointer to this ref: what a new chat, board or Agent starts on, and what
+    an MCP connection or a build naming no ref uses. Nothing already made moves, since each was
+    pinned to its ref when it was made. Refused for a ref that does not compile, which could
+    serve nothing.
     """
     controller.named(ref)
     async with controller.store() as store:
         current = await store.resolve("")
         await store.rev(ref)
         if ref == current:
-            return {"moved": False, "default": current, "impact": None}
+            return {"moved": False, "default": current}
         try:
-            after = await store.catalog(ref, refresh=True)
+            await store.catalog(ref, refresh=True)
         except StoreError as exc:
             raise HTTPException(
                 409, f"{ref!r} does not compile, so it cannot serve: {exc}"
             ) from None
-        try:
-            before = await store.catalog(current, refresh=True)
-        except StoreError:
-            before = None
-    report = impact.check(after, await controller.saved_queries(), before)
-    if not report.ok and not force:
-        return {"moved": False, "default": current, "impact": asdict(report)}
     await ref_rows.set_default(ref)
     state.reloaded(request.app)
-    return {"moved": True, "default": ref, "impact": asdict(report)}
+    return {"moved": True, "default": ref}
 
 
 @router.delete("/refs/{ref}")
@@ -271,9 +262,10 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
     """Without `confirm`, what uses the ref; with it, delete it.
 
     Refused for the default ("make another ref the default first"), for `main`, which the store
-    never deletes, and while a build is writing it. Under the ref's lock: chats on it move to the
-    default and its row goes (one transaction), then its editor chats -- a turn still streaming
-    is stopped first -- and the store ref and its draft.
+    never deletes, and while a build is writing it. A warning and not a refusal for what was made
+    on it: its chats, boards and Agents keep naming it and ask for another ref when next opened.
+    Under the ref's lock: its row goes, then its editor chats -- a turn still streaming is
+    stopped first -- and the store ref and its draft.
     """
     controller.named(ref)
     runner = request.app.state.jobs
@@ -290,7 +282,7 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
             )
         if runner.busy and runner.job and runner.job.ref == ref:
             raise HTTPException(409, f"a build is writing {ref!r}; wait for it to finish")
-        found = await controller.uses(ref, is_default=False)
+        found = await controller.uses(ref)
         if not confirm:
             return {"ref": ref, "deleted": False, "uses": found}
         async with refs.held(ref):
@@ -372,7 +364,7 @@ async def deploy_ref(ref: str, body: DeployRef, request: Request) -> dict:
     controller.named(ref)
     async with controller.store() as store:
         verdict = await workspace.deploy(
-            store, ref, saved=await controller.saved_for(store, ref), force=body.force
+            store, ref, saved=await controller.saved_for(ref), force=body.force
         )
     if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)
@@ -504,7 +496,7 @@ async def check_changes(body: Draft) -> dict:
     controller.named(body.ref)
     async with controller.store() as store:
         verdict = await workspace.validate(
-            store, body.ref, saved=await controller.saved_for(store, body.ref)
+            store, body.ref, saved=await controller.saved_for(body.ref)
         )
     if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)

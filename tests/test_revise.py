@@ -13,7 +13,7 @@ from praxis.agents.revise import Change, Refused, revise
 
 def folder(root: Path, files: dict[str, str]) -> Path:
     agent = root / "weekly"
-    for path, text in {"agent.yml": "title: Weekly\n", **files}.items():
+    for path, text in {"agent.yml": "title: Weekly\nref: main\n", **files}.items():
         target = agent / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(textwrap.dedent(text).lstrip())
@@ -136,3 +136,17 @@ def test_only_connect_is_a_change(tmp_path):
     """Every other field of a Phase changes in the agent chat."""
     with pytest.raises(ValueError):
         Change.model_validate({"review": "none"})
+
+
+def test_choosing_a_ref_writes_it_into_agent_yml_and_keeps_the_comments(tmp_path):
+    from praxis.agents.revise import pin_ref, unpinned
+
+    agent = folder(
+        tmp_path, {"agent.yml": "# the Monday digest\ntitle: Weekly  # shown on the card\n"}
+    )
+    assert unpinned(agent)
+    pin_ref(agent, "sales")
+    text = (agent / "agent.yml").read_text()
+    assert "# the Monday digest" in text and "# shown on the card" in text
+    assert yaml.safe_load(text) == {"title": "Weekly", "ref": "sales"}
+    assert not unpinned(agent)

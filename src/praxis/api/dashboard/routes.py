@@ -6,7 +6,7 @@
 
 from fastapi import APIRouter, HTTPException, Request
 
-from ...core import boards
+from ...core import boards, refs
 from ...modelstore.client import StoreError
 from ..support import state
 from . import controller
@@ -23,8 +23,9 @@ async def list_dashboards() -> list[dict]:
 
 @router.post("")
 async def create_dashboard(body: NewDashboard) -> dict:
-    """An empty board. It has no tiles until the agent adds some."""
-    return (await boards.create(body.title, body.ref)).__dict__
+    """An empty board on the ref asked for, or the default as it is now, stored by name. It has no
+    tiles until the agent adds some."""
+    return (await boards.create(body.title, await refs.pinned(body.ref))).__dict__
 
 
 @router.get("/{dashboard_id}")
@@ -34,7 +35,13 @@ async def read_dashboard(dashboard_id: str, request: Request) -> dict:
     board = await boards.get(dashboard_id)
     if board is None:
         raise HTTPException(404, f"no dashboard with id {dashboard_id!r}")
-    found = await controller.read(dashboard_id, await state.cube(request.app, board.ref))
+    try:
+        cube = await state.cube(request.app, board.ref)
+    except HTTPException as exc:
+        if exc.status_code != 410:
+            raise
+        cube = None
+    found = await controller.read(dashboard_id, cube)
     if found is None:
         raise HTTPException(404, f"no dashboard with id {dashboard_id!r}")
     return found
@@ -47,10 +54,13 @@ async def rename_dashboard(dashboard_id: str, body: Rename) -> dict:
 
 
 @router.put("/{dashboard_id}/ref")
-async def rebind_dashboard(dashboard_id: str, body: Rebind) -> dict:
-    """Choose the ref a board's tiles are asked of, before its first tile. Fixed after that:
-    every tile was checked against it."""
-    if not await boards.rebind(dashboard_id, body.ref):
+async def rebind_dashboard(dashboard_id: str, body: Rebind, request: Request) -> dict:
+    """Choose the ref a board's tiles are asked of, before its first tile. Fixed after that,
+    since every tile was checked against it -- unless its ref was deleted, when the next
+    refresh compiles every tile against the one chosen instead."""
+    board = await boards.get(dashboard_id)
+    tiled = board is not None and await state.gone(request.app, board.ref)
+    if not await boards.rebind(dashboard_id, body.ref, tiled=tiled):
         raise HTTPException(409, "a board's ref is fixed once it has a tile")
     return {"ok": True}
 

@@ -32,7 +32,7 @@
     "created_at": "<time>",
     "id": "<id>",
     "kind": "question",
-    "ref": "",
+    "ref": "main",
     "title": "Revenue",
     "updated_at": "<time>"
   },
@@ -51,7 +51,8 @@
     },
     "layout_version": null,
     "max_columns": 3,
-    "ref": "",
+    "ref": "main",
+    "ref_gone": false,
     "results": {},
     "run": null,
     "tiles": [],
@@ -61,7 +62,7 @@
   "dashboards: created": {
     "created_at": "<time>",
     "id": "<id>",
-    "ref": "",
+    "ref": "main",
     "title": "Sales",
     "updated_at": "<time>"
   },
@@ -256,7 +257,9 @@
         ],
         "uses": {
           "agents": [],
-          "boards": 1,
+          "boards": [
+            "Sales"
+          ],
           "chats": 1,
           "editor_chats": 0
         },
@@ -278,7 +281,7 @@
         ],
         "uses": {
           "agents": [],
-          "boards": 0,
+          "boards": [],
           "chats": 0,
           "editor_chats": 0
         },

@@ -54,7 +54,7 @@ class RunState(BaseModel):
     started_at: float = 0.0
     ended_at: float = 0.0
     error: str = ""
-    # The ref from `agent.yml` when it began; blank follows the default.
+    # The ref from `agent.yml` when it began.
     ref: str = ""
     phases: list[PhaseState] = []
 

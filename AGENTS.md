@@ -150,10 +150,15 @@ route, and the store mints the JWT for it, so nothing on this side handles a Cub
 builds a session; `open_store` re-reads the row for callers too deep to be handed one. The
 transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a store and one ref —
 which is what everything that queries takes, because a chat, a dashboard and a model being
-compiled are each pinned to one ref for their whole life. A question chat stores its ref, and
-blank means the default; so does a board, an Agent (`ref:` in `agent.yml`, recorded on the
-Run when it begins) and an MCP connection, whose token names its ref. A chat and a board choose
-theirs while empty and keep it once they hold anything.
+compiled are each pinned to one ref for their whole life. **A chat, a board and an Agent each
+name one ref, chosen when it is made** — the default is only what that choice starts on, copied
+in by name (`core.refs.pinned`), so moving the default moves nothing already made. An Agent's is
+`ref:` in `agent.yml`, required, recorded on the Run when it begins. A chat and a board may
+change theirs while empty and keep it once they hold anything. **Deleting a ref moves nothing**:
+what was made on it keeps naming it, opens with a notice, and is the one case where a chat,
+board or Agent holding work may choose another ref (`state.gone` is the test). An MCP
+connection and a build may still name no ref, and there blank means the default. Startup pins
+any blank chat, board or `agent.yml` to the default once (`refs.pin_blank`, `revise.pin_ref`).
 
 Do not migrate the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives

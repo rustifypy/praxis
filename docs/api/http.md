@@ -63,8 +63,8 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, the `warehouses` whose folders it holds, its `stray` paths (model files outside every warehouse's folders, which Cube still compiles), and what `uses` it (chats, boards, editor chats). `rejected` lists the check refs a build kept |
 | POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from, selection, warehouses, entities}`; `from` blank copies the default. `selection` is `everything` (the default), `warehouses` (each listed key's folders) or `entities` (the listed cubes and views of one warehouse, refused unless everything they name is listed too). 400 for a bad or taken name, 409 past `max_refs` or while a warehouse is being removed, 410 when `from` is gone |
 | GET | `/api/ide/refs/{ref}/selectable` | What a new ref may copy from this one, by warehouse: each entity's `name`, `kind` and `needs`, every entity it names transitively. 410 for a ref the store no longer has |
-| DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. With it, deletes the ref, its draft and its editor chats; its other chats move to the default. 409 for `main`, the default, or a ref a build is writing |
-| POST | `/api/ide/refs/{ref}/default` | Make the ref the default. Answers `{moved, default, impact}`; with saved queries it would break it does not move unless `?force=true` |
+| DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. `uses` names the `boards` and `agents` made on it and counts its `chats` and `editor_chats`. With it, deletes the ref, its draft and its editor chats; its chats, boards and Agents keep naming it and ask for another ref when opened. 409 for `main`, the default, or a ref a build is writing |
+| POST | `/api/ide/refs/{ref}/default` | Make the ref the default — what new chats, boards and Agents start on. Answers `{moved, default}`; nothing already made moves. 409 for a ref that does not compile |
 | POST | `/api/ide/refs/{ref}/deploy` | **Deploy**: compile the whole draft, check saved queries, store it as one revision, served from the next query. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` deploys past the latter |
 | GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |
 | GET | `/api/ide/files` | Files on `?ref=`, with draft state (`dirty`, `deleted`, `stale`) |
@@ -81,9 +81,9 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/chats` | Question chats, most recent first |
-| POST | `/api/chats` | Create a chat. Body `{title, ref}`; `ref` blank follows the default |
+| POST | `/api/chats` | Create a chat. Body `{title, ref}`; `ref` blank is the default as it is now, stored by name |
 | PATCH | `/api/chats/{chat_id}` | Rename. Body `{title}` |
-| PUT | `/api/chats/{chat_id}/ref` | Choose the ref it asks. Body `{ref}`. 409 once anything has been asked in it |
+| PUT | `/api/chats/{chat_id}/ref` | Choose the ref it asks. Body `{ref}`. 409 once anything has been asked in it, unless its ref was deleted |
 | DELETE | `/api/chats/{chat_id}` | Delete the chat, its events and results, and its sandbox workspace |
 | GET | `/api/chats/{chat_id}/events` | The transcript |
 | POST | `/api/chats/{chat_id}/messages` | One question turn, SSE. Body `{question, files}` |
@@ -108,10 +108,10 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/dashboard` | Boards, with tile count and last refresh |
-| POST | `/api/dashboard` | Create a board. Body `{title, ref}`; `ref` blank follows the default, and its tiles are read and refreshed on it |
+| POST | `/api/dashboard` | Create a board. Body `{title, ref}`; `ref` blank is the default as it is now, stored by name, and its tiles are read and refreshed on it |
 | GET | `/api/dashboard/{dashboard_id}` | Tiles, layout, last rows, and a compile pass over every tile |
 | PATCH | `/api/dashboard/{dashboard_id}` | Rename |
-| PUT | `/api/dashboard/{dashboard_id}/ref` | Choose the ref its tiles are asked of. Body `{ref}`. 409 once it has a tile |
+| PUT | `/api/dashboard/{dashboard_id}/ref` | Choose the ref its tiles are asked of. Body `{ref}`. 409 once it has a tile, unless its ref was deleted |
 | DELETE | `/api/dashboard/{dashboard_id}` | Delete |
 | POST | `/api/dashboard/{dashboard_id}/refresh` | Run every tile — all compile or none execute. 502 when Cube is not answering |
 | POST | `/api/dashboard/{dashboard_id}/layout` | Save a layout version. Body `{spec, note}`. 400 with the validation errors |
@@ -121,7 +121,8 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/agents` | Every Agent, with whether it runs and its errors and warnings |
-| POST | `/api/agents` | Create an Agent folder. Body `{name, title, description}`. 409 if it exists |
+| POST | `/api/agents` | Create an Agent folder. Body `{name, title, description, ref}`; `ref` blank is the default as it is now, written into `agent.yml`. 409 if it exists |
+| PUT | `/api/agents/{agent}/ref` | Choose another ref for an Agent whose ref was deleted, written into `agent.yml` with its comments kept. Body `{ref}`. 409 while its ref still exists |
 | GET | `/api/agents/{agent}` | One Agent, with `graph`: its blocks and connectors as the canvas draws them |
 | GET | `/api/agents/{agent}/files` | Its definition files |
 | GET | `/api/agents/{agent}/files/{path}` | Read one, as text |

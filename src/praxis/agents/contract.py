@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..modelstore.schema import CubeQuery
 from . import layout
@@ -140,9 +140,10 @@ class AgentSpec(BaseModel):
 
     title: str
     description: str = ""
-    # The ref every Run reads and every prepared query is checked against; blank follows the
-    # default. A Run records it when it begins, so a Phase never reads another ref than the first.
-    ref: str = ""
+    # The ref every Run reads and every prepared query is checked against, chosen when the Agent
+    # is made and never the default by implication: moving the default moves no Agent. A Run
+    # records it when it begins, so a Phase never reads another ref than the first.
+    ref: str = Field(min_length=1)
 
 
 @dataclass

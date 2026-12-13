@@ -262,16 +262,37 @@ async def test_resolve_refuses_a_throwaway_or_unknown_ref(store, name):
     assert refused.value.missing
 
 
-async def test_deleting_a_row_moves_its_chats_and_boards_to_the_default(database):
+async def test_deleting_a_row_leaves_what_was_made_on_the_ref_naming_it(database):
     from praxis.core import boards, transcript
 
     on = await transcript.create("q", "question", "sales")
-    editor = await transcript.create("e", "model", "sales")
     board = await boards.create("Sales", "sales")
     await ref_rows.create("sales", label="Sales")
-    assert await ref_rows.boards_on("sales", is_default=False) == 1
-    assert await ref_rows.delete("sales") == 2
-    assert (await transcript.get(on.id)).ref == ""
-    assert (await boards.get(board.id)).ref == ""
-    assert (await transcript.get(editor.id)).ref == "sales", "editor chats go with the ref"
+    assert await ref_rows.boards_on("sales") == ["Sales"]
+    assert await ref_rows.chats_on("sales") == 1
+    await ref_rows.delete("sales")
+    assert (await transcript.get(on.id)).ref == "sales", "a chat asks for another ref instead"
+    assert (await boards.get(board.id)).ref == "sales"
     assert await ref_rows.get("sales") is None
+
+
+async def test_a_new_chat_or_board_names_the_default_as_it_is_now(database):
+    await ref_rows.set_default("sales")
+    assert await ref_rows.pinned("") == "sales"
+    assert await ref_rows.pinned("other") == "other"
+
+
+async def test_blank_refs_are_pinned_once_to_the_default_they_followed(database):
+    from praxis.core import boards, transcript
+
+    blank = await transcript.create("q", "question", "")
+    editor = await transcript.create("e", "model", "main")
+    board = await boards.create("Old", "")
+    await ref_rows.set_default("sales")
+    assert await ref_rows.pin_blank() == 2
+    assert (await transcript.get(blank.id)).ref == "sales"
+    assert (await boards.get(board.id)).ref == "sales"
+    assert (await transcript.get(editor.id)).ref == "main"
+    assert await ref_rows.pin_blank() == 0, "nothing blank is left"
+    await ref_rows.set_default("main")
+    assert (await boards.get(board.id)).ref == "sales", "moving the default moves nothing made"

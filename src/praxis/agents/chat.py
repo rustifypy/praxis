@@ -32,7 +32,7 @@ that tell a model how to, one phase at a time.
 A folder. Nothing else describes it, and editing the files is how it changes.
 
 ```
-agent.yml           title, description
+agent.yml           title, description, ref — the model ref every run reads
 CONTEXT.md          what this agent is for, and how its phases fit
 _config/            reference material every run shares — voice, conventions, rules
 phases/
@@ -44,6 +44,9 @@ phases/
     phase.yml
     CONTEXT.md
 ```
+
+**`ref:` in agent.yml is the ref this agent was made on.** Keep it whenever you rewrite \
+agent.yml; it is required, and changing it is the person's choice, not yours.
 
 **The number is the execution order.** Number phases consecutively — `01`, `02`, `03` — with no
 gaps, so the folder name says the step's position. To insert a step, rename the folders after it
@@ -234,8 +237,8 @@ async def stream_agent_turn(chat_id: str, question: str, saver, cancel=None):
     context = AgentContext(root=runner.root(), name=agent_of(chat_id))
 
     async def build(_turn_id: str):
-        # Every warehouse, not one ref's: an Agent runs on the default ref, and this chat is
-        # writing what a Run will query there.
+        # Every warehouse, not one ref's: the chat may be writing the Agent before it names a
+        # ref, and a deleted ref is what it may be asked to move away from.
         return build_authoring_agent(
             context, await warehouses_section(None, "author"), checkpointer=saver
         )
