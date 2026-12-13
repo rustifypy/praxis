@@ -397,8 +397,9 @@ export function AgentPage({
             )}
           </div>
 
-          {/* Hidden, not unmounted, so a chat mid-answer survives being folded. */}
-          <aside className="agent-side" hidden={!chatOpen}>
+          {/* Folded, not unmounted, so a chat mid-answer survives it; inert so nothing in it
+              takes focus while it is out of view. */}
+          <aside className="agent-side" inert={!chatOpen}>
             <AgentChat
               agent={agent}
               onChanged={() => void reload()}

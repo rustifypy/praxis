@@ -5461,19 +5461,30 @@ a.btn {
 }
 
 /* Build: the canvas or the files on the left, the selected block or the chat on the right. */
+/* The chat slides as the model editor's does: its column eases to nothing while the chat keeps
+   its width, so it is clipped off the right edge rather than squeezed. 80ms ease-out is the
+   ui-kit panel's own transition, so the two docked chats move alike. */
 .agent-build {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
+  overflow: hidden;
+  transition: grid-template-columns 80ms ease-out;
 }
 
 .agent-build.folded {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 0px;
 }
 
-.agent-side[hidden] {
-  display: none;
+.agent-build > .agent-side {
+  width: 340px;
+  transition: visibility 0s linear 0s;
+}
+
+.agent-build.folded > .agent-side {
+  visibility: hidden;
+  transition-delay: 80ms;
 }
 .agent-main {
   min-width: 0;
