@@ -66,6 +66,8 @@ async def introspect(key: str, report: Report | None = None) -> dict:
             "introspection": {name: dump_schema(s) for name, s in introspected.schemas.items()},
             "introspection_notes": introspected.notes,
             "introspection_truncated": introspected.truncated,
+            # When, so the warehouse page can say how old what it compares against is.
+            "introspected_at": time.time(),
         },
     )
     return {

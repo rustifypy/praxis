@@ -193,6 +193,16 @@ moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, m
 `client.THROWAWAY`, hidden from every route by `client.hidden`, and swept at job start
 (`workspace.sweep`), which keeps the newest check ref.
 
+**What changed in a warehouse is `modelgen/drift.py`**, two pure functions over a ref's files and
+the cached read: `compare` lists new and missing tables and columns, reading each cube's
+`sql_table` and `{CUBE}.` references off its YAML so a hand-extended cube is compared as it is,
+and `additions` returns the files that add what is new — a new cube as `build.cube` emits it, a
+new column appended round-trip. They land in the ref's **draft**, never a deploy, because adding
+is an edit and the editor is where an edit is reviewed. What disappeared is reported, never
+removed: cubes are append-only, and what replaces a dropped column is a judgment. A re-read must
+not be answered from Cube's result cache, which is keyed on the SQL, so each probe carries a
+predicate naming its own ref (the store's REST door refuses `renewQuery`).
+
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
 Changing a model by hand on a ref, and deploying it. Read "Why refs are whole" in `docs/architecture/data-model.md` before adding anything
 that relates two refs: **refs are peers, deployed whole**. A ref is created as a copy of another and

@@ -22,6 +22,7 @@ import { setupHash } from "./SetupNav";
 import type { State } from "./Status";
 import { StatusBadge } from "./Status";
 import { SystemBanners } from "./SystemBanners";
+import { WarehouseChanges } from "./WarehouseChanges";
 import { settingLabels, warehouseName } from "./WarehouseForm";
 
 /** One word for where a warehouse stands, asked by its row and its page alike. */
@@ -235,6 +236,8 @@ function WarehousePage({
   const step = warehouse.steps as Record<string, { status?: string; error?: string }>;
 
   useEffect(() => {
+  // A finished job of this warehouse's — a Re-read or a build — changes its tables and model.
+  const settled = mine && job?.done ? (job.id ?? "") : "";
     if (rebuilding) void refsApi.refs().then(setRefs).catch(() => setRefs(null));
   }, [rebuilding]);
 
@@ -421,7 +424,16 @@ function WarehousePage({
       )}
 
       <Settings warehouse={warehouse} onEdit={onEdit} />
-      <Tables warehouse={warehouse} />
+      {warehouse.modelled && !warehouse.removing && (
+        <WarehouseChanges warehouse={warehouse.key} settled={settled} busy={busy} />
+      )}
+      <Tables
+        warehouse={warehouse}
+        settled={settled}
+        busy={busy || pending || warehouse.removing}
+        failed={mine && job?.done && job.steps?.join() === "read" ? (job.error ?? "") : ""}
+        onReread={() => void run(async () => onJob(await api.runStage(warehouse.key, "read")))}
+      />
 
       {confirmRebuild && (
         <Confirm
@@ -496,7 +508,20 @@ function Settings({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () =
 
 /** What the warehouse holds, as the last build read it. Not the model: that is what was made
  *  from it. */
-function Tables({ warehouse }: { warehouse: WarehouseRow }) {
+function Tables({
+  warehouse,
+  settled,
+  busy,
+  failed,
+  onReread,
+}: {
+  warehouse: WarehouseRow;
+  settled: string;
+  busy: boolean;
+  /** Why the last Re-read failed, if it did. */
+  failed: string;
+  onReread: () => void;
+}) {
   const [cache, setCache] = useState<TableCache | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -504,17 +529,34 @@ function Tables({ warehouse }: { warehouse: WarehouseRow }) {
       .tables(warehouse.key)
       .then(setCache)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  }, [warehouse.key]);
+  }, [warehouse.key, settled]);
 
   const read = cache?.read && cache.schemas.length > 0;
   const picked = new Set(cache?.selection.tables ?? []);
   return (
     <section className="wh-section">
-      <SectionLabel as="h3">Tables</SectionLabel>
+      <SectionLabel
+        as="h3"
+        action={
+          <span className="wh-reread">
+            {cache?.read_at ? <span className="wh-when">read {ago(cache.read_at)}</span> : null}
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={onReread}
+              title="Read the warehouse's tables again. The model is not changed"
+            >
+              {busy ? "Working…" : "Re-read"}
+            </Button>
+          </span>
+        }
+      >
+        Tables
+      </SectionLabel>
       {error && <p className="banner bad">{error}</p>}
       {cache && !read && (
         <Empty title="Not read yet">
-          Its tables are read when its model is built, and kept for the next build.
+          Its tables are read when its model is built, or when you re-read them.
         </Empty>
       )}
       {cache && read && (
@@ -526,6 +568,11 @@ function Tables({ warehouse }: { warehouse: WarehouseRow }) {
       ))}
       {cache.schemas.map((schema) => (
         <div key={schema.schema} className="wh-table-wrap">
+      {failed && (
+        <p className="banner bad">
+          The tables could not be read again: {failed}. What is listed is the read before.
+        </p>
+      )}
           <table className="wh-table wh-tables">
             <thead>
               <tr>

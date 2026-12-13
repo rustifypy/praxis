@@ -9,7 +9,7 @@ to the route.
 
 import contextlib
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from fastapi import HTTPException, Request
 
@@ -20,9 +20,10 @@ from ...core.deployment import Deployment
 from ...core.warehouses import Warehouse
 from ...modelstore import StoreError, definitions, modelgen
 from ...modelstore.client import ADMIN_TIMEOUT_S, hidden, open_store, served_catalog
-from ...modelstore.editing import workspace
-from ...modelstore.modelgen import evidence, read, selection, steps
+from ...modelstore.editing import drafts, refs, workspace
+from ...modelstore.modelgen import drift, evidence, read, selection, steps
 from ...modelstore.modelgen.steps import StepFailed
+from ..ide import controller as ide
 from ..support import state
 from . import reachable
 from .dto import Cancelled, Closure, JobSnapshot, SchemaTables, TableCatalog, TableRow
@@ -59,6 +60,7 @@ async def cached_tables(key: str) -> TableCatalog:
     schemas = steps.cached_introspection(carried)
     return TableCatalog(
         read=bool(schemas),
+        read_at=carried.get("introspected_at") or 0,
         truncated=bool(carried.get("introspection_truncated")),
         notes=carried.get("introspection_notes") or [],
         selection=carried.get("selection") or {},
@@ -383,3 +385,66 @@ async def read_serving(timeout: float = ADMIN_TIMEOUT_S) -> Serving | None:
         )
     except StoreError:
         return None
+
+
+# --- what changed in the warehouse -------------------------------------------
+
+
+async def drifted(key: str, ref: str) -> dict:
+    """What differs between the tables `read` last cached and warehouse `key`'s cubes on `ref`
+    as its draft has them — the draft is the current model, so an edit not yet deployed counts.
+    Never opens the warehouse: Re-read is what refreshes the tables compared against."""
+    warehouse = await found_warehouse(key)
+    schemas = steps.cached_introspection(warehouse.state)
+    async with ide.store() as store:
+        ref = await ide.resolved(store, ref)
+        await workspace.ensure(store, ref)
+    found = drift.compare(
+        drafts.files(ref),
+        schemas,
+        key=key,
+        driver=warehouse.driver,
+        saved=await ide.saved_for(ref),
+    )
+    return {
+        "ref": ref,
+        "read": bool(schemas),
+        "read_at": warehouse.state.get("introspected_at") or 0,
+        "clean": found.clean,
+        **asdict(found),
+    }
+
+
+async def add_new(key: str, ref: str, tables: list[str], columns: list[str]) -> dict:
+    """Write the cubes and dimensions for new `tables` and `columns` into `ref`'s draft, and
+    deploy nothing: the Model editor shows them as changes, and its Deploy compiles them.
+
+    Staged first, so a draft never takes what a deploy would refuse. 409 while the ref is being
+    deployed, which holds the same lock."""
+    warehouse = await found_warehouse(key)
+    schemas = steps.cached_introspection(warehouse.state)
+    async with ide.store() as store:
+        ref = await ide.resolved(store, ref)
+        await workspace.ensure(store, ref)
+        added = drift.additions(
+            drafts.files(ref),
+            schemas,
+            key=key,
+            driver=warehouse.driver,
+            tables=tables,
+            columns=columns,
+        )
+        if added.files:
+            staged = await workspace.stage(store, ref, write=added.files)
+            if not staged.ok:
+                raise HTTPException(ide.STATUS.get(staged.kind, 400), staged.reason)
+            async with refs.held(ref):
+                for path, text in staged.write.items():
+                    drafts.save(ref, path, text)
+    return {
+        "ref": ref,
+        "cubes": added.cubes,
+        "columns": added.columns,
+        "files": sorted(added.files),
+        "notes": added.notes,
+    }

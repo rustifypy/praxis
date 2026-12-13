@@ -3977,6 +3977,56 @@ a.btn {
   font-size: var(--text-2xs);
 }
 
+/* What changed in the warehouse since its model: what to add, and what is gone. */
+.wh-reread {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.wh-changes {
+  margin-top: var(--space-4);
+}
+
+.wh-changes h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.wh-changes-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}
+
+.wh-gone {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.wh-gone li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-md);
+}
+
+.wh-gone li:last-child {
+  border-bottom: none;
+}
+
+.wh-used {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 /* ---------- the apply sheet ---------- */
 
 .modal-wide {

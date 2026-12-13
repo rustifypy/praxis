@@ -138,11 +138,16 @@ async def introspect(warehouse: Warehouse, timeout: float = BOOT_TIMEOUT_S) -> I
             "and no primary keys"
         )
 
+    # Cube caches a result under its SQL, so a re-read sending the SQL of the read before it
+    # gets that read's answer. A predicate naming this read makes every read new SQL; the
+    # store's REST door refuses `renewQuery`.
+    probe = throwaway("probe", warehouse.key)
+    fresh = f"\n  AND '{probe}' <> ''"
     cubes = []
     for name, sql, columns in probes:
         body: dict = {
             "name": name,
-            "sql": sql,
+            "sql": sql + fresh,
             # Which warehouse this probe reads: every other one is left alone.
             "data_source": warehouse.key,
             "measures": [{"name": "count", "type": "count"}],
@@ -153,7 +158,6 @@ async def introspect(warehouse: Warehouse, timeout: float = BOOT_TIMEOUT_S) -> I
     files = {f"cubes/{warehouse.key}/probe.yml": yaml.safe_dump({"cubes": cubes}, sort_keys=False)}
 
     rows: dict[str, list[dict]] = {}
-    probe = throwaway("probe", warehouse.key)
     async with await open_store() as store:
         try:
             # One request makes the ref holding exactly the probe, so it never serves anything

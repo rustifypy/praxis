@@ -624,6 +624,7 @@
   "pipeline: a schema was read": {
     "notes": [],
     "read": true,
+    "read_at": 0.0,
     "schemas": [
       {
         "schema": "public",
@@ -679,6 +680,7 @@
   "pipeline: nothing read yet": {
     "notes": [],
     "read": false,
+    "read_at": 0.0,
     "schemas": [],
     "selection": {},
     "truncated": false

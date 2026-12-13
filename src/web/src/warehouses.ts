@@ -87,6 +87,8 @@ export interface SchemaInfo {
 /** The *warehouse's* tables cached by `read`, for the picker. Not the served model. */
 export interface TableCache {
   read: boolean;
+  /** When the tables were read, epoch seconds; 0 before the first read. */
+  read_at: number;
   truncated: boolean;
   notes: string[];
   selection: { schema?: string; tables?: string[] };
@@ -127,6 +129,50 @@ const post = (path: string, body?: unknown) =>
 /** The tables `read` cached for one warehouse. */
 export const tables = (key: string) =>
   json<TableCache>(`/api/onboarding/warehouses/${encodeURIComponent(key)}/tables`);
+
+/** Something the model reads that the warehouse no longer has, and what names it. */
+export interface Gone {
+  cube: string;
+  table: string;
+  /** Blank for a table, or a column only a join or key reads. */
+  member: string;
+  column: string;
+  used_by: string[];
+}
+
+/** What changed in a warehouse since the model on `ref` was written, compared against the
+ *  tables last read. The ref's draft is what is compared, so an undeployed edit counts. */
+export interface Drift {
+  ref: string;
+  read: boolean;
+  read_at: number;
+  clean: boolean;
+  new_tables: { schema: string; table: string; cube: string; columns: number }[];
+  new_columns: { cube: string; table: string; column: string; member: string; type: string }[];
+  missing_tables: Gone[];
+  missing_columns: Gone[];
+  retyped: { cube: string; member: string; column: string; was: string; now: string }[];
+  unread: string[];
+  unread_schemas: string[];
+}
+
+export interface Added {
+  ref: string;
+  cubes: string[];
+  columns: string[];
+  files: string[];
+  notes: string[];
+}
+
+export const drift = (key: string, ref = "") =>
+  json<Drift>(
+    `/api/onboarding/warehouses/${encodeURIComponent(key)}/drift?ref=${encodeURIComponent(ref)}`,
+  );
+
+/** Add new tables (`schema.table`) and columns (`cube.column`) to a ref's draft. Deploys
+ *  nothing: the Model editor shows them as changes. */
+export const addNew = (key: string, body: { ref: string; tables: string[]; columns: string[] }) =>
+  post(`/api/onboarding/warehouses/${encodeURIComponent(key)}/drift`, body) as Promise<Added>;
 
 export interface NewWarehouse {
   key: string;

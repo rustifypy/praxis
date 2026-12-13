@@ -106,6 +106,31 @@ accept or reject each change. Accepted text is an ordinary edit: Validate and De
 A file that is in the model but that Cube is not serving — usually one it could not compile — is
 named in a banner above the files. **Validate** says why.
 
+## When the warehouse changes
+
+A model is written from the warehouse's tables as they were read, so a table or column added
+since is not in it, and one dropped since still is. **Setup → Warehouses →** a warehouse shows
+both:
+
+- **Re-read**, beside **Tables**, reads the warehouse's tables again. It changes no model.
+- **Changes since the model** compares the tables last read with that warehouse's cubes on a
+  ref (the default unless you pick another), including edits in its draft not yet deployed. It
+  appears only when they differ.
+
+**New in the warehouse** lists new tables and columns, ticked. **Add to the draft** writes them
+into the ref's draft: a new table as a cube the way a build makes it (a count, a dimension per
+column, joins to the tables already modelled), and a new column appended to its cube's
+dimensions. Nothing already in a file is changed, and nothing is served until you review the
+changes in the Model editor and **Deploy**. A join from an existing cube to a new table is not
+added; ask the editor's chat for it.
+
+**Gone or changed in the warehouse** lists what the model still reads that the warehouse no
+longer has, or reads as another type, with every view, cube, tile and Agent query that names
+it. Queries that read these fail in the warehouse, and Validate does not catch them, because
+Cube compiles a model without querying the warehouse. Fix them in the Model editor.
+
+A cube defined by a `sql:` query, rather than a table, is not compared.
+
 ## Rebuild from scratch
 
 **Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, on the ref you

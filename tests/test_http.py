@@ -1383,7 +1383,7 @@ async def test_the_table_picker_reads_what_the_read_stage_cached(api):
     body = (await api.get("/api/onboarding/warehouses/chinook/tables")).json()
     assert body["read"] is True
     assert [schema["schema"] for schema in body["schemas"]] == ["public"]
-    assert set(body) == {"read", "truncated", "notes", "selection", "schemas"}
+    assert set(body) == {"read", "read_at", "truncated", "notes", "selection", "schemas"}
 
 
 async def test_a_stored_result_pages_and_exports_with_labels(api):

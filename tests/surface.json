@@ -493,6 +493,18 @@
       "answers": "Closure"
     },
     {
+      "method": "GET",
+      "path": "/api/onboarding/warehouses/{key}/drift",
+      "name": "read_drift",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/drift",
+      "name": "add_drift",
+      "answers": "object"
+    },
+    {
       "method": "POST",
       "path": "/api/onboarding/warehouses/{key}/remove/retry",
       "name": "retry_removal",
