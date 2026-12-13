@@ -47,6 +47,13 @@ def test_nearest_ranks_on_the_member_not_the_cube_prefix(catalog):
     assert catalog.nearest("orders.revenue")[0] == "orders.net_revenue"
 
 
+def test_nearest_ranks_a_misspelled_cube_by_how_close_it_is(catalog):
+    """Every cube has a `count`, so the member alone ties them all; the cube name, however
+    misspelled, is what says which one was meant."""
+    assert catalog.nearest("order.count")[0] == "orders.count"
+    assert catalog.nearest("customer.count")[0] == "customers.count"
+
+
 def test_nearest_matches_across_an_underscore(catalog):
     """snake_case is tokenised, so a member named by one of its words is found."""
     assert "orders.created_at" in catalog.nearest("orders.created")
