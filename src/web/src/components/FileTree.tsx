@@ -12,6 +12,7 @@ export function FileTree({
   unsaved,
   dirty,
   onOpen,
+  warehouses,
   onNew,
   editable,
 }: {
@@ -21,7 +22,9 @@ export function FileTree({
   /** In the draft, not yet saved to the ref. */
   dirty: Set<string>;
   onOpen: (path: string) => void;
-  onNew: () => void;
+  /** Where a new view can go: one button, or one per warehouse when there are several. */
+  warehouses: string[];
+  onNew: (warehouse: string) => void;
   editable: boolean;
 }) {
   const groups: { head: string; prefix: string; blurb: string }[] = [
@@ -77,7 +80,11 @@ export function FileTree({
 
       {editable && (
         <div className="tree-new">
-          <Button onClick={onNew}>+ View</Button>
+          {[...warehouses].sort().map((key) => (
+            <Button key={key} onClick={() => onNew(key)}>
+              {warehouses.length > 1 ? `+ View in ${key}` : "+ View"}
+            </Button>
+          ))}
         </div>
       )}
     </div>

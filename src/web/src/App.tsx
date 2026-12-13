@@ -444,8 +444,6 @@ export default function App() {
               <ModelPage
                 source={source}
                 job={job}
-                only={setup.rest}
-                onOnly={(key) => showSetup("model", key)}
                 onRefresh={() => void refreshSource()}
               />
             )}

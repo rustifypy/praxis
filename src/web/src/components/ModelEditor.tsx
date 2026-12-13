@@ -50,17 +50,14 @@ const newView = (name: string) => `views:
  */
 export function ModelEditor({
   deployed,
-  warehouse,
-  only = "",
+  warehouses,
   settled = "",
   onChanged,
 }: {
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
-  /** The key a new view is made for. */
-  warehouse: string;
-  /** Show one warehouse's files in the tree, or "" for every warehouse's. */
-  only?: string;
+  /** The warehouses' keys, each one a folder a new view can be made in. */
+  warehouses: string[];
   /** The last job that finished. A build or a removal saves a ref behind this editor's back,
    *  so a new one re-reads the ref shown. */
   settled?: string;
@@ -251,7 +248,7 @@ export function ModelEditor({
       setCheck(null);
     });
 
-  const create = () => {
+  const create = (warehouse: string) => {
     // A name nothing has taken, so creating two in a row does not silently reopen the first.
     // The file is named after its entity, so the name moves with the number.
     let name = `${warehouse}_new_view`;
@@ -520,13 +517,12 @@ export function ModelEditor({
                 />
                 <FileTree
                   files={files
-                    .concat(Object.keys(buffer).filter((path) => !files.includes(path)))
-                    // `cubes/<key>/<name>.yml`: the folder is the warehouse.
-                    .filter((path) => !only || path.split("/")[1] === only)}
+                    .concat(Object.keys(buffer).filter((path) => !files.includes(path)))}
                   open={openPath}
                   unsaved={unsaved}
                   dirty={dirty}
                   onOpen={open}
+                  warehouses={warehouses}
                   onNew={create}
                   editable={editable}
                 />

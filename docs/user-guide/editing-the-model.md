@@ -1,9 +1,8 @@
 # Change the model
 
 Open **Setup → Model**. The model editor shows the model's YAML files, grouped as **Cubes** (*one
-per table, append-only*) and **Views** (*what a question can reach*), each by warehouse. Arriving
-from a warehouse's page (its cube count, under its name) shows only that warehouse's files; **Show** at
-the top right picks another, or every warehouse.
+per table, append-only*) and **Views** (*what a question can reach*), each under its warehouse's
+folder.
 
 The model can have several **refs** — whole, independent copies of it, each compiled and served
 by Cube on its own. `main` is the first; make others for a different audience or to try a change
@@ -38,13 +37,13 @@ flowchart LR
 
 1. **Pick a ref** from the picker at the top left, or **New ref…** to copy one: give it a name
    (`sales` — lowercase, digits and dashes), an optional label, and which ref to copy.
-2. **Edit.** Open a file from the tree and type, or click **+ View** for a new view. Or ask the
-   assistant on the right. The first key you type in a file asks *Start editing this file?*, so a
-   stray key in a file you are only reading changes nothing; say yes and what you typed lands.
-   The files are the model the ref serves, so every change shows inline
-   against what it serves — the served line struck through, yours beneath it — with **Undo**
-   beside each one, until you deploy. **Ctrl-S** writes what you typed into this machine's draft
-   of the ref; nothing compiles yet.
+2. **Edit.** Open a file from the tree and type, or click **+ View** for a new view (with several
+   warehouses, there is one per warehouse, such as **+ View in retail**). Or ask the assistant on
+   the right. The first key you type in a file asks *Start editing this file?*, so a stray key in a
+   file you are only reading changes nothing; say yes and what you typed lands. The files are the
+   model the ref serves, so every change shows inline against what it serves — the served line
+   struck through, yours beneath it — with **Undo** beside each one, until you deploy. **Ctrl-S**
+   writes what you typed into this machine's draft of the ref; nothing compiles yet.
 3. **Validate** asks Cube to compile the whole draft on a throwaway ref, and checks every saved
    dashboard query against it. Nothing is deployed. *Cube compiled it. Nothing is deployed yet.*
 4. **Deploy N** does the same check and, if it passes, stores the whole draft as the ref's next

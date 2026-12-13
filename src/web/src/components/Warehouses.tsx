@@ -289,7 +289,7 @@ function WarehousePage({
             {warehouse.modelled && (
               <>
                 {" · "}
-                <a href={setupHash("model", warehouse.key)} title="Open its files in Model">
+                <a href={setupHash("model")} title="Open the model's files">
                   {plural(warehouse.cubes.length, "cube")}, {plural(warehouse.views.length, "view")}
                 </a>
               </>
