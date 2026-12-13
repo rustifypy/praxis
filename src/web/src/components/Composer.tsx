@@ -51,7 +51,7 @@ export function Composer({
   useImperativeHandle(ref, () => ({
     fill: (text: string) => {
       setValue(text);
-      box.current?.focus();
+      box.current?.focus({ preventScroll: true });
     },
   }));
 
@@ -74,8 +74,11 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [value]);
 
+  // `preventScroll`: a docked chat mounts parked off-screen and slides in, and a plain focus
+  // makes the browser scroll the overflow-hidden layout sideways to reach it, so the whole page
+  // sweeps across instead of the chat sliding in.
   useEffect(() => {
-    if (!busy && !disabled) box.current?.focus();
+    if (!busy && !disabled) box.current?.focus({ preventScroll: true });
   }, [busy, disabled]);
 
   const take = useCallback(
