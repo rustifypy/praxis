@@ -367,15 +367,15 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/ide/refs/{ref}/rejected",
-      "name": "rejected",
+      "method": "POST",
+      "path": "/api/ide/refs/{ref}/deploy",
+      "name": "deploy_ref",
       "answers": "object"
     },
     {
-      "method": "POST",
-      "path": "/api/ide/refs/{ref}/save",
-      "name": "save_ref",
+      "method": "GET",
+      "path": "/api/ide/refs/{ref}/rejected",
+      "name": "rejected",
       "answers": "object"
     },
     {

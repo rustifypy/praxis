@@ -96,7 +96,7 @@ async def edited(store, ref, write=None, delete=None):
 
 async def saved(store, ref, write=None, delete=None, *, queries=(), force=False):
     await edited(store, ref, write, delete)
-    return await workspace.save(store, ref, saved=list(queries), force=force)
+    return await workspace.deploy(store, ref, saved=list(queries), force=force)
 
 
 def checks(store) -> list[str]:
@@ -140,10 +140,10 @@ def test_model_yaml_is_every_yml_and_nothing_else(store):
 # --- every ref is editable ---------------------------------------------------
 
 
-async def test_main_is_edited_and_saved_like_any_ref(store):
+async def test_main_is_edited_and_deployed_like_any_ref(store):
     """A ref is an independent model, and main is one like any other."""
     verdict = await saved(store, MAIN, {"cubes/shop/shop_album.yml": ADDED})
-    assert verdict.ok and verdict.saved, verdict.reason
+    assert verdict.ok and verdict.deployed, verdict.reason
     assert "titles" in store.refs[MAIN]["cubes/shop/shop_album.yml"]
 
 
@@ -156,7 +156,7 @@ async def test_a_throwaway_is_never_edited(store, name):
 # --- the gate, before the save ------------------------------------------------
 
 
-async def test_a_whole_change_set_is_one_save(store):
+async def test_a_whole_change_set_is_one_deploy(store):
     """A change spanning two files is one request: a model compiles whole or not at all, and a
     per-file loop is what leaves half a change behind on the second failure."""
     verdict = await saved(
@@ -167,7 +167,7 @@ async def test_a_whole_change_set_is_one_save(store):
     assert store.revs["edit"] == 2
 
 
-async def test_a_rewritten_sql_table_is_never_saved(store):
+async def test_a_rewritten_sql_table_is_never_deployed(store):
     """Cubes are append-only against the ref as the draft read it. A save is the deploy, so
     refusing before it is what keeps the ref up, not a revert after."""
     verdict = await saved(
@@ -180,7 +180,7 @@ async def test_a_rewritten_sql_table_is_never_saved(store):
     assert store.puts == []
 
 
-async def test_invalid_yaml_is_never_saved(store):
+async def test_invalid_yaml_is_never_deployed(store):
     verdict = await saved(store, "edit", {"cubes/shop/shop_album.yml": "cubes: [oh: no: yes"})
     assert not verdict.ok
     assert store.refs["edit"]["cubes/shop/shop_album.yml"] == ALBUM
@@ -220,7 +220,7 @@ async def test_a_store_that_does_not_answer_is_a_refusal_and_not_an_exception(st
     escaping here would 500 the route and kill the turn."""
     await edited(store, "edit", {"cubes/shop/shop_album.yml": ADDED})
     store.fail = "the store did not answer"
-    verdict = await workspace.save(store, "edit", saved=[])
+    verdict = await workspace.deploy(store, "edit", saved=[])
     assert (verdict.ok, verdict.kind) == (False, "store")
     assert "did not answer" in verdict.reason
 
@@ -228,15 +228,15 @@ async def test_a_store_that_does_not_answer_is_a_refusal_and_not_an_exception(st
 # --- save ----------------------------------------------------------------------
 
 
-async def test_a_clean_draft_saves_nothing(store):
+async def test_a_clean_draft_deploys_nothing(store):
     verdict = await saved(store, "edit")
-    assert verdict.ok and not verdict.saved
+    assert verdict.ok and not verdict.deployed
     assert store.puts == []
 
 
-async def test_a_save_compiles_on_a_check_ref_then_lands_and_deletes_it(store):
+async def test_a_deploy_compiles_on_a_check_ref_then_lands_and_deletes_it(store):
     verdict = await saved(store, "edit", {"cubes/shop/shop_album.yml": ADDED})
-    assert verdict.ok and verdict.saved and verdict.rev == 2
+    assert verdict.ok and verdict.deployed and verdict.rev == 2
     [check] = checks(store)
     assert store.puts[0] == (check, 0), "the check ref is created by one request"
     assert store.puts[-1] == ("edit", 1), "the ref is saved at the rev the draft read"
@@ -249,14 +249,14 @@ async def test_a_save_compiles_on_a_check_ref_then_lands_and_deletes_it(store):
 async def test_a_model_cube_refuses_leaves_the_ref_alone(store):
     store.refuse = "Compile errors: no such member"
     verdict = await saved(store, "edit", {"cubes/shop/shop_album.yml": ADDED})
-    assert (verdict.ok, verdict.kind, verdict.saved) == (False, "rejected", False)
+    assert (verdict.ok, verdict.kind, verdict.deployed) == (False, "rejected", False)
     assert "no such member" in verdict.compile_error
     assert store.revs["edit"] == 1
     assert store.dropped == checks(store), "the check ref goes even on a refusal"
     assert drafts.changes("edit").dirty, "the edit stays in the draft"
 
 
-async def test_newly_broken_queries_refuse_the_save_unless_forced(store):
+async def test_newly_broken_queries_refuse_the_deploy_unless_forced(store):
     """A tile reading `shop_album.titles` works today on a ref that has it; a save dropping it would
     break the tile, so it is refused until someone chooses **Save anyway**."""
     store.refs["edit"]["cubes/shop/shop_album.yml"] = ADDED
@@ -267,19 +267,19 @@ async def test_newly_broken_queries_refuse_the_save_unless_forced(store):
     # Dropping the view is allowed by the gate; pretend Cube then stops serving `shop_album.titles`.
     store.served = lambda files: serving({} if "views/shop/shop_sales.yml" not in files else files)
 
-    refused = await workspace.save(store, "edit", saved=[TILE])
+    refused = await workspace.deploy(store, "edit", saved=[TILE])
     assert (refused.ok, refused.kind) == (False, "broken")
     assert [b.title for b in refused.broken.broken] == ["Titles"]
     assert store.revs["edit"] == 1
 
-    forced = await workspace.save(store, "edit", saved=[TILE], force=True)
-    assert forced.ok and forced.saved
+    forced = await workspace.deploy(store, "edit", saved=[TILE], force=True)
+    assert forced.ok and forced.deployed
 
 
-async def test_a_query_broken_before_the_save_does_not_refuse_it(store):
+async def test_a_query_broken_before_the_deploy_does_not_refuse_it(store):
     """Only newly broken counts: a tile already failing on this ref is not this save's doing."""
     verdict = await saved(store, "edit", {"views/shop/shop_sales.yml": SALES}, queries=[TILE])
-    assert verdict.ok and verdict.saved, verdict.reason
+    assert verdict.ok and verdict.deployed, verdict.reason
 
 
 async def test_a_stale_dirty_draft_is_refused_and_keeps_its_edits(store):
@@ -288,20 +288,20 @@ async def test_a_stale_dirty_draft_is_refused_and_keeps_its_edits(store):
         "edit", {"cubes/shop/shop_album.yml": ALBUM, "views/shop/shop_sales.yml": SALES}, if_rev=1
     )
 
-    verdict = await workspace.save(store, "edit", saved=[])
+    verdict = await workspace.deploy(store, "edit", saved=[])
     assert (verdict.ok, verdict.kind) == (False, "stale")
     assert "changed since you opened it" in verdict.reason
     assert "titles" in drafts.read("edit", "cubes/shop/shop_album.yml")
 
 
-async def test_a_save_whose_answer_was_lost_is_re_synced_not_refused(store):
+async def test_a_deploy_whose_answer_was_lost_is_re_synced_not_refused(store):
     """The store took the draft but the answer never came back: the ref already *is* the draft,
     so the retry re-syncs and says it is saved."""
     await edited(store, "edit", {"cubes/shop/shop_album.yml": ADDED})
     await store.put_model("edit", {"cubes/shop/shop_album.yml": ADDED}, if_rev=1)
 
-    verdict = await workspace.save(store, "edit", saved=[])
-    assert verdict.ok and verdict.saved
+    verdict = await workspace.deploy(store, "edit", saved=[])
+    assert verdict.ok and verdict.deployed
     assert drafts.origin_at("edit").rev == 2
     assert not drafts.changes("edit").dirty
 
@@ -309,7 +309,7 @@ async def test_a_save_whose_answer_was_lost_is_re_synced_not_refused(store):
 # --- validate: a compile, nothing saved -----------------------------------------
 
 
-async def test_validate_compiles_on_a_throwaway_ref_and_saves_nothing(store):
+async def test_validate_compiles_on_a_throwaway_ref_and_deploys_nothing(store):
     verdict = await workspace.validate(
         store, "edit", {"cubes/shop/shop_album.yml": ADDED}, saved=[]
     )

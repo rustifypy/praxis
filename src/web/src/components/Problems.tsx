@@ -7,8 +7,8 @@ import { Button } from "./Button";
 
 /**
  * Everything wrong with the draft, below the editor so it doesn't push it down. Only `errors`
- * (the gate) and `compile_error` (Cube) refuse a save; a save that breaks saved queries is
- * offered as Save anyway, and member errors are reported.
+ * (the gate) and `compile_error` (Cube) refuse a deploy; a deploy that breaks saved queries is
+ * offered as Deploy anyway, and member errors are reported.
  */
 export function Problems({ check }: { check: CheckResult }) {
   const [show, setShow] = useState(true);
@@ -29,7 +29,7 @@ export function Problems({ check }: { check: CheckResult }) {
             ? "the model would not compile"
             : broken.length
               ? "it compiles — saving breaks what is listed here"
-              : "it compiles — these fail later, and do not stop a save"}
+              : "it compiles — these fail later, and do not stop a deploy"}
         </span>
         <span className="editor-spacer" />
         <Button variant="link" onClick={() => setShow(!show)}>

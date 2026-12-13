@@ -43,7 +43,7 @@ is missing from this page.
 
 ## Model editor — `/api/ide`
 
-Every ref is edited and saved the same way, `main` included. A ref is saved whole: its draft is
+Every ref is edited and deployed the same way, `main` included. A ref is deployed whole: its draft is
 compiled on a throwaway `check-…` ref, checked against saved queries, then stored as one new
 revision. Throwaway `check-…`/`probe-…` refs are never listed, and every route answers 404 for one.
 
@@ -52,8 +52,8 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 
 | Status | Means |
 |---|---|
-| 409 `… is busy` | another save of the same ref is in progress; try again |
-| 409 `… changed since you opened it` | the ref was saved elsewhere after this draft was opened; the edit is kept |
+| 409 `… is busy` | another deploy of the same ref is in progress; try again |
+| 409 `… changed since you opened it` | the ref was deployed elsewhere after this draft was opened; the edit is kept |
 | 410 | the ref no longer exists (deleted, or a default pointer naming a ref the store dropped) |
 
 | Method | Path | Does |
@@ -65,14 +65,14 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | GET | `/api/ide/refs/{ref}/selectable` | What a new ref may copy from this one, by warehouse: each entity's `name`, `kind` and `needs`, every entity it names transitively. 410 for a ref the store no longer has |
 | DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. With it, deletes the ref, its draft and its editor chats; its other chats move to the default. 409 for `main`, the default, or a ref a build is writing |
 | POST | `/api/ide/refs/{ref}/default` | Make the ref the default. Answers `{moved, default, impact}`; with saved queries it would break it does not move unless `?force=true` |
-| POST | `/api/ide/refs/{ref}/save` | **Save**: compile the whole draft, check saved queries, store it as one revision. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` saves past the latter |
+| POST | `/api/ide/refs/{ref}/deploy` | **Deploy**: compile the whole draft, check saved queries, store it as one revision, served from the next query. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` deploys past the latter |
 | GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |
 | GET | `/api/ide/files` | Files on `?ref=`, with draft state (`dirty`, `deleted`, `stale`) |
 | GET | `/api/ide/files/{path}` | Read a file from the draft |
 | PUT | `/api/ide/files/{path}` | Save a file into the draft. Body `{ref, text}`. Compiles nothing |
 | DELETE | `/api/ide/files/{path}` | Remove a file from the draft |
 | POST | `/api/ide/discard` | Reset the draft, or one `path` of it |
-| POST | `/api/ide/check` | **Validate**: compile the draft on a throwaway ref and check saved queries. Saves nothing. 200 even when rejected |
+| POST | `/api/ide/check` | **Validate**: compile the draft on a throwaway ref and check saved queries. Deploys nothing. 200 even when rejected |
 | POST | `/api/ide/chats` | Create a model-editor chat bound to a ref. 410 when the ref is gone |
 | POST | `/api/ide/chats/{chat_id}/messages` | One editor turn, SSE. Body `{question}` |
 

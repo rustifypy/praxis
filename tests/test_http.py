@@ -877,15 +877,15 @@ async def ide(api, monkeypatch, model_store, opening):
     return store
 
 
-async def test_main_is_edited_and_saved_like_any_ref(api, ide):
+async def test_main_is_edited_and_deployed_like_any_ref(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     put = await api.put(
         "/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "main", "text": added}
     )
     assert put.status_code == 200, put.text
-    saved = await api.post("/api/ide/refs/main/save", json={})
+    saved = await api.post("/api/ide/refs/main/deploy", json={})
     assert saved.status_code == 200, saved.text
-    assert saved.json()["saved"] is True and saved.json()["rev"] == 2
+    assert saved.json()["deployed"] is True and saved.json()["rev"] == 2
     assert "total" in ide.refs["main"]["cubes/shop/shop_album.yml"]
 
 
@@ -1003,20 +1003,20 @@ async def test_deleting_a_ref_a_build_is_writing_is_refused(api, ide):
     assert refused.status_code == 409 and "build" in refused.json()["detail"]
 
 
-async def test_a_save_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
+async def test_a_deploy_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
     await ide.put_model(
         "edit", {"cubes/shop/shop_album.yml": ALBUM_YML, "views/v.yml": "views: []\n"}, if_rev=1
     )
-    answered = await api.post("/api/ide/refs/edit/save", json={})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
     assert answered.status_code == 409
     assert "changed since you opened it" in answered.json()["detail"]
     listed = (await api.get("/api/ide/files?ref=edit")).json()
     assert listed["stale"] is True and listed["dirty"] == ["cubes/shop/shop_album.yml"]
 
 
-async def test_a_draft_write_while_the_ref_is_saved_is_busy_not_a_502(api, ide):
+async def test_a_draft_write_while_the_ref_is_deployed_is_busy_not_a_502(api, ide):
     from praxis.modelstore.editing import refs
 
     async with refs.held("edit"):
@@ -1026,14 +1026,14 @@ async def test_a_draft_write_while_the_ref_is_saved_is_busy_not_a_502(api, ide):
     assert answered.status_code == 409 and "busy" in answered.json()["detail"]
 
 
-async def test_a_save_cube_refuses_is_a_200_carrying_the_error(api, ide):
+async def test_a_deploy_cube_refuses_is_a_200_carrying_the_error(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
     ide.refuse = "Compile errors: no"
-    answered = await api.post("/api/ide/refs/edit/save", json={})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
     assert answered.status_code == 200
     body = answered.json()
-    assert (body["ok"], body["kind"], body["saved"]) == (False, "rejected", False)
+    assert (body["ok"], body["kind"], body["deployed"]) == (False, "rejected", False)
     assert "no" in body["compile_error"]
 
 
@@ -1052,7 +1052,7 @@ async def test_an_editor_chat_for_a_gone_ref_is_a_410(api, ide):
         ("DELETE", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
         ("POST", "/api/ide/check", {"ref": "check-1a2b3c4d"}),
         ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
-        ("POST", "/api/ide/refs/check-1a2b3c4d/save", {}),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/deploy", {}),
         ("POST", "/api/ide/refs/check-1a2b3c4d/default", None),
         ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
         ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
@@ -1085,7 +1085,7 @@ async def test_a_body_with_an_unknown_field_is_refused(api):
     await api.post("/api/onboarding/warehouses", json=CHINOOK)
     answered = await api.post("/api/ide/check", json={"ref": "edit", "files": {}})
     assert answered.status_code == 422
-    answered = await api.post("/api/ide/refs/edit/save", json={"message": "x"})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={"message": "x"})
     assert answered.status_code == 422
 
 
@@ -1119,7 +1119,7 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         ("POST", "/api/ide/refs"),
         ("DELETE", "/api/ide/refs/{ref}"),
         ("POST", "/api/ide/refs/{ref}/default"),
-        ("POST", "/api/ide/refs/{ref}/save"),
+        ("POST", "/api/ide/refs/{ref}/deploy"),
         ("GET", "/api/ide/refs/{ref}/rejected"),
         ("GET", "/api/ide/files"),
         ("GET", "/api/ide/files/{path:path}"),

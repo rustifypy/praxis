@@ -1,12 +1,12 @@
-"""The editor routes: the refs, a ref's draft, Validate and Save, and the editor chat.
+"""The editor routes: the refs, a ref's draft, Validate and Deploy, and the editor chat.
 
 **Answers 200 for a model the gate or Cube refuses.** A rejection is the answer to the question,
 not a failed request — the editor renders the reasons in one banner, and splitting them across a
 400 and a 200 would make one button read two code paths. Only a bad *request* is a status code:
 a path is not a model file, a delete names nothing, the ref moved under the draft, someone else
-is saving it, or the store is unreachable.
+is deploying it, or the store is unreachable.
 
-There is no diff, merge or commit: a ref is an independent model, edited directly and saved
+There is no diff, merge or commit: a ref is an independent model, edited directly and deployed
 whole (docs/adr/0011). The ref routes are not jobs, so they do not wait for one.
 """
 
@@ -28,7 +28,7 @@ from ..support import state
 from ..support.stream import turn_stream
 from . import controller
 from .controller import STATUS
-from .dto import Draft, FileBody, Message, NewRef, Question, SaveRef
+from .dto import DeployRef, Draft, FileBody, Message, NewRef, Question
 
 router = APIRouter(prefix="/api/ide")
 
@@ -39,7 +39,7 @@ async def served_model(ref: str = "") -> dict:
     `''` is the default ref.
 
     Takes a ref because one Cube compiles every ref independently, so this is answerable for any
-    ref and not only the default. It is how someone checks that the view they just saved exposes
+    ref and not only the default. It is how someone checks that the view they just deployed exposes
     the members they meant.
 
     Which file defines each entity is read from the store rather than assumed from
@@ -190,7 +190,7 @@ async def list_refs() -> dict:
 async def create_ref(body: NewRef) -> dict:
     """A new ref, copied from another (`from`, `''` being the default) by `selection`.
 
-    One save with `if_rev=0`: the store creates the ref holding exactly the selected files,
+    One deploy with `if_rev=0`: the store creates the ref holding exactly the selected files,
     already compiled on a check ref, so it never serves anything else first. A 409 means the
     name was taken in the meantime, and nothing is deleted. Nothing binds a new ref, so there is
     no impact to check.
@@ -218,7 +218,7 @@ async def create_ref(body: NewRef) -> dict:
         # A draft left by a ref of this name that was deleted elsewhere must not be read as this
         # one's.
         drafts.drop(body.name)
-        landed = await refs.save(store, body.name, files, if_rev=0)
+        landed = await refs.deploy(store, body.name, files, if_rev=0)
         if not landed.ok:
             raise HTTPException(409 if landed.kind == "changed" else 400, landed.reason)
         try:
@@ -361,29 +361,29 @@ async def rejected(ref: str) -> dict:
     }
 
 
-@router.post("/refs/{ref}/save")
-async def save_ref(ref: str, body: SaveRef, request: Request) -> dict:
-    """Save the ref's draft: `stage`, a compile on a check ref, the impact on the saved queries
-    bound to this ref, then the whole draft in one store request. This is the deploy.
+@router.post("/refs/{ref}/deploy")
+async def deploy_ref(ref: str, body: DeployRef, request: Request) -> dict:
+    """Deploy the ref's draft: `stage`, a compile on a check ref, the impact on the saved queries
+    bound to this ref, then the whole draft in one store request, served from the next query.
 
     200 with `ok: false` when Cube refuses the model or it newly breaks saved queries (`force`
-    is **Save anyway**). 409 when the ref moved under the draft or someone else is saving it.
+    is **Deploy anyway**). 409 when the ref moved under the draft or someone else is deploying it.
     """
     controller.named(ref)
     async with controller.store() as store:
-        verdict = await workspace.save(
+        verdict = await workspace.deploy(
             store, ref, saved=await controller.saved_for(store, ref), force=body.force
         )
     if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)
-    if verdict.saved:
+    if verdict.deployed:
         state.reloaded(request.app)
     return {
         "ref": ref,
         "ok": verdict.ok,
         "kind": verdict.kind,
         "reason": verdict.reason,
-        "saved": verdict.saved,
+        "deployed": verdict.deployed,
         "rev": verdict.rev,
         "errors": verdict.errors,
         "warnings": verdict.warnings,
@@ -403,7 +403,7 @@ async def list_files(ref: str) -> dict:
 
     Reads the ref into its draft if it has never been opened here. `dirty` and `deleted` are the
     draft against its origin, computed on this side rather than in the browser. `stale` is a
-    dirty draft whose ref has moved since it was read, which Save will refuse.
+    dirty draft whose ref has moved since it was read, which Deploy will refuse.
     """
     controller.named(ref)
     async with controller.store() as store:
@@ -424,7 +424,7 @@ async def list_files(ref: str) -> dict:
 
 @router.get("/files/{path:path}")
 async def read_file(path: str, ref: str) -> dict:
-    """One model file as the draft holds it — including edits not yet saved."""
+    """One model file as the draft holds it — including edits not yet deployed."""
     controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
@@ -441,8 +441,8 @@ async def read_file(path: str, ref: str) -> dict:
 async def save_file(path: str, body: FileBody) -> dict:
     """Write one file into the ref's draft. Reaches no deployment and compiles nothing.
 
-    Refused on a path Cube would ignore — the rule a save enforces, run here so a file that could
-    never land cannot be typed into a draft either. 409 while the ref is being saved.
+    Refused on a path Cube would ignore — the rule a deploy enforces, run here so a file that could
+    never land cannot be typed into a draft either. 409 while the ref is being deployed.
     """
     controller.named(body.ref)
     relative, refused = workspace.resolve(path)
@@ -489,7 +489,7 @@ async def discard_draft(body: Draft) -> dict:
 @router.post("/check")
 async def check_changes(body: Draft) -> dict:
     """The editor's Validate: would Cube accept this draft, and what would it newly break?
-    Nothing is saved and no check ref is left behind.
+    Nothing is deployed and no check ref is left behind.
 
     **Answers 200 for a model the gate or Cube refuses**, and for one that breaks saved queries:
     that is the answer to the question. A clean draft validates the ref as it is stored.

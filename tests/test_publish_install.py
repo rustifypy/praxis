@@ -95,7 +95,7 @@ async def test_two_builds_never_share_a_check_ref(store, verdict):
     assert first != second and seen["ref"] == second
 
 
-async def test_a_save_landing_during_the_build_is_not_overwritten(store, verdict):
+async def test_a_deploy_landing_during_the_build_is_not_overwritten(store, verdict):
     """The other warehouses' files were read before the check; a save in between would be lost
     if the build wrote what it read."""
 
@@ -103,7 +103,7 @@ async def test_a_save_landing_during_the_build_is_not_overwritten(store, verdict
         await store.put_model("main", {**store.refs["main"], "views/crm/crm_v.yml": "v"}, if_rev=1)
 
     verdict(True, meanwhile=someone_saves)
-    with pytest.raises(publish.Moved, match="saved while this build ran"):
+    with pytest.raises(publish.Moved, match="deployed while this build ran"):
         await publish.install(FILES, scope="shop", ref="main")
     assert "views/crm/crm_v.yml" in store.refs["main"]
 

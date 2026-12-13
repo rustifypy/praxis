@@ -39,5 +39,5 @@ The rail on the left has the three things you do with your data, and **Setup** a
 | **Everyday use** | [Ask questions](chat.md) | Everything a chat shows you, uploads and Python |
 | | [Dashboards](boards.md) | Tiles, layout, refresh, chart types |
 | | [Run an Agent](running-agents.md) | Briefs, the run story, review points, re-running |
-| **Looking after it** | [Change the model](editing-the-model.md) | Refs, the editor, Validate → Save, the default ref, rebuilding |
+| **Looking after it** | [Change the model](editing-the-model.md) | Refs, the editor, Validate → Deploy, the default ref, rebuilding |
 | | [Give tools to other agents](mcp.md) | MCP setup |

@@ -7,15 +7,15 @@ cannot disagree about what a valid edit is. Three entry points, deliberately not
   it**, views shaped the way Cube demands -- and it writes nothing anywhere.
 - `validate` is `stage` plus a compile of the whole proposed model on a throwaway ref, and the
   saved queries it would newly break. It writes nothing served. This is the editor's Validate.
-- `save` is `stage`, then `refs.save` with the whole draft. It *is* the deploy: the store
+- `deploy` is `stage`, then `refs.deploy` with the whole draft. It *is* the deploy: the store
   replaces the ref's model in one request, and Cube serves it from the next query.
 
 **The draft is the current model.** A ref being edited has a working copy on this machine
 (`drafts`), and everything here reads it rather than the ref as stored. `write`/`delete` on
 `stage` and `validate` are an *extra* overlay on top of it -- the editor agent gating a proposal
-it has not written anywhere. A save carries the draft and no overlay.
+it has not written anywhere. A deploy carries the draft and no overlay.
 
-**Every ref is editable, `main` included.** A ref is an independent model, saved whole; nothing
+**Every ref is editable, `main` included.** A ref is an independent model, deployed whole; nothing
 regenerates one behind an editor's back except a build someone started on it, and a build leaves
 a dirty draft stale rather than overwriting it.
 
@@ -65,14 +65,14 @@ class Outcome:
 
 @dataclass
 class Verdict:
-    """What `validate` or `save` learned about the draft.
+    """What `validate` or `deploy` learned about the draft.
 
     Its own shape rather than more fields on `Outcome`, because `compiled`, `compile_error`,
     `member_errors` and `broken` are answers only Cube can give.
 
-    `ok` is tiers 1-2 passing *and* Cube compiling it *and*, for a save, it landing. `kind` is
+    `ok` is tiers 1-2 passing *and* Cube compiling it *and*, for a deploy, it landing. `kind` is
     `stage`'s kinds plus `rejected` (Cube refused it), `broken` (it newly breaks saved queries,
-    and the save was not forced), `stale` (the ref moved under a dirty draft) and `changed` (it
+    and the deploy was not forced), `stale` (the ref moved under a dirty draft) and `changed` (it
     moved between reading and writing).
     """
 
@@ -86,8 +86,8 @@ class Verdict:
     member_errors: dict[str, str] = field(default_factory=dict)
     # None when nothing compiled, so there was no catalog to check saved queries against.
     broken: impact.Impact | None = None
-    # A save: whether the store took a new model, and the ref's rev afterwards.
-    saved: bool = False
+    # A deploy: whether the store took a new model, and the ref's rev afterwards.
+    deployed: bool = False
     rev: int = 0
 
 
@@ -157,7 +157,7 @@ async def ensure(store: ModelStore, ref: str) -> None:
 
     **A clean draft is re-read whenever the store's revision has moved.** There is nothing to
     lose by doing it — a draft with no changes is a copy, not work — and it is what keeps a ref
-    that moved underneath one from being read through a stale copy: a build, another save, or a
+    that moved underneath one from being read through a stale copy: a build, another deploy, or a
     name deleted and reused.
 
     A **dirty** draft is left alone even when the store has moved. That divergence is the
@@ -283,12 +283,12 @@ async def validate(
     )
 
 
-async def save(store: ModelStore, ref: str, *, saved: list[dict], force: bool = False) -> Verdict:
-    """The editor's Save: `stage`, then the whole draft through `refs.save`. This is the deploy.
+async def deploy(store: ModelStore, ref: str, *, saved: list[dict], force: bool = False) -> Verdict:
+    """The editor's Deploy: `stage`, then the whole draft through `refs.deploy`.
 
-    A clean draft saves nothing. A dirty draft whose ref moved since it was read is refused --
+    A clean draft deploys nothing. A dirty draft whose ref moved since it was read is refused --
     the edits stay in the draft -- **unless the ref already holds exactly the draft**: that is our
-    own save whose answer was lost, so the draft is re-synced and nothing is refused.
+    own deploy whose answer was lost, so the draft is re-synced and nothing is refused.
 
     `force` overrides newly broken saved queries and nothing else. A held lock raises `RefBusy`.
     """
@@ -306,7 +306,7 @@ async def save(store: ModelStore, ref: str, *, saved: list[dict], force: bool = 
             theirs = await store.files(ref, refresh=True)
             if model_yaml(theirs) == model:
                 drafts.sync(ref, theirs, current)
-                return Verdict(True, warnings=staged.warnings, saved=True, rev=current)
+                return Verdict(True, warnings=staged.warnings, deployed=True, rev=current)
             return Verdict(
                 False,
                 "stale",
@@ -314,7 +314,7 @@ async def save(store: ModelStore, ref: str, *, saved: list[dict], force: bool = 
                 "Discard draft, then re-apply them.",
                 warnings=staged.warnings,
             )
-        landed = await refs.save(
+        landed = await refs.deploy(
             store,
             ref,
             model,
@@ -337,7 +337,7 @@ async def save(store: ModelStore, ref: str, *, saved: list[dict], force: bool = 
         compiled=landed.validation.compiled,
         compile_error=landed.validation.compile_error,
         broken=landed.broken,
-        saved=landed.ok,
+        deployed=landed.ok,
         rev=landed.rev,
     )
 

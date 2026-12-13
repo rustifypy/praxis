@@ -228,10 +228,10 @@ def check(
     warnings: list[str] = []
     before, base_errors = read(base)
     if base_errors:
-        # The saved model is what the edit is compared with, and nothing guarantees it parses.
+        # The deployed model is what the edit is compared with, and nothing guarantees it parses.
         # Check what parsed and say so.
         warnings.append(
-            f"the saved model does not fully parse ({base_errors[0]}), so some members could "
+            f"the deployed model does not fully parse ({base_errors[0]}), so some members could "
             "not be checked for removal"
         )
 

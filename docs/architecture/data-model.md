@@ -20,18 +20,18 @@ Cube, non-destructively:
 
 ```mermaid
 flowchart LR
-    A[save the whole model<br/>to a new check-&lt;hex&gt;] --> D{check at<br/>the check ref}
-    D -- compiles --> E[save it to the target ref<br/>as its next rev, delete the check ref]
+    A[store the whole model<br/>on a new check-&lt;hex&gt;] --> D{check at<br/>the check ref}
+    D -- compiles --> E[deploy it to the target ref<br/>as its next rev, delete the check ref]
     D -- refused --> F[keep it, read-only — the newest<br/>survives the sweep; the target did not move]
 ```
 
-A build is a **Save** with a stricter check (`publish.check` probes every member), so it goes
-through the same `editing.refs.save` as the editor and waits for the same per-ref lock.
+A build is a **Deploy** with a stricter check (`publish.check` probes every member), so it goes
+through the same `editing.refs.deploy` as the editor and waits for the same per-ref lock.
 
 ## Editing it — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
 
-**Refs are peers, saved whole.** None is made from another after it is created, none is merged
-into another, and the store keeps only each ref's current revision. `main` is edited and saved
+**Refs are peers, deployed whole.** None is made from another after it is created, none is merged
+into another, and the store keeps only each ref's current revision. `main` is edited and deployed
 like any other ref; the **default ref** (a pointer on the deployment row) is what a chat, a
 dashboard, a Run and a build use when they name none. See
 [decision 0011](../adr/0011-refs-are-saved-whole.md).
@@ -48,13 +48,13 @@ staleness a revision comparison.
 |---|---|---|
 | `stage` | tiers 1–2, writes nothing. `write`/`delete` are an overlay for a proposal not yet written | — |
 | `validate` | tiers 1–3 plus what it newly breaks in saved queries, on a throwaway ref it then deletes | **Validate** |
-| `save` | the same, then the whole draft stored as the ref's next revision under its lock | **Save** |
+| `deploy` | the same, then the whole draft stored as the ref's next revision under its lock | **Deploy** |
 
-`editing/refs.save` is what both `save` and a build call, in five steps: save the model to a new
+`editing/refs.deploy` is what both `deploy` and a build call, in five steps: store the model on a new
 `check-<hex>` (`if_rev=0`, so it must not exist); check it there; compare saved queries against
-what was already broken; under the ref's process-wide lock, save it to the ref with `if_rev` set
+what was already broken; under the ref's process-wide lock, store it on the ref with `if_rev` set
 to the revision the draft was opened at; delete the check ref. A 409 from the store at step four
-is someone else's save, and the draft is kept, marked stale. A second save of the same ref while
+is someone else's deploy, and the draft is kept, marked stale. A second deploy of the same ref while
 one holds the lock is answered busy, never queued behind it; a build waits.
 
 Everything is set-shaped: a change spanning two files cannot compile one at a time. Cubes are

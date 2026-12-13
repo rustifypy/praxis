@@ -176,18 +176,18 @@ the `deployment` row.
 
 **`steps.action` is the only way to run a stage** (a caller chooses which and in what order, never
 how), and it targets one ref, resolved once (blank means the default). **`publish.install` is the
-only way a build reaches Cube — non-destructively**: it is `editing.refs.save` with
-`publish.check` as the check, so the model is saved whole to a fresh `check-<hex>` ref, checked
-there, and saved to the target ref only if it compiles. One Cube compiles every ref independently, so a model Cube
+only way a build reaches Cube — non-destructively**: it is `editing.refs.deploy` with
+`publish.check` as the check, so the model is stored whole on a fresh `check-<hex>` ref, checked
+there, and deployed to the target ref only if it compiles. One Cube compiles every ref independently, so a model Cube
 refuses stays readable at its check ref (`GET /api/ide/refs/{ref}/rejected`) and nothing serving
 moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, matched by
 `client.THROWAWAY`, hidden from every route by `client.hidden`, and swept at job start
 (`workspace.sweep`), which keeps the newest check ref.
 
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
-Changing a model by hand on a ref, and saving it. Read `docs/adr/0011` before adding anything
-that relates two refs: **refs are peers, saved whole**. A ref is created as a copy of another and
-nothing relates them afterwards — no branch, no merge, no history. `main` is edited and saved like
+Changing a model by hand on a ref, and deploying it. Read `docs/adr/0011` before adding anything
+that relates two refs: **refs are peers, deployed whole**. A ref is created as a copy of another and
+nothing relates them afterwards — no branch, no merge, no history. `main` is edited and deployed like
 any other ref and is the one that cannot be deleted. The **default ref** (`core.refs.default()`,
 on the deployment row) is what a chat, a dashboard, a Run and a build use when they name none;
 `ModelStore.resolve("")` is the only way to read it, and falls back to main when it names a ref
@@ -203,29 +203,29 @@ a second source of truth.
 
 `workspace.py` is the one door for the HTTP routes and the editor tools, with three
 non-interchangeable entry points: `stage` (tiers 1-2, writes nothing), `validate` (tiers 1-3
-plus what it newly breaks in saved queries, on a throwaway ref it then deletes) and `save` (the
+plus what it newly breaks in saved queries, on a throwaway ref it then deletes) and `deploy` (the
 same, then the whole draft stored). `stage`'s `write`/`delete` are an *overlay* on the draft, not
 a change set: the only caller passing them is the agent gating a proposal it has not written
 anywhere. `workspace.ensure` checks a ref out on first touch, so every entry point is
 self-healing.
 
-**`editing.refs.save` is the only way a ref changes**, for the editor and a build alike: save the
+**`editing.refs.deploy` is the only way a ref changes**, for the editor and a build alike: store the
 model to a fresh `check-<hex>` with `if_rev=0`; check it there; compare saved queries against what
-was already broken; under the ref's lock, save it to the ref with `if_rev`; delete the check ref
+was already broken; under the ref's lock, store it on the ref with `if_rev`; delete the check ref
 (a build keeps a rejected one). The store answers 409 for an `if_rev` that is no longer current,
-and that is someone else's save — the draft is kept and marked stale, never overwritten. The
+and that is someone else's deploy — the draft is kept and marked stale, never overwritten. The
 lock is a process-wide `asyncio.Lock` per ref: a route that finds it held answers `RefBusy`
-(409, "busy"), a build waits for it. A draft write takes the same lock, so a save never reads a
+(409, "busy"), a build waits for it. A draft write takes the same lock, so a deploy never reads a
 draft that is half written.
 
 Everything is **set-shaped**: a change spanning two files can't compile one at a time, so a
 verdict covers the whole draft and one request stores it. Cubes are **append-only** (add/edit
 descriptions, never rename or remove); views are freely rewritable. Failures are an
-`Outcome`/`Verdict`, never an exception. An unchanged body makes no new revision, so a save that
+`Outcome`/`Verdict`, never an exception. An unchanged body makes no new revision, so a deploy that
 changed nothing is not a write.
 
 The client's file and catalog caches are **process-wide**, keyed by store and ref, and cleared by
-`put_model` and `delete_ref`, so a save through one session is never followed by another reading
+`put_model` and `delete_ref`, so a deploy through one session is never followed by another reading
 the old model. Deleting a ref deletes its editor chats and their checkpoints, moves its other
 chats to the default, and is refused for main, the default, and a ref a build is writing.
 

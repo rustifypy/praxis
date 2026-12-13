@@ -67,7 +67,7 @@ def check(catalog: Catalog, saved: list[dict], before: Catalog | None = None) ->
     quietly dropped.
 
     With `before`, only what is **newly** broken: a query already broken against the model being
-    replaced is not this change's doing, and refusing a save over it would block every save of a
+    replaced is not this change's doing, and refusing a deploy over it would block every deploy of a
     ref until someone fixed a tile.
     """
     impact = Impact(checked=len(saved))

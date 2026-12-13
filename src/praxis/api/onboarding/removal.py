@@ -138,7 +138,7 @@ async def plan(key: str) -> Plan:
 
 
 async def _assume_compiles(_store: ModelStore, _ref: str) -> refs.Validation:
-    # A ref already failing to compile for a reason of its own is saved without the check:
+    # A ref already failing to compile for a reason of its own is deployed without the check:
     # refusing it would stall the removal on someone else's error.
     return refs.Validation(compiled=True)
 
@@ -175,7 +175,7 @@ async def remove(key: str, report) -> dict:
                     drafts.replace_scope(name, key, {}, new_rev, was=was)
 
             try:
-                verdict = await refs.save(
+                verdict = await refs.deploy(
                     store,
                     ref.name,
                     kept,

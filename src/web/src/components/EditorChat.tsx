@@ -70,7 +70,7 @@ export function EditorChat({
       chatId={chat}
       scope={modelRef}
       placeholder={`Ask for a change to ${modelRef}…`}
-      intro="It reads before it proposes, and every change comes back as a diff for you to accept. It cannot save."
+      intro="It reads before it proposes, and every change comes back as a diff for you to accept. It cannot deploy."
       suggestions={EXAMPLES}
       onNew={fresh}
       onFold={onFold}

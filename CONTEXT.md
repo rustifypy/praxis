@@ -96,15 +96,15 @@ _Avoid_: built, compiled, live, deployed
 A named, whole copy of the data model, compiled and served independently of every other. Refs
 are peers: none is made from another after it is created, none is merged into another, and the
 store keeps no history of one — only its current **Rev**. `main` is a ref like any other, edited
-and saved the same way; it is the one that cannot be deleted.
+and deployed the same way; it is the one that cannot be deleted.
 _Avoid_: branch, edition — both imply a ref descends from another and returns to it; version —
 that is a **Rev**
 
 **Rev**:
-A **Ref**'s revision number, which moves on every **Save** that changes something. What a
-**Draft** was opened at, and so what makes a save over someone else's a refusal rather than a
+A **Ref**'s revision number, which moves on every **Deploy** that changes something. What a
+**Draft** was opened at, and so what makes a deploy over someone else's a refusal rather than a
 silent overwrite.
-_Avoid_: sha, commit — a rev counts saves; it is not a content hash
+_Avoid_: sha, commit — a rev counts deploys; it is not a content hash
 
 **Default ref**:
 The **Ref** a new chat, a dashboard, an Agent's Run and a model build use when they name none.
@@ -113,7 +113,7 @@ A pointer on the deployment row, moved deliberately and checked against saved qu
 _Avoid_: main — main is a ref, and the default may be another; production, live
 
 **Throwaway ref**:
-A `check-…` or `probe-…` **Ref** praxis makes underneath something else and sweeps: a Save
+A `check-…` or `probe-…` **Ref** praxis makes underneath something else and sweeps: a Deploy
 compiles a draft on a `check-` ref before storing it, and `read` probes the warehouse on a
 `probe-` one. Never listed, never named by a person, and every route answers 404 for one. A
 build Cube refuses keeps its `check-` ref so the rejected model can be read.
@@ -131,12 +131,13 @@ What the store held for a **Draft**'s **Ref** at the **Rev** it was opened from.
 edit reversible and staleness a comparison rather than a guess.
 _Avoid_: base, head, remote — each implies version control
 
-**Save**:
+**Deploy**:
 Storing a **Draft** as its **Ref**'s next **Rev**, whole: compiled on a **Throwaway ref** first,
-checked against saved queries, then written in one request. This is the deploy, and the only way
-a ref changes. **Validate** is the same check without the write.
-_Avoid_: publish, commit, merge, push — each names a version-control step, and a save is none of
-them
+checked against saved queries, then written in one request, and served from the next query. The
+only way a ref changes. **Validate** is the same check without the write.
+_Avoid_: save — saving (Ctrl-S) writes typed text into the **Draft** on this machine and serves
+nothing; publish, commit, merge, push — each names a version-control step, and a deploy is none
+of them. Not **Deployed**, which is about an address, not a model
 
 **Unsaved**:
 Text typed into the editor and not yet written to the **Draft**. It exists in one tab and nowhere
@@ -146,7 +147,7 @@ none
 
 **Proposal**:
 A model file the editor agent wants written, waiting for a person to accept it. It is on no
-**Ref** — the agent saves nothing.
+**Ref** — the agent deploys nothing.
 _Avoid_: edit, change — both imply it has happened
 
 ### Agents

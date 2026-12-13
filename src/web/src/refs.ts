@@ -138,7 +138,7 @@ export interface ModelFiles {
   deleted: string[];
   /** The revision the draft was opened from. */
   rev: number;
-  /** Someone saved the ref after this draft was opened. A save would be refused. */
+  /** Someone deployed the ref after this draft was opened. A deploy would be refused. */
   stale: boolean;
 }
 
@@ -157,10 +157,10 @@ export interface CheckResult {
   impact: Impact | null;
 }
 
-/** A save is refused as `rejected` (the gate or Cube) or `broken` (saved queries, which
- *  `force` saves past). `saved` is whether a new revision now exists. */
-export interface SaveResult extends CheckResult {
-  saved: boolean;
+/** A deploy is refused as `rejected` (the gate or Cube) or `broken` (saved queries, which
+ *  `force` deploys past). `deployed` is whether a new revision now exists. */
+export interface DeployResult extends CheckResult {
+  deployed: boolean;
   kind: string;
   reason: string;
   rev: number;
@@ -219,10 +219,10 @@ export const deleteRef = (ref: string, confirm = false) =>
 export const makeDefault = (ref: string, force = false) =>
   post(`${refPath(ref)}/default?force=${force}`) as Promise<DefaultMove>;
 
-/** Save the whole draft as the ref's next revision. Cube compiles it on a throwaway ref
- *  first; a 409 is someone else's save (or one in progress) and the draft is kept. */
-export const saveRef = (ref: string, force = false) =>
-  post(`${refPath(ref)}/save`, { force }) as Promise<SaveResult>;
+/** Deploy the whole draft as the ref's next revision. Cube compiles it on a throwaway ref
+ *  first; a 409 is someone else's deploy (or one in progress) and the draft is kept. */
+export const deployRef = (ref: string, force = false) =>
+  post(`${refPath(ref)}/deploy`, { force }) as Promise<DeployResult>;
 
 /** A model a build could not install, kept read-only at its check ref. */
 export const rejectedModel = (ref: string) =>

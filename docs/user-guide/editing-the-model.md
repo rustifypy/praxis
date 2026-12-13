@@ -7,31 +7,31 @@ the top right picks another, or every warehouse.
 
 The model can have several **refs** — whole, independent copies of it, each compiled and served
 by Cube on its own. `main` is the first; make others for a different audience or to try a change
-without touching what everyone reads. **Every ref is edited and saved the same way, `main`
+without touching what everyone reads. **Every ref is edited and deployed the same way, `main`
 included.** The **default** ref (marked *default* in the picker) is what chats, dashboards,
 Agent Runs and model builds use when they name none.
 
 <div class="ui">
 --8<-- "docs/.snippets/ui-data.html"
 <div class="ui-main" style="padding:0">
-<div class="ui-toolbar"><span class="ui-btn">Sales <span class="ui-tag">default</span> ▾</span><span class="ui-btn ghost" style="color:var(--accent)">Files</span><span class="ui-btn ghost">Served model</span><span class="grow"></span><span class="ui-btn">Validate</span><span class="ui-btn primary">Save 1</span></div>
+<div class="ui-toolbar"><span class="ui-btn">Sales <span class="ui-tag">default</span> ▾</span><span class="ui-btn ghost" style="color:var(--accent)">Files</span><span class="ui-btn ghost">Served model</span><span class="grow"></span><span class="ui-btn">Validate</span><span class="ui-btn primary">Deploy 1</span></div>
 <div class="ui-split">
 <div class="ui-files"><div class="ui-group">Cubes</div><div class="ui-item">dim_items.yml</div><div class="ui-item">dim_stores.yml</div><div class="ui-item on ui-dirty">fact_daily_sales.yml</div><div class="ui-group">Views</div><div class="ui-item">daily_sales.yml</div></div>
 <div class="ui-editor"><span><span class="k">measures</span>:</span><span>  - <span class="k">name</span>: total_revenue</span><span>    <span class="k">sql</span>: revenue</span><span>    <span class="k">type</span>: sum</span><span class="add">  - <span class="k">name</span>: gross_margin</span><span class="add">    <span class="k">sql</span>: "{CUBE}.revenue - {CUBE}.cost"</span><span class="add">    <span class="k">type</span>: sum</span><span class="add">    <span class="k">description</span>: <span class="s">Revenue minus cost of goods.</span></span><span>  - <span class="k">name</span>: total_units_sold</span><span>    <span class="k">sql</span>: units</span></div>
 <div class="ui-assist"><div class="ui-faint">Assistant</div><div class="ui-user" style="margin:8px 0;max-width:100%">Add a gross margin measure to daily sales</div><div class="ui-tool"><div class="ui-tool-head"><span class="ui-mark">✓</span><span class="ui-tool-label">Reading cubes/retail/retail_fact_daily_sales.yml</span></div></div><div class="ui-tool"><div class="ui-tool-head"><span class="ui-mark">✓</span><span class="ui-tool-label">Compiling the proposed model</span></div></div><div class="ui-proposal"><b>Change</b> <code>cubes/retail/retail_fact_daily_sales.yml</code> <span class="ui-tag ok">+4</span> <span class="ui-tag bad">−0</span><div style="margin-top:6px"><span class="ui-btn">Review</span></div></div></div>
 </div>
-<div class="ui-banner good" style="margin:0;border-radius:0">Cube compiled it. Nothing is saved yet.</div>
+<div class="ui-banner good" style="margin:0;border-radius:0">Cube compiled it. Nothing is deployed yet.</div>
 </div>
 </div>
 </div>
-<p class="ui-caption">Editing the ref <code>sales</code>, the default: one file changed and validated, ready to save. The assistant on the right proposed the change; it never writes a file itself.</p>
+<p class="ui-caption">Editing the ref <code>sales</code>, the default: one file changed and validated, ready to deploy. The assistant on the right proposed the change; it never writes a file itself.</p>
 
 ## The cycle
 
 ```mermaid
 flowchart LR
     E[Edit files<br/>or ask the assistant] --> V[Validate<br/>Cube compiles it]
-    V --> S[Save<br/>a new revision of the ref]
+    V --> S[Deploy<br/>a new revision of the ref]
     E --> S
     E -. Revert / Discard .-> E
 ```
@@ -42,16 +42,16 @@ flowchart LR
    assistant on the right. **Ctrl-S** writes what you typed into this machine's draft of the ref;
    nothing compiles yet.
 3. **Validate** asks Cube to compile the whole draft on a throwaway ref, and checks every saved
-   dashboard query against it. Nothing is saved. *Cube compiled it. Nothing is saved yet.*
-4. **Save N** does the same check and, if it passes, stores the whole draft as the ref's next
+   dashboard query against it. Nothing is deployed. *Cube compiled it. Nothing is deployed yet.*
+4. **Deploy N** does the same check and, if it passes, stores the whole draft as the ref's next
    revision. Cube serves it on that ref within seconds — no restart. *N* counts the files that
-   differ from what is saved.
+   differ from what is deployed.
 
-Both buttons write what you typed into the draft first, so you never validate or save something
+Both buttons write what you typed into the draft first, so you never validate or deploy something
 other than what is on screen. The **Problems** panel under the editor lists what is wrong:
 errors that stop it compiling, and things that compile but fail later — including *N of M saved
-queries would break*, with the closest member names. A save that would break saved queries is
-offered as the red **Save anyway, breaking N**. Prefer fixing the tiles first.
+queries would break*, with the closest member names. A deploy that would break saved queries is
+offered as the red **Deploy anyway, breaking N**. Prefer fixing the tiles first.
 
 There is no merge. To make everything use a ref you prepared, **Make … the default…** from the
 picker. It is checked against every saved dashboard query first; if any would break, the button
@@ -69,31 +69,31 @@ becomes **Make default anyway, breaking N**.
 
 ## Undoing
 
-There is no history: once saved, the previous revision is gone. Copy a ref first (**New ref…**)
+There is no history: once deployed, the previous revision is gone. Copy a ref first (**New ref…**)
 if you want to keep what is there.
 
 | Where | Does |
 |---|---|
 | **Revert** (solid dot — typed, not in the draft) | Undo your typing in that file |
-| **Discard** (hollow dot — in the draft, not saved) | Reset that file to what was saved when you opened the ref |
+| **Discard** (hollow dot — in the draft, not deployed) | Reset that file to what was deployed when you opened the ref |
 | Delete ref (bin icon) | Says what uses it, then asks you to type the name. Its chats move to the default; its editor chats are deleted. `main` and the default cannot be deleted |
 
-**Someone else saved first.** If the ref was saved elsewhere after you opened it — in another
-tab, or by a build — Save is turned off and a banner says so. Your edits stay: copy what you
-need, **Discard draft**, and apply them again to the saved version. A save already in progress
+**Someone else deployed first.** If the ref was deployed elsewhere after you opened it — in another
+tab, or by a build — Deploy is turned off and a banner says so. Your edits stay: copy what you
+need, **Discard draft**, and apply them again to the deployed version. A deploy already in progress
 on the same ref answers *busy*; try again in a moment.
 
 ## The assistant
 
 The right-hand pane is an assistant for the model on the ref you are on. *It reads before it
-proposes, and it saves nothing — every change comes back as a diff for you to accept.* Try:
+proposes, and it deploys nothing — every change comes back as a diff for you to accept.* Try:
 
 - *Describe the measures on invoice_line*
 - *Add a gross_amount measure to invoice_line*
 - *Make a view of track economics*
 
 Each proposal is a card — **Change path +a −r** — with **Review**, which opens a diff where you
-accept or reject each change. Accepted text is an ordinary edit: Validate and Save as usual.
+accept or reject each change. Accepted text is an ordinary edit: Validate and Deploy as usual.
 
 ## Served model
 
@@ -103,11 +103,11 @@ not compile.
 
 ## Rebuild from scratch
 
-**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, and saves the
+**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, and deploys the
 result to the **default** ref. It asks you to type `rebuild`, then confirms once more, because
 **every file on the default ref is replaced — hand edits included — and there is no history to
 restore them from**. Nothing stops being served while it runs: the new model is compiled on a
-throwaway ref first and saved only if Cube accepts it. If Cube refuses it, the picker lists it
+throwaway ref first and deployed only if Cube accepts it. If Cube refuses it, the picker lists it
 under **Builds Cube refused**, read-only, with Cube's error. To keep hand edits, copy the ref
 before rebuilding.
 

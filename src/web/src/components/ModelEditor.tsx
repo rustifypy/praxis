@@ -3,7 +3,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { HttpError } from "../api";
 import * as api from "../refs";
-import type { CheckResult, ModelFiles, Refs, SaveResult, ServedModel } from "../refs";
+import type { CheckResult, ModelFiles, Refs, DeployResult, ServedModel } from "../refs";
 import { Button } from "./Button";
 import { Changes } from "./Changes";
 import { Ask } from "./Confirm";
@@ -61,7 +61,7 @@ export function ModelEditor({
   /** The last job that finished. A build or a removal saves a ref behind this editor's back,
    *  so a new one re-reads the ref shown. */
   settled?: string;
-  /** The page's header shows the model's size, which a save changes. */
+  /** The page's header shows the model's size, which a deploy changes. */
   onChanged: () => void;
 }) {
   const [refs, setRefs] = useState<Refs | null>(null);
@@ -80,7 +80,7 @@ export function ModelEditor({
 
   const [model, setModel] = useState<ServedModel | null>(null);
   const [loading, setLoading] = useState(false);
-  const [check, setCheck] = useState<CheckResult | SaveResult | null>(null);
+  const [check, setCheck] = useState<CheckResult | DeployResult | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "bad"; lines: string[] } | null>(null);
   const [busy, setBusy] = useState("");
   const [naming, setNaming] = useState(false);
@@ -297,16 +297,16 @@ export function ModelEditor({
       setCheck(result);
       // Failures are rendered once, by `Problems`.
       if (!result.ok || result.impact?.broken.length) return;
-      setNote({ tone: "ok", lines: ["Cube compiled it. Nothing is saved yet.", ...result.warnings] });
+      setNote({ tone: "ok", lines: ["Cube compiled it. Nothing is deployed yet.", ...result.warnings] });
     });
 
-  /** Save: the whole draft as the ref's next revision. This is the deploy. */
-  const save = (force = false) =>
-    void guard("save", async () => {
+  /** Deploy: the whole draft as the ref's next revision, served from the next query. */
+  const deploy = (force = false) =>
+    void guard("deploy", async () => {
       await write();
-      const result = await api.saveRef(on, force);
-      if (!result.saved) {
-        // Rejected or breaking: `Problems` says why, and a breaking save offers the override.
+      const result = await api.deployRef(on, force);
+      if (!result.deployed) {
+        // Rejected or breaking: `Problems` says why, and a breaking deploy offers the override.
         setCheck(result);
         return;
       }
@@ -314,7 +314,7 @@ export function ModelEditor({
       setNote({
         tone: "ok",
         lines: [
-          `Saved ${label} — revision ${result.rev}. Cube is serving it within seconds.`,
+          `Deployed ${label} — revision ${result.rev}. Cube is serving it within seconds.`,
           ...result.warnings,
         ],
       });
@@ -416,8 +416,8 @@ export function ModelEditor({
                 {busy === "validate" ? "Compiling…" : "Validate"}
               </Button>
               {breaking ? (
-                <Button variant="danger" disabled={Boolean(busy)} onClick={() => save(true)}>
-                  {busy === "save" ? "Saving…" : `Save anyway, breaking ${breaking}`}
+                <Button variant="danger" disabled={Boolean(busy)} onClick={() => deploy(true)}>
+                  {busy === "deploy" ? "Deploying…" : `Deploy anyway, breaking ${breaking}`}
                 </Button>
               ) : (
                 <Button
@@ -425,14 +425,14 @@ export function ModelEditor({
                   disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
                   title={
                     listing?.stale
-                      ? `${label} was saved elsewhere since you opened it`
+                      ? `${label} was deployed elsewhere since you opened it`
                       : pending === 0
-                        ? "Nothing to save"
-                        : `Compile and save to ${label}`
+                        ? "Nothing to deploy"
+                        : `Compile and deploy to ${label}`
                   }
-                  onClick={() => save()}
+                  onClick={() => deploy()}
                 >
-                  {busy === "save" ? "Saving…" : `Save${pending ? ` ${pending}` : ""}`}
+                  {busy === "deploy" ? "Deploying…" : `Deploy${pending ? ` ${pending}` : ""}`}
                 </Button>
               )}
             </>
@@ -448,9 +448,9 @@ export function ModelEditor({
         {listing?.stale && (
           <div className="editor-note bad">
             <p>
-              {label} was saved elsewhere after you opened it — by someone else, or by a build. Saving
-              now would overwrite that, so Save is off. Your edits are still here: copy what you need,
-              then discard the draft to take the saved version.
+              {label} was deployed elsewhere after you opened it — by someone else, or by a build.
+              Deploying now would overwrite that, so Deploy is off. Your edits are still here: copy
+              what you need, then discard the draft to take the deployed version.
             </p>
             <p>
               <Button size="sm" disabled={Boolean(busy)} onClick={() =>
@@ -591,7 +591,7 @@ export function ModelEditor({
 
                   {current.text === null ? (
                     <p className="editor-blank banner warn">
-                      <code>{openPath}</code> will be deleted when you save. Revert to keep it.
+                      <code>{openPath}</code> will be deleted when you deploy. Revert to keep it.
                     </p>
                   ) : (
                     <Suspense fallback={<p className="muted editor-blank">Loading the editor…</p>}>

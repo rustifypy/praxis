@@ -259,13 +259,13 @@ def test_a_member_the_draft_added_is_not_frozen():
     assert check(base(), with_cube(deepcopy(ALBUM))).ok
 
 
-def test_an_unparseable_saved_model_warns_rather_than_blocking():
+def test_an_unparseable_deployed_model_warns_rather_than_blocking():
     """Nothing guarantees a saved ref parses — it may have been written outside praxis — so this
     is a real state."""
     broken = {**base(), CUBE: "cubes:\n- name: [\n"}
     result = check(broken, base())
     assert result.ok
-    assert "the saved model does not fully parse" in result.warnings[0]
+    assert "the deployed model does not fully parse" in result.warnings[0]
 
 
 # --- the ambiguous-sql warning ------------------------------------------------

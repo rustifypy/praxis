@@ -32,8 +32,8 @@ def checks(store) -> list[str]:
 # --- save -----------------------------------------------------------------------
 
 
-async def test_one_save_is_a_check_ref_then_one_request_then_the_check_ref_goes(store):
-    landed = await refs.save(store, "sales", OTHER, if_rev=1)
+async def test_one_deploy_is_a_check_ref_then_one_request_then_the_check_ref_goes(store):
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=1)
     assert landed.ok and landed.changed and landed.rev == 2
     [check] = checks(store)
     assert store.puts == [(check, 0), ("sales", 1)]
@@ -42,7 +42,7 @@ async def test_one_save_is_a_check_ref_then_one_request_then_the_check_ref_goes(
 
 async def test_a_rejected_model_never_reaches_the_ref(store):
     store.refuse = "Compile errors: bad"
-    landed = await refs.save(store, "sales", OTHER, if_rev=1)
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=1)
     assert (landed.ok, landed.kind) == (False, "rejected")
     assert "bad" in landed.validation.compile_error
     assert store.refs["sales"] == MODEL and store.revs["sales"] == 1
@@ -51,7 +51,7 @@ async def test_a_rejected_model_never_reaches_the_ref(store):
 
 async def test_a_build_keeps_its_rejected_check_ref_for_reading(store):
     store.refuse = "Compile errors: bad"
-    landed = await refs.save(store, "sales", OTHER, if_rev=None, keep_rejected=True)
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=None, keep_rejected=True)
     [check] = checks(store)
     assert landed.validation.rejected_at == check
     assert check in store.refs and store.dropped == []
@@ -59,21 +59,21 @@ async def test_a_build_keeps_its_rejected_check_ref_for_reading(store):
 
 async def test_a_moved_ref_is_changed_since_you_opened_it(store):
     await store.put_model("sales", OTHER, if_rev=1)
-    landed = await refs.save(store, "sales", MODEL, if_rev=1)
+    landed = await refs.deploy(store, "sales", MODEL, if_rev=1)
     assert (landed.ok, landed.kind) == (False, "changed")
     assert "changed since you opened it" in landed.reason
     assert store.refs["sales"] == OTHER
 
 
 async def test_a_taken_name_is_a_conflict_that_deletes_nothing(store):
-    landed = await refs.save(store, "sales", OTHER, if_rev=0)
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=0)
     assert (landed.ok, landed.kind) == (False, "changed")
     assert "already exists" in landed.reason
     assert "sales" in store.refs and store.dropped == checks(store)
 
 
 async def test_an_unchanged_model_makes_no_new_rev(store):
-    landed = await refs.save(store, "sales", MODEL, if_rev=1)
+    landed = await refs.deploy(store, "sales", MODEL, if_rev=1)
     assert landed.ok and not landed.changed and landed.rev == 1
 
 
@@ -83,11 +83,11 @@ async def test_after_runs_under_the_lock_with_the_new_rev(store):
     def after(rev):
         seen.append((rev, refs.busy("sales")))
 
-    await refs.save(store, "sales", OTHER, if_rev=1, after=after)
+    await refs.deploy(store, "sales", OTHER, if_rev=1, after=after)
     assert seen == [(2, True)]
 
 
-async def test_validate_saves_nothing_and_leaves_no_check_ref(store):
+async def test_validate_deploys_nothing_and_leaves_no_check_ref(store):
     trial = await refs.validate(store, "sales", OTHER)
     assert trial.ok
     assert store.refs["sales"] == MODEL
@@ -97,24 +97,24 @@ async def test_validate_saves_nothing_and_leaves_no_check_ref(store):
 async def test_an_unreachable_store_raises_and_leaves_the_ref(store):
     store.fail = "connection refused"
     with pytest.raises(StoreError):
-        await refs.save(store, "sales", OTHER, if_rev=1)
+        await refs.deploy(store, "sales", OTHER, if_rev=1)
     assert store.refs["sales"] == MODEL
 
 
 # --- the lock ---------------------------------------------------------------------
 
 
-async def test_a_second_save_during_the_write_is_busy_not_a_failure(store):
+async def test_a_second_deploy_during_the_write_is_busy_not_a_failure(store):
     inside, release = asyncio.Event(), asyncio.Event()
 
     async def after(_rev):
         inside.set()
         await release.wait()
 
-    first = asyncio.create_task(refs.save(store, "sales", OTHER, if_rev=1, after=after))
+    first = asyncio.create_task(refs.deploy(store, "sales", OTHER, if_rev=1, after=after))
     await inside.wait()
     with pytest.raises(RefBusy) as busy:
-        await refs.save(store, "sales", MODEL, if_rev=2)
+        await refs.deploy(store, "sales", MODEL, if_rev=2)
     assert busy.value.status == 409
     release.set()
     assert (await first).ok
@@ -131,7 +131,7 @@ async def test_a_job_waits_for_the_lock_instead(store):
 
     task = asyncio.create_task(holder())
     await asyncio.sleep(0)
-    landed = await refs.save(store, "sales", OTHER, if_rev=None, wait=True)
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=None, wait=True)
     await task
     assert landed.ok
     assert order == ["held", "released"]
@@ -147,7 +147,7 @@ async def test_a_draft_edit_during_the_compile_is_not_refused(store):
             entered.append(ref)
         return refs.Validation(compiled=True)
 
-    landed = await refs.save(store, "sales", OTHER, if_rev=1, check=check)
+    landed = await refs.deploy(store, "sales", OTHER, if_rev=1, check=check)
     assert landed.ok and entered
 
 

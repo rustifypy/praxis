@@ -113,11 +113,11 @@ async def test_a_ref_already_failing_to_compile_is_saved_without_the_check(store
 
 async def test_a_save_that_fails_everywhere_removes_nothing(store, monkeypatch):
     async def refused(*_args, **_kwargs):
-        from praxis.modelstore.editing.refs import Saved
+        from praxis.modelstore.editing.refs import Landed
 
-        return Saved(False, "changed", "someone saved it")
+        return Landed(False, "changed", "someone saved it")
 
-    monkeypatch.setattr(removal.refs, "save", refused)
+    monkeypatch.setattr(removal.refs, "deploy", refused)
     with pytest.raises(StepFailed, match="nothing was removed"):
         await confirmed_and_run("retail")
     found = await warehouses.get("retail")

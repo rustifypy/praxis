@@ -1,7 +1,7 @@
 """A ref's model files while they are edited: `<DATA_DIR>/drafts/<ref>/{origin,model}/` and
 `origin.json`, which records the store rev they were read at.
 
-A working copy, never a second source of truth: the store holds the ref, and a save replaces it
+A working copy, never a second source of truth: the store holds the ref, and a deploy replaces it
 whole. "What have I changed" and "put it back" are `model/` against `origin/`, and whether the
 ref moved underneath is one rev comparison."""
 
@@ -102,8 +102,8 @@ def sync(ref: str, content: dict[str, str], rev: int) -> Origin:
 
 
 def adopt(ref: str, content: dict[str, str], rev: int) -> Origin:
-    """After our own save: the origin becomes what was saved, at the rev the store answered.
-    `model/` is left alone, so an edit made while the save compiled shows as a change against
+    """After our own deploy: the origin becomes what was deployed, at the rev the store answered.
+    `model/` is left alone, so an edit made while the deploy compiled shows as a change against
     the new origin instead of being overwritten."""
     root = _dir(ref)
     _replace(root / "origin", content)
@@ -113,13 +113,13 @@ def adopt(ref: str, content: dict[str, str], rev: int) -> Origin:
 
 
 def replace_scope(ref: str, key: str, content: dict[str, str], rev: int, *, was: int) -> None:
-    """After a save that replaced warehouse `key`'s folders on the ref (a build, or a removal):
+    """After a deploy that replaced warehouse `key`'s folders on the ref (a build, or a removal):
     the draft's copies of those folders, in `origin/` and `model/`, become `content`; every
     other path, unsaved edits included, is kept.
 
-    The rev is re-stamped only if the draft was at `was`, the ref's rev just before that save.
-    A draft that had already fallen behind stays stale, so its edits are refused at Save rather
-    than written over what this save installed."""
+    The rev is re-stamped only if the draft was at `was`, the ref's rev just before that deploy.
+    A draft that had already fallen behind stays stale, so its edits are refused at Deploy rather
+    than written over what this deploy installed."""
     root = _dir(ref)
     folders = (f"cubes/{key}/", f"views/{key}/")
     for tree in ("origin", "model"):

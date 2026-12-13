@@ -143,7 +143,7 @@ async def install(
     enrichment: Enrichment | None = None,
 ) -> Validation:
     """Replace warehouse `scope`'s folders on `ref` with `files`, keeping every other path the
-    ref holds, through `refs.save`: compiled and probed on a check ref first, and saved only if
+    ref holds, through `refs.deploy`: compiled and probed on a check ref first, and deployed only if
     Cube compiles it.
 
     Member errors are not fatal, so compilation alone decides whether this lands: a model that
@@ -151,7 +151,7 @@ async def install(
     kept at its check ref, read-only, and `rejected_at` names it.
 
     A build waits for the ref's lock rather than being refused. Afterwards each draft of the ref
-    has the key's folders replaced with what was saved; its rev is re-stamped only if it was the
+    has the key's folders replaced with what was deployed; its rev is re-stamped only if it was the
     ref's rev just before, so a draft that had fallen behind stays stale, and unsaved edits in
     other warehouses' folders are kept.
     """
@@ -166,7 +166,7 @@ async def install(
         )
 
     async with await open_store() as store:
-        # The rev the other warehouses' files were read at: a save landing meanwhile is refused
+        # The rev the other warehouses' files were read at: a deploy landing meanwhile is refused
         # rather than overwritten with what was read before it.
         try:
             was = await store.rev(ref)
@@ -180,7 +180,7 @@ async def install(
             if drafts.exists(ref):
                 drafts.replace_scope(ref, scope, files, rev, was=was)
 
-        landed = await refs.save(
+        landed = await refs.deploy(
             store,
             ref,
             scoped(current, scope, files),
@@ -192,13 +192,13 @@ async def install(
         )
     if landed.kind == "changed":
         raise Moved(
-            f"{ref!r} was saved while this build ran, so nothing was installed — run it again"
+            f"{ref!r} was deployed while this build ran, so nothing was installed — run it again"
         )
     return landed.validation
 
 
 class Moved(RuntimeError):
-    """The target ref was saved by someone else between reading it and installing."""
+    """The target ref was deployed by someone else between reading it and installing."""
 
 
 async def check(

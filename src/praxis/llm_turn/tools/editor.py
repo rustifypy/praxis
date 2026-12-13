@@ -2,8 +2,8 @@
 
 **It writes nothing.** Every change it makes goes into an overlay held for the turn and is
 emitted as a `proposal` event; a person accepts it hunk by hunk in the editor, and the editor's
-own Save is what reaches the store. That is the whole reason the overlay exists — an agent whose
-writes were saves would give a person nothing to approve, because Cube would already be serving
+own Deploy is what reaches the store. That is the whole reason the overlay exists — an agent whose
+writes were deploys would give a person nothing to approve, because Cube would already be serving
 them by the time the sentence explaining them was written.
 
 The overlay is also why `read_model_file` reads it before the store: a second proposal in the
@@ -109,7 +109,7 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Read one model file, e.g. `cubes/retail/retail_orders.yml` or
         `views/retail/retail_sales.yml`.
 
-        This is the file as it stands *including changes not yet saved* — your own proposals this
+        This is the file as it stands *including changes not yet deployed* — your own proposals this
         turn, and anything the user has edited in the draft. Read before you propose: a proposal
         replaces the whole file.
         """
@@ -134,7 +134,7 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Propose replacing one model file with `text`, the whole file.
 
         **Nothing is written by this.** The user sees your version as a diff and accepts it line
-        by line; their Save is what compiles it and puts it in front of everything that reads
+        by line; their Deploy is what compiles it and puts it in front of everything that reads
         this ref. So say what you changed and why — they are reading the diff, not taking your
         word for it.
 
@@ -153,7 +153,7 @@ def build_editor_tools(ctx: EditContext) -> list:
 
         # The gate runs on the proposal even though nothing is being written, because a refusal
         # is only useful while the agent is still holding the reason it wrote that YAML. Told at
-        # Save instead, it is the person who has to explain it back.
+        # Deploy instead, it is the person who has to explain it back.
         outcome = await _gated(relative, text)
         if not outcome.ok:
             return _refused("propose_model_file", outcome)
@@ -165,8 +165,8 @@ def build_editor_tools(ctx: EditContext) -> list:
         end("propose_model_file", True, note=relative, errors=outcome.warnings)
         warnings = "\n".join(f"- {warning}" for warning in outcome.warnings)
         return (
-            f"Proposed {relative}. It is waiting for the user to accept it — nothing is saved and "
-            f"Cube is still serving {ctx.ref} as it was.\n" + warnings
+            f"Proposed {relative}. It is waiting for the user to accept it — nothing is deployed "
+            f"and Cube is still serving {ctx.ref} as it was.\n" + warnings
         ).strip()
 
     @tool
@@ -174,7 +174,7 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Propose deleting one model file. Refused when it would remove a cube or its members.
 
         Like `propose_model_file`, this is a proposal: the file is still there until the user
-        accepts and saves.
+        accepts and deploys.
         """
         start("propose_delete", f"Proposing to delete {path}")
         relative, refused = workspace.resolve(path)
@@ -201,7 +201,7 @@ def build_editor_tools(ctx: EditContext) -> list:
         This is the only way to learn whether your proposals actually compile: they are not on any
         ref, so Cube has never seen them. It compiles them on a throwaway ref, which takes roughly
         ten seconds. Call it once a change is coherent, not after every file — and call it before
-        you say you are done, because otherwise the user finds out at Save.
+        you say you are done, because otherwise the user finds out at Deploy.
         """
         start("validate_model", "Compiling the proposed model")
         write, delete = ctx.change_set()
