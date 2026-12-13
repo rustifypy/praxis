@@ -3978,6 +3978,23 @@ a.btn {
 }
 
 /* What changed in the warehouse since its model: what to add, and what is gone. */
+/* A short answer beside the button that asked for it: a passing test, a finished Re-read. */
+.wh-flash {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.wh-flash.ok {
+  color: var(--ok);
+}
+
+.wh-flash.bad {
+  color: var(--bad);
+}
+
 .wh-reread {
   display: inline-flex;
   align-items: center;

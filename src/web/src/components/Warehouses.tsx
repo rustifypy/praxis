@@ -15,6 +15,7 @@ import { BuildModel } from "./BuildModel";
 import { Confirm } from "./Confirm";
 import { Empty } from "./Empty";
 import { SectionLabel } from "./SectionLabel";
+import { Icon } from "./Icon";
 import { Info } from "./Info";
 import { Menu } from "./Menu";
 import { PageHeader } from "./PageHeader";
@@ -34,6 +35,9 @@ function warehouseState(warehouse: WarehouseRow, pending: boolean): State {
   if (!warehouse.modelled) return { word: "Not modelled", tone: "default" };
   return { word: "Ready", tone: "ok" };
 }
+
+// How long a passing test or a finished Re-read is said beside its button.
+const FLASH_MS = 6000;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -227,6 +231,11 @@ function WarehousePage({
   // just now", which a test a minute earlier already said.
   const [tested, setTested] = useState<api.WarehouseCheck | null>(null);
   useEffect(() => setTested(null), [warehouse.key]);
+  useEffect(() => {
+    if (!tested) return;
+    const shown = window.setTimeout(() => setTested(null), FLASH_MS);
+    return () => window.clearTimeout(shown);
+  }, [tested]);
   const [error, setError] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
@@ -319,6 +328,19 @@ function WarehousePage({
             </Button>
           ) : (
             <>
+              {tested?.status === "ok" && (
+                <span className="wh-flash ok" role="status">
+                  <Icon name="check" /> Reached
+                  {tested.started_at && tested.finished_at
+                    ? ` in ${Math.max(0.1, tested.finished_at - tested.started_at).toFixed(1)}s`
+                    : ""}
+                </span>
+              )}
+              {tested?.status === "failed" && (
+                <span className="wh-flash bad" role="status">
+                  <Icon name="alert" /> Could not reach it
+                </span>
+              )}
               <Button disabled={testing || busy} onClick={() => void test()}>
                 {testing ? "Testing…" : "Test connection"}
               </Button>
@@ -377,15 +399,6 @@ function WarehousePage({
       {!warehouse.removing && step.remove?.status === "error" && (
         <p className="banner warn">The last removal was undone: {step.remove.error}</p>
       )}
-      {tested?.status === "ok" && (
-        <p className="banner good">
-          Reached {warehouse.label} through the running Cube
-          {tested.started_at && tested.finished_at
-            ? ` in ${Math.max(0.1, tested.finished_at - tested.started_at).toFixed(1)}s`
-            : ""}
-          .
-        </p>
-      )}
       {!pending && check.status === "failed" && (
         <p className="banner bad">
           The last test could not query {warehouse.label}: {check.detail}{" "}
@@ -395,7 +408,8 @@ function WarehousePage({
         </p>
       )}
 
-      {(rebuilding || (busy && mine)) && (
+      {/* A build's own panel. A Re-read is said beside its button, and is over in a second. */}
+      {(rebuilding || (busy && mine && job?.steps?.join() !== "read")) && (
         <div className="rebuild">
           <div className="panel-head">
             <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
@@ -437,7 +451,7 @@ function WarehousePage({
         </div>
       )}
 
-      <Settings warehouse={warehouse} onEdit={onEdit} />
+      <Settings warehouse={warehouse} />
       {warehouse.modelled && !warehouse.removing && (
         <WarehouseChanges warehouse={warehouse.key} settled={settled} busy={busy} />
       )}
@@ -446,6 +460,16 @@ function WarehousePage({
         settled={settled}
         busy={busy || pending || warehouse.removing}
         failed={mine && job?.done && job.steps?.join() === "read" ? (job.error ?? "") : ""}
+        reread={
+          // A read of this warehouse's that finished just now, not one the page found finished.
+          mine &&
+          job?.done &&
+          !job.error &&
+          job.steps?.join() === "read" &&
+          Date.now() / 1000 - (job.events?.at(-1)?.at ?? 0) < 10
+            ? (job.id ?? "")
+            : ""
+        }
         onReread={() => void run(async () => onJob(await api.runStage(warehouse.key, "read")))}
       />
 
@@ -490,7 +514,7 @@ function WarehousePage({
 }
 
 /** What it is set to. A password is not here because it is nowhere in praxis. */
-function Settings({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () => void }) {
+function Settings({ warehouse }: { warehouse: WarehouseRow }) {
   const secret = new Set(warehouse.secret_keys);
   return (
     <section className="wh-section">
@@ -509,13 +533,6 @@ function Settings({ warehouse, onEdit }: { warehouse: WarehouseRow; onEdit: () =
           </div>
         ))}
       </dl>
-      <p className="wh-note">
-        A change here is a change to the semantic layer's compose file too: after{" "}
-        <Button variant="link" onClick={onEdit}>
-          editing the warehouse
-        </Button>
-        , this page shows the lines to change.
-      </p>
     </section>
   );
 }
@@ -527,6 +544,7 @@ function Tables({
   settled,
   busy,
   failed,
+  reread,
   onReread,
 }: {
   warehouse: WarehouseRow;
@@ -534,6 +552,8 @@ function Tables({
   busy: boolean;
   /** Why the last Re-read failed, if it did. */
   failed: string;
+  /** The Re-read that just finished, said for a moment beside the button. */
+  reread: string;
   onReread: () => void;
 }) {
   const [cache, setCache] = useState<TableCache | null>(null);
@@ -544,6 +564,13 @@ function Tables({
       .then(setCache)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [warehouse.key, settled]);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (!reread) return;
+    setFlash(true);
+    const shown = window.setTimeout(() => setFlash(false), FLASH_MS);
+    return () => window.clearTimeout(shown);
+  }, [reread]);
 
   const read = cache?.read && cache.schemas.length > 0;
   const picked = new Set(cache?.selection.tables ?? []);
@@ -553,7 +580,13 @@ function Tables({
         as="h3"
         action={
           <span className="wh-reread">
-            {cache?.read_at ? <span className="wh-when">read {ago(cache.read_at)}</span> : null}
+            {flash ? (
+              <span className="wh-flash ok" role="status">
+                <Icon name="check" /> Read again
+              </span>
+            ) : cache?.read_at ? (
+              <span className="wh-when">read {ago(cache.read_at)}</span>
+            ) : null}
             <Button
               size="sm"
               disabled={busy}

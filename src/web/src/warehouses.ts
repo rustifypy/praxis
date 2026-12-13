@@ -108,6 +108,8 @@ export interface JobEvent {
     "job_start" | "step_start" | "progress" | "log" | "step_end" | "job_end";
   data: Record<string, any>;
   seq: number;
+  /** When it was emitted, epoch seconds. */
+  at?: number;
 }
 
 export interface JobState {
