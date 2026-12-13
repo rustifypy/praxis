@@ -91,3 +91,5 @@ Images a script makes show inline; CSVs and text show a preview and a **Download
 
 There is no button for this. Ask in the chat: *"save that to the Sales dashboard"*. The agent adds
 a tile with the query — see [Dashboards](boards.md).
+A chat sees and changes only the dashboards on its own ref; for a board on another ref, ask from a
+chat on that ref.

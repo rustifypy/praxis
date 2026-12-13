@@ -25,7 +25,8 @@ Required. The ref every Run reads and every prepared query is checked against, c
 Agent is made (the default, unless another is picked) and never changed by moving the default. A
 Run records it when it begins, so all its Phases read the same ref even if this changes mid-Run.
 If the ref is deleted, the Agent keeps naming it: its page says so and offers another, and
-`validate_agent` refuses it until it names one that exists.
+`validate_agent` refuses it until it names one that exists. While the ref exists, a write to
+`agent.yml` that changes `ref:` is refused, from the agent chat and the file editor alike.
 
 There is deliberately no `phases:` list. The folders are the list, and two statements of the
 order would be two things that can disagree.

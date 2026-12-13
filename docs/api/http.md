@@ -126,7 +126,7 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | GET | `/api/agents/{agent}` | One Agent, with `graph`: its blocks and connectors as the canvas draws them |
 | GET | `/api/agents/{agent}/files` | Its definition files |
 | GET | `/api/agents/{agent}/files/{path}` | Read one, as text |
-| PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}` |
+| PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}`. 409 for an `agent.yml` that changes `ref:` while that ref exists |
 | POST | `/api/agents/{agent}/structure/proposal` | What inserting or moving a Phase would do. Body `{op, phase, at, name}`, `op` one of `insert`, `move`. Returns `{order, renames, created, rewritten, refused}` and changes nothing |
 | POST | `/api/agents/{agent}/structure` | Do it: renumber the folders and rewrite every mention of a renamed one. 409 while a run is running or paused; 422 for any other refusal, having moved nothing |
 | PATCH | `/api/agents/{agent}/phases/{dir_name}` | Connect inputs to one Phase — a connector drawn on the canvas — comments in its `phase.yml` kept. Body `{connect}`. 422 in the contract's words, writing nothing, for a connection it would refuse. Returns `{path, ok, errors, warnings}` |

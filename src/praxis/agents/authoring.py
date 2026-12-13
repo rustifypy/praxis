@@ -32,7 +32,7 @@ from ..llm_turn.tools.trace import end, start
 from ..modelstore import gate
 from ..modelstore.client import StoreError, open_store
 from ..modelstore.shape import columns_of
-from . import contract, layout, runner, state
+from . import contract, layout, revise, runner, state
 
 
 @dataclass
@@ -167,8 +167,23 @@ def build_agent_tools(context: AgentContext) -> list:
         end("list_agent_files", True, note=f"{len(found)} files")
         return "\n".join(f"- {path}" for path in found) or "(this agent has no files yet)"
 
+    async def leaves_ref(path: str, text: str) -> str:
+        """Why writing `text` to `path` would move this Agent off a ref that still exists, or ""."""
+        moved = revise.moved_ref(context.directory, text) if path == layout.AGENT_YML else None
+        if moved is None:
+            return ""
+        try:
+            async with await open_store() as store:
+                await store.rev(moved[0])
+        except StoreError as exc:
+            if exc.missing:
+                return ""
+        except httpx.RequestError:
+            pass
+        return revise.ref_refusal(moved)
+
     @tool
-    def write_agent_file(path: str, text: str) -> str:
+    async def write_agent_file(path: str, text: str) -> str:
         """Write one file of this agent, creating it if it is not there.
 
         The whole file, every time — there is no patching. After the write the agent is checked and
@@ -188,6 +203,9 @@ def build_agent_tools(context: AgentContext) -> list:
         if not layout.contained(context.directory, target):
             end("write_agent_file", False, errors=["outside the agent"])
             return f"{path} resolves outside the agent folder."
+        if refusal := await leaves_ref(path, text):
+            end("write_agent_file", False, errors=["another ref"])
+            return refusal
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
         _, report = contract.load(context.directory)
@@ -204,6 +222,10 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := layout.writable(path):
             end("delete_agent_file", False, errors=[refusal])
             return refusal
+        # Every Agent has one, and one rewritten from nothing would name any ref it liked.
+        if path == layout.AGENT_YML:
+            end("delete_agent_file", False, errors=["agent.yml"])
+            return f"{path} is what makes this an agent, so it is rewritten, never deleted."
         target = context.directory / path
         if not target.is_file():
             end("delete_agent_file", False, errors=["not there"])

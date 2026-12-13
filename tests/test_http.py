@@ -1018,6 +1018,33 @@ async def test_an_agent_moves_only_once_its_ref_is_gone(api, monkeypatch, cube):
     assert "ref: sales" in agent_yml.read_text()
 
 
+async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(api, monkeypatch, cube):
+    """Writing agent.yml is refused by the rule the move route keeps: a new description goes
+    through, a new `ref:` only once the old ref is deleted."""
+    from praxis.agents import runner
+    from praxis.api.support import state
+
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    agent_yml = runner.root() / "weekly" / "agent.yml"
+    described = await api.put(
+        "/api/agents/weekly/files/agent.yml",
+        json={"text": "title: Weekly\ndescription: Every Monday\nref: main\n"},
+    )
+    assert described.status_code == 200, described.text
+    moved = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert moved.status_code == 409 and "`main`" in moved.json()["detail"]
+    assert "ref: main" in agent_yml.read_text()
+
+    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    rescued = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert rescued.status_code == 200, rescued.text
+    assert "ref: sales" in agent_yml.read_text()
+
+
 def refusing(gone: str, cube):
     """`state.cube` as it answers once `gone` is deleted: 410 for it, the fake for anything else."""
 

@@ -53,7 +53,8 @@ DASHBOARDS = """
 A dashboard is a set of saved queries someone re-reads. A tile keeps the query, not the
 numbers, and the numbers come back when the dashboard is refreshed.
 
-- `list_dashboards` first, always — every other dashboard tool takes an id.
+- `list_dashboards` first, always — every other dashboard tool takes an id. It lists only the
+  dashboards on this chat's ref, and those are the only ones you can read or change.
 - `read_dashboard` before editing one. Tile ids are not guessable and a layout names them.
 - Run the query with `run_query` before saving it as a tile. A tile is checked but not
   executed when it is saved, so running it first is how you know it answers the question.

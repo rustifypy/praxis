@@ -52,6 +52,34 @@ def unpinned(directory: Path) -> bool:
     return isinstance(data, dict) and not data.get("ref")
 
 
+def moved_ref(directory: Path, text: str) -> tuple[str, str] | None:
+    """`(from, to)` when `text`, written as this Agent's `agent.yml`, names another ref than the
+    one it is on, or None. The one rule both writers of `agent.yml` ask — the agent chat and the
+    file editor — so an Agent leaves its ref only once that ref was deleted, the same as choosing
+    another on its page. A file that does not parse, before or after, is `contract.load`'s to
+    refuse, not this."""
+    safe = YAML(typ="safe")
+    try:
+        before = safe.load((directory / layout.AGENT_YML).read_text())
+        after = safe.load(text)
+    except (OSError, YAMLError):
+        return None
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return None
+    was, now = str(before.get("ref") or ""), str(after.get("ref") or "")
+    return (was, now) if was and now != was else None
+
+
+def ref_refusal(moved: tuple[str, str]) -> str:
+    """Why a write moving an Agent off its ref was refused, in one wording for both writers."""
+    was, now = moved
+    return (
+        f"agent.yml names the ref `{was}`, and an Agent stays on the ref it was made on; "
+        f"`{now or 'no ref'}` was not written. Choose another ref on the agent's page only "
+        f"once `{was}` is deleted."
+    )
+
+
 class Change(BaseModel):
     """Inputs to add, at the end. One already there changes nothing, so a retry is harmless."""
 

@@ -47,7 +47,8 @@ phases/
 ```
 
 **`ref:` in agent.yml is the ref this agent was made on.** Keep it whenever you rewrite \
-agent.yml; it is required, and changing it is the person's choice, not yours.
+agent.yml; it is required. A write that changes it is refused while that ref exists, and \
+agent.yml cannot be deleted: choosing another ref is the person's, on the agent's page.
 
 **The number is the execution order.** Number phases consecutively — `01`, `02`, `03` — with no
 gaps, so the folder name says the step's position. To insert a step, rename the folders after it

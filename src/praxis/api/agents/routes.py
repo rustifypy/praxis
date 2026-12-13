@@ -92,8 +92,13 @@ async def read_file(agent: str, path: str) -> str:
 
 
 @router.put("/{agent}/files/{path:path}", response_model=dto.Written)
-async def write_file(agent: str, path: str, body: dto.FileBody) -> dict:
-    return controller.write_file(controller.agent_or_404(agent), path, body.text)
+async def write_file(agent: str, path: str, body: dto.FileBody, request: Request) -> dict:
+    directory = controller.agent_or_404(agent)
+    # The rule the agent chat is refused by: an Agent leaves its ref only once that is deleted.
+    moved = revise.moved_ref(directory, body.text) if path == layout.AGENT_YML else None
+    if moved is not None and not await app_state.gone(request.app, moved[0]):
+        raise HTTPException(409, revise.ref_refusal(moved))
+    return controller.write_file(directory, path, body.text)
 
 
 @router.patch("/{agent}/phases/{dir_name}", response_model=dto.Written)

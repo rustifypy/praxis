@@ -159,3 +159,15 @@ def test_choosing_a_ref_leaves_a_long_description_on_its_one_line(tmp_path):
     agent = folder(tmp_path, {"agent.yml": f"title: Weekly\ndescription: {long.strip()}\n"})
     pin_ref(agent, "main")
     assert (agent / "agent.yml").read_text().splitlines()[1] == f"description: {long.strip()}"
+
+
+def test_an_agent_yml_naming_another_ref_is_a_move_and_a_new_description_is_not(tmp_path):
+    """The rule both writers of agent.yml ask: only a changed `ref:` moves an Agent."""
+    from praxis.agents.revise import moved_ref, ref_refusal
+
+    agent = folder(tmp_path, {"agent.yml": "title: Weekly\ndescription: a\nref: main\n"})
+    assert moved_ref(agent, "title: Weekly\ndescription: b\nref: main\n") is None
+    assert moved_ref(agent, "title: Weekly\nref: finance\n") == ("main", "finance")
+    assert moved_ref(agent, "title: Weekly\n") == ("main", "")
+    assert moved_ref(agent, "not: [valid") is None
+    assert "`main`" in ref_refusal(("main", "finance"))

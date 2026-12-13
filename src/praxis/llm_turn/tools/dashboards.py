@@ -17,8 +17,9 @@ only intent, which is what makes undo come from `layouts` being append-only."""
 @dataclass
 class DashboardContext:
     catalog: Catalog
-    # The chat's ref as stored: a board it makes is bound to it, and a board on another ref is
-    # read but never given a tile, since the tile was checked against this ref's catalog.
+    # The chat's ref as stored. A board it makes is on it, and a board on another ref is neither
+    # listed, read nor changed: its stored queries name that ref's members, and a chat on one ref
+    # sees only that ref's model.
     ref: str = ""
 
 
@@ -27,15 +28,26 @@ def _ref(name: str) -> str:
 
 
 def build_dashboard_tools(ctx: DashboardContext) -> list:
+    async def own(dashboard_id: str) -> tuple[boards.Dashboard | None, str]:
+        """The board, when it is on this chat's ref; otherwise None and why. A board on another
+        ref answers as one that is not there, so nothing about it reaches this chat."""
+        board = await boards.get(dashboard_id)
+        if board is None or board.ref != ctx.ref:
+            return None, (
+                f"No dashboard with id {dashboard_id!r} on {_ref(ctx.ref)}, this chat's. "
+                "Call list_dashboards."
+            )
+        return board, ""
+
     @tool
     async def list_dashboards() -> str:
-        """List the saved dashboards with their ids. Call this before any other dashboard
-        tool — every one of them takes an id, and ids are not guessable."""
+        """List the dashboards on this chat's ref, with their ids. Call this before any other
+        dashboard tool — every one of them takes an id, and ids are not guessable."""
         start("list_dashboards", "Reading the saved dashboards")
-        saved = await boards.list_dashboards()
+        saved = [board for board in await boards.list_dashboards() if board.ref == ctx.ref]
         end("list_dashboards", True, note=f"{len(saved)} saved")
         if not saved:
-            return "No dashboards yet. `create_dashboard` makes one."
+            return f"No dashboards on {_ref(ctx.ref)} yet. `create_dashboard` makes one."
         lines = []
         for board in saved:
             live = await boards.tiles(board.id)
@@ -51,10 +63,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         """Show one dashboard's tiles — ids, titles, stored queries and charts — and its
         current layout. Call this before editing anything on it."""
         start("read_dashboard", "Reading a dashboard")
-        board = await boards.get(dashboard_id)
+        board, refusal = await own(dashboard_id)
         if board is None:
             end("read_dashboard", False)
-            return f"No dashboard with id {dashboard_id!r}. Call list_dashboards."
+            return refusal
         live = await boards.tiles(dashboard_id)
         current = await boards.layout(dashboard_id)
         end("read_dashboard", True, note=f"{board.title} — {len(live)} tiles")
@@ -92,17 +104,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         requires one, as its second axis); scatter needs a measure on x; gauge takes a target
         and one row. Checked but not executed — a tile shows data after a refresh."""
         start("add_tile", f"Adding {title!r}")
-        board = await boards.get(dashboard_id)
+        board, refusal = await own(dashboard_id)
         if board is None:
             end("add_tile", False)
-            return f"No dashboard with id {dashboard_id!r}. Call list_dashboards."
-        if board.ref != ctx.ref:
-            end("add_tile", False, errors=["another ref"])
-            return (
-                f"{board.title!r} is on {_ref(board.ref)} and this chat reads {_ref(ctx.ref)}, "
-                "so a query checked here may not hold there. Create a dashboard for this chat's "
-                "ref instead."
-            )
+            return refusal
 
         checked = charts.validate(query, chart, ctx.catalog)
         if not checked.ok:
@@ -127,21 +132,15 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         alone. A changed query or chart is re-checked the same way a new tile is."""
         start("update_tile", "Editing a tile")
         tile = await boards.tile(tile_id)
-        if tile is None:
+        board, _ = await own(tile.dashboard_id) if tile else (None, "")
+        if tile is None or board is None:
             end("update_tile", False)
-            return f"No tile with id {tile_id!r}. Call read_dashboard."
+            return f"No tile with id {tile_id!r} on {_ref(ctx.ref)}. Call read_dashboard."
 
         # Validated as the pair it will become: a new chart has to suit the stored query,
         # and a new query has to still support the stored chart.
         time_member = None
         if query is not None or chart is not None:
-            board = await boards.get(tile.dashboard_id)
-            if board is not None and board.ref != ctx.ref:
-                end("update_tile", False, errors=["another ref"])
-                return (
-                    f"{board.title!r} is on {_ref(board.ref)} and this chat reads "
-                    f"{_ref(ctx.ref)}; its tiles' queries are changed from a chat on its ref."
-                )
             checked = charts.validate(
                 query if query is not None else tile.query,
                 chart if chart is not None else tile.chart,
@@ -168,9 +167,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         destroyed, and reverting a layout that named it brings it back."""
         start("remove_tile", "Removing a tile")
         tile = await boards.tile(tile_id)
-        if tile is None:
+        board, _ = await own(tile.dashboard_id) if tile else (None, "")
+        if tile is None or board is None:
             end("remove_tile", False)
-            return f"No tile with id {tile_id!r}. Call read_dashboard."
+            return f"No tile with id {tile_id!r} on {_ref(ctx.ref)}. Call read_dashboard."
         await boards.set_tile_deleted(tile_id)
         end("remove_tile", True, note=tile.title)
         return f"Removed {tile.title!r}. It can be restored by reverting to an earlier layout."
@@ -181,10 +181,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         `columns` is 1-3, and `note` says in a few words what the change was for. Tiles you
         leave out are appended rather than hidden, so a partial list is safe."""
         start("set_layout", note or "Rearranging")
-        board = await boards.get(dashboard_id)
+        board, refusal = await own(dashboard_id)
         if board is None:
             end("set_layout", False)
-            return f"No dashboard with id {dashboard_id!r}. Call list_dashboards."
+            return refusal
         live = await boards.tiles(dashboard_id)
         if not live:
             end("set_layout", False)
@@ -209,6 +209,10 @@ def build_dashboard_tools(ctx: DashboardContext) -> list:
         """Go back to an earlier layout. Appended as a new version rather than rewinding, so
         the history never shrinks and a revert is itself undoable."""
         start("revert_layout", f"Reverting to layout {version}")
+        board, refusal = await own(dashboard_id)
+        if board is None:
+            end("revert_layout", False)
+            return refusal
         old = await boards.layout(dashboard_id, version=version)
         if old is None:
             end("revert_layout", False)
