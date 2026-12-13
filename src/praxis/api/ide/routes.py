@@ -424,7 +424,9 @@ async def list_files(ref: str) -> dict:
 
 @router.get("/files/{path:path}")
 async def read_file(path: str, ref: str) -> dict:
-    """One model file as the draft holds it — including edits not yet deployed."""
+    """One model file as the draft holds it — including edits not yet deployed — and as its
+    origin holds it, which is what the editor shows the edits against. `origin` is null for a
+    file the draft added."""
     controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
@@ -434,7 +436,12 @@ async def read_file(path: str, ref: str) -> dict:
     text = drafts.read(ref, relative)
     if text is None:
         raise HTTPException(404, f"no model file at {relative!r} on {ref!r}")
-    return {"path": relative, "ref": ref, "text": text}
+    return {
+        "path": relative,
+        "ref": ref,
+        "text": text,
+        "origin": drafts.read(ref, relative, origin=True),
+    }
 
 
 @router.put("/files/{path:path}")

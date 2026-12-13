@@ -889,6 +889,27 @@ async def test_main_is_edited_and_deployed_like_any_ref(api, ide):
     assert "total" in ide.refs["main"]["cubes/shop/shop_album.yml"]
 
 
+async def test_a_file_reads_with_its_origin_until_it_is_deployed(api, ide):
+    """The editor shows each edit against what the ref served when the draft was opened, so the
+    route answers both; a file the draft added has no origin."""
+    path = "/api/ide/files/cubes/shop/shop_album.yml"
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put(path, json={"ref": "edit", "text": added})
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert (body["text"], body["origin"]) == (added, ALBUM_YML)
+
+    await api.put(
+        "/api/ide/files/views/shop/shop_new.yml", json={"ref": "edit", "text": "views: []\n"}
+    )
+    fresh = (await api.get("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})).json()
+    assert fresh["origin"] is None
+
+    await api.delete("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})
+    assert (await api.post("/api/ide/refs/edit/deploy", json={})).json()["deployed"]
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert body["origin"] == body["text"] == added
+
+
 async def test_a_new_ref_is_a_copy_of_the_ref_asked_for_with_its_label(api, ide):
     ide.refs["edit"]["views/v.yml"] = "views: []\n"
     made = await api.post("/api/ide/refs", json={"name": "sales", "label": "Sales", "from": "edit"})

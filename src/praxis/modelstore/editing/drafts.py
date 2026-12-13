@@ -141,9 +141,12 @@ def origin_files(ref: str) -> dict[str, str]:
     return _tree(_dir(ref) / "origin")
 
 
-def read(ref: str, path: str) -> str | None:
+def read(ref: str, path: str, *, origin: bool = False) -> str | None:
+    """One file of the draft, or of its origin; None where that tree has no such file."""
     try:
-        return _resolve(_dir(ref) / "model", path).read_text(encoding="utf-8")
+        return _resolve(_dir(ref) / ("origin" if origin else "model"), path).read_text(
+            encoding="utf-8"
+        )
     except FileNotFoundError:
         return None
 

@@ -234,8 +234,9 @@ export const rejectedModel = (ref: string) =>
 export const modelFiles = (ref: string) =>
   json<ModelFiles>(`/api/ide/files?ref=${encodeURIComponent(ref)}`);
 
+/** One file as the draft holds it, and as its origin does (null for a file the draft added). */
 export const modelFile = (path: string, ref: string) =>
-  json<{ path: string; ref: string; text: string }>(
+  json<{ path: string; ref: string; text: string; origin: string | null }>(
     `/api/ide/files/${path}?ref=${encodeURIComponent(ref)}`,
   );
 

@@ -68,7 +68,7 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 | POST | `/api/ide/refs/{ref}/deploy` | **Deploy**: compile the whole draft, check saved queries, store it as one revision, served from the next query. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` deploys past the latter |
 | GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |
 | GET | `/api/ide/files` | Files on `?ref=`, with draft state (`dirty`, `deleted`, `stale`) |
-| GET | `/api/ide/files/{path}` | Read a file from the draft |
+| GET | `/api/ide/files/{path}` | Read a file from the draft: `text`, and `origin` — what the ref served when the draft was opened, which the editor shows changes against; null for a file the draft added |
 | PUT | `/api/ide/files/{path}` | Save a file into the draft. Body `{ref, text}`. Compiles nothing |
 | DELETE | `/api/ide/files/{path}` | Remove a file from the draft |
 | POST | `/api/ide/discard` | Reset the draft, or one `path` of it |

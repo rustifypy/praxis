@@ -7,13 +7,16 @@ import { EditorView, basicSetup } from "codemirror";
 import { useEffect, useRef } from "react";
 
 /**
- * One CodeMirror instance, editing a file or reviewing a proposal. Review is `unifiedMergeView`
- * over the same document, so accepting or rejecting a chunk is just an edit through `onChange`.
+ * One CodeMirror instance, editing a file or reviewing a proposal. Both are `unifiedMergeView`
+ * over the same document, so undoing, accepting or rejecting a chunk is just an edit through
+ * `onChange`. Editing diffs against what the ref serves, with only Undo on a chunk; review diffs
+ * against the draft before the proposal, with accept and reject.
  */
 export default function CodeEditor({
   path,
   value,
   original,
+  served,
   readOnly,
   onChange,
   onReviewed,
@@ -22,8 +25,11 @@ export default function CodeEditor({
   /** Changing it rebuilds the view, so undo history doesn't carry across files. */
   path: string;
   value: string;
-  /** The text to diff against (review mode). Null is plain editing. */
+  /** The text a proposal is reviewed against. Null is editing. */
   original: string | null;
+  /** What the ref serves, which an edit shows against; null for a file nothing serves yet,
+   *  whose every line is a change. Absent where nothing is served, as for an Agent's files. */
+  served?: string | null;
   readOnly: boolean;
   onChange: (text: string) => void;
   onReviewed: () => void;
@@ -49,9 +55,11 @@ export default function CodeEditor({
         THEME,
         EditorView.editable.of(!readOnly),
         EditorState.readOnly.of(readOnly),
-        ...(original === null
-          ? []
-          : [unifiedMergeView({ original, mergeControls: true, gutter: true })]),
+        original !== null
+          ? unifiedMergeView({ original, mergeControls: true, gutter: true })
+          : served !== undefined
+            ? unifiedMergeView({ original: served ?? "", mergeControls: undoOnly, gutter: true })
+            : [],
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           latest.current.onChange(update.state.doc.toString());
@@ -68,7 +76,7 @@ export default function CodeEditor({
       view.current?.destroy();
       view.current = null;
     };
-  }, [path, original, readOnly]);
+  }, [path, original, served, readOnly]);
 
   // An outside change (chat, revert, ref switch). Compared first: re-dispatching the same
   // text would reset the selection.
@@ -93,6 +101,20 @@ export default function CodeEditor({
       }}
     />
   );
+}
+
+/** A chunk against what is served is undone or kept by typing on; accepting it would only hide
+ *  a change that is still not deployed, so that control is not drawn. */
+function undoOnly(type: "accept" | "reject", action: (e: MouseEvent) => void): HTMLElement {
+  const button = document.createElement("button");
+  if (type === "accept") {
+    button.hidden = true;
+    return button;
+  }
+  button.textContent = "Undo";
+  button.title = "Put back what the ref serves";
+  button.onmousedown = action;
+  return button;
 }
 
 /** Syntax colours from the app's own tokens, so the editor follows the theme. */

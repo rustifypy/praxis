@@ -14,7 +14,7 @@ Agent Runs and model builds use when they name none.
 <div class="ui">
 --8<-- "docs/.snippets/ui-data.html"
 <div class="ui-main" style="padding:0">
-<div class="ui-toolbar"><span class="ui-btn">Sales <span class="ui-tag">default</span> ▾</span><span class="ui-btn ghost" style="color:var(--accent)">Files</span><span class="ui-btn ghost">Served model</span><span class="grow"></span><span class="ui-btn">Validate</span><span class="ui-btn primary">Deploy 1</span></div>
+<div class="ui-toolbar"><span class="ui-btn">Sales <span class="ui-tag">default</span> ▾</span><span class="grow"></span><span class="ui-btn">Validate</span><span class="ui-btn primary">Deploy 1</span></div>
 <div class="ui-split">
 <div class="ui-files"><div class="ui-group">Cubes</div><div class="ui-item">dim_items.yml</div><div class="ui-item">dim_stores.yml</div><div class="ui-item on ui-dirty">fact_daily_sales.yml</div><div class="ui-group">Views</div><div class="ui-item">daily_sales.yml</div></div>
 <div class="ui-editor"><span><span class="k">measures</span>:</span><span>  - <span class="k">name</span>: total_revenue</span><span>    <span class="k">sql</span>: revenue</span><span>    <span class="k">type</span>: sum</span><span class="add">  - <span class="k">name</span>: gross_margin</span><span class="add">    <span class="k">sql</span>: "{CUBE}.revenue - {CUBE}.cost"</span><span class="add">    <span class="k">type</span>: sum</span><span class="add">    <span class="k">description</span>: <span class="s">Revenue minus cost of goods.</span></span><span>  - <span class="k">name</span>: total_units_sold</span><span>    <span class="k">sql</span>: units</span></div>
@@ -39,8 +39,10 @@ flowchart LR
 1. **Pick a ref** from the picker at the top left, or **New ref…** to copy one: give it a name
    (`sales` — lowercase, digits and dashes), an optional label, and which ref to copy.
 2. **Edit.** Open a file from the tree and type, or click **+ View** for a new view. Or ask the
-   assistant on the right. **Ctrl-S** writes what you typed into this machine's draft of the ref;
-   nothing compiles yet.
+   assistant on the right. The files are the model the ref serves, so every change shows inline
+   against what it serves — the served line struck through, yours beneath it — with **Undo**
+   beside each one, until you deploy. **Ctrl-S** writes what you typed into this machine's draft
+   of the ref; nothing compiles yet.
 3. **Validate** asks Cube to compile the whole draft on a throwaway ref, and checks every saved
    dashboard query against it. Nothing is deployed. *Cube compiled it. Nothing is deployed yet.*
 4. **Deploy N** does the same check and, if it passes, stores the whole draft as the ref's next
@@ -74,6 +76,7 @@ if you want to keep what is there.
 
 | Where | Does |
 |---|---|
+| **Undo** (beside a change) | Put that one change back to what the ref serves |
 | **Revert** (solid dot — typed, not in the draft) | Undo your typing in that file |
 | **Discard** (hollow dot — in the draft, not deployed) | Reset that file to what was deployed when you opened the ref |
 | Delete ref (bin icon) | Says what uses it, then asks you to type the name. Its chats move to the default; its editor chats are deleted. `main` and the default cannot be deleted |
@@ -95,11 +98,10 @@ proposes, and it deploys nothing — every change comes back as a diff for you t
 Each proposal is a card — **Change path +a −r** — with **Review**, which opens a diff where you
 accept or reject each change. Accepted text is an ordinary edit: Validate and Deploy as usual.
 
-## Served model
+## Files Cube is not serving
 
-The **Served model** tab lists every member Cube is actually serving on the current ref, with
-a filter. It also lists files that are in the model but not served — usually a file Cube could
-not compile.
+A file that is in the model but that Cube is not serving — usually one it could not compile — is
+named in a banner above the files. **Validate** says why.
 
 ## Rebuild from scratch
 
