@@ -10,7 +10,6 @@ import { AgentRuns } from "./AgentRuns";
 import { Button, IconButton } from "./Button";
 import { Empty } from "./Empty";
 import { Failure } from "./Failure";
-import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
 import { RefChoice } from "./RefChoice";
 import { agentState, StatusBadge } from "./Status";
@@ -311,11 +310,13 @@ export function AgentPage({
                   Files
                 </button>
               </div>
-              {!chatOpen && (
-                <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
-                  <Icon name="chevron-left" /> Show the chat
-                </Button>
-              )}
+              <IconButton
+                className="chat-toggle"
+                name="panel-right"
+                label={chatOpen ? "Hide the chat" : "Show the chat"}
+                aria-pressed={chatOpen}
+                onClick={() => setChatOpen(!chatOpen)}
+              />
             </div>
             {view === "canvas" ? (
               <div className="agent-canvas-area">
@@ -418,7 +419,6 @@ export function AgentPage({
             <AgentChat
               agent={agent}
               onChanged={() => void reload()}
-              onFold={() => setChatOpen(false)}
             />
           </aside>
         </div>

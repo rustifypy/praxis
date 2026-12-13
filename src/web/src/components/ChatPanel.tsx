@@ -107,9 +107,7 @@ export function ChatPanel({
   title,
   intro,
   suggestions,
-  scope,
   onNew,
-  onFold,
   proposals,
   onPick,
   ref,
@@ -126,12 +124,8 @@ export function ChatPanel({
   title?: string;
   intro: ReactNode;
   suggestions: Suggestion[];
-  /** What this chat can change, shown in a docked panel's header. */
-  scope?: string;
   /** Start over. A docked chat keeps no history, so this is its only way back to empty. */
   onNew?: () => void;
-  /** Folds a docked chat away; it stays mounted, so an answer in progress carries on. */
-  onFold?: () => void;
   proposals?: Parameters<typeof Transcript>[0]["proposals"];
   /** What picking a suggestion does; it fills the composer unless the chat must be made first. */
   onPick?: (question: string) => void;
@@ -168,24 +162,17 @@ export function ChatPanel({
 
   return (
     <div className={docked ? "chat-panel docked" : "chat-panel"}>
-      {docked && (
-        <div className="chat-panel-head">
-          {scope && (
-            <span className="chat-scope" title="What this assistant can change">
-              {scope}
-            </span>
-          )}
-          <span className="chat-panel-actions">
-            {onNew && items.length > 0 && (
-              <Button size="sm" onClick={onNew} disabled={busy}>
-                New chat
-              </Button>
-            )}
-            {onFold && (
-              <IconButton name="chevron-right" size="sm" label="Hide the chat" onClick={onFold} />
-            )}
-          </span>
-        </div>
+      {/* No header: the page above already names the ref or Agent this chat changes, and its
+          own toggle shows and hides it. Starting over is the one thing left to put here. */}
+      {docked && onNew && items.length > 0 && (
+        <IconButton
+          className="chat-new"
+          name="plus"
+          size="sm"
+          label="New chat"
+          onClick={onNew}
+          disabled={busy}
+        />
       )}
 
       <div

@@ -5,7 +5,7 @@ import { HttpError } from "../api";
 import * as api from "../refs";
 import type { CheckResult, ModelFiles, Refs, DeployResult, ServedModel } from "../refs";
 import { countsNote } from "../refs";
-import { Button } from "./Button";
+import { Button, IconButton } from "./Button";
 import { Changes } from "./Changes";
 import { Ask } from "./Confirm";
 import { Empty } from "./Empty";
@@ -452,10 +452,14 @@ export function ModelEditor({
                   )}
                 </>
               )}
-    {editable && !chatOpen && (
-                <Button size="sm" variant="subtle" onClick={() => setChatOpen(true)}>
-                  <Icon name="chevron-left" /> Show the chat
-                </Button>
+              {editable && (
+                <IconButton
+                  className="chat-toggle"
+                  name="panel-right"
+                  label={chatOpen ? "Hide the chat" : "Show the chat"}
+                  aria-pressed={chatOpen}
+                  onClick={() => setChatOpen(!chatOpen)}
+                />
               )}
             </>
           }
@@ -665,7 +669,6 @@ export function ModelEditor({
                   textOf={(path) => buffer[path]?.text ?? ""}
                   reviewed={reviewed}
                   onReview={review}
-                  onFold={() => setChatOpen(false)}
                 />
               </Layout.Panel>
             )}

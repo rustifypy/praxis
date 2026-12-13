@@ -18,11 +18,9 @@ const EXAMPLES = [
 export function AgentChat({
   agent,
   onChanged,
-  onFold,
 }: {
   agent: string;
   onChanged: () => void;
-  onFold?: () => void;
 }) {
   const [chat, setChat] = useState<string | null>(null);
 
@@ -52,12 +50,10 @@ export function AgentChat({
       docked
       turn={turn}
       chatId={chat}
-      scope={agent}
       placeholder={`Ask about ${agent}…`}
       intro="It writes this agent's files — the phases, their instructions, and the rules they share. It does not run the work: a run starts from the Run tab."
       suggestions={EXAMPLES}
       onNew={fresh}
-      onFold={onFold}
     />
   );
 }

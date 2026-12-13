@@ -1150,34 +1150,23 @@ a.btn {
   min-height: 0;
 }
 
-.chat-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: calc(var(--control-sm) + var(--space-4));
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line);
+/* Starting over, in the corner of a docked chat that has something in it. The transcript keeps
+   clear of it, so a first message aligned right never sits underneath. */
+.chat-new {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  z-index: 1;
 }
 
-.chat-panel-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: auto;
+.chat-panel.docked:has(> .chat-new) .transcript {
+  padding-top: calc(var(--control-sm) + var(--space-3));
 }
 
-.chat-scope {
-  padding: 0 var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-full);
-  background: var(--raised);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Showing and hiding a docked chat: one button that stays put, lit while the chat is open. */
+.chat-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* Docked, the panel is too narrow for Chat's centred 760px column: everything takes its width. */
