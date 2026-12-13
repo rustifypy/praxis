@@ -1344,3 +1344,21 @@ async def test_validate_agent_refuses_a_ref_that_no_longer_exists(tmp_path, monk
         "validate_agent"
     ].ainvoke({})
     assert "will not run" in said and "names the ref `gone`" in said
+
+
+async def test_an_agent_made_in_a_chat_is_made_on_the_chats_ref(tmp_path, monkeypatch):
+    """What a chat makes is on the chat's ref — the default is only a fallback for a chat that
+    names none."""
+    from praxis.agents import authoring
+    from praxis.core import refs
+
+    async def default():
+        return "main"
+
+    monkeypatch.setattr(refs, "default", default)
+    context = authoring.AgentContext(root=tmp_path, ref="ex-vat")
+    built = {t.name: t for t in authoring.build_agent_tools(context)}
+
+    said = await built["create_agent"].ainvoke({"name": "weekly", "title": "Weekly"})
+    assert "ref `ex-vat`" in said
+    assert "ref: ex-vat" in (tmp_path / "weekly" / "agent.yml").read_text()

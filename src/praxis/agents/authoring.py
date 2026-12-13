@@ -47,6 +47,9 @@ class AgentContext:
 
     root: Path
     name: str = ""
+    # The chat's ref, taken from its Agent when it opened: what the chat makes is made on it, as
+    # a question chat's boards are made on its own.
+    ref: str = ""
 
     @property
     def directory(self) -> Path:
@@ -113,9 +116,9 @@ def build_agent_tools(context: AgentContext) -> list:
 
     def model_ref() -> str:
         """The ref this Agent's Runs read, so a query is written against the model it will meet.
-        Blank, the default, before there is an Agent or while its folder does not load."""
+        The chat's own before there is an Agent or while its folder does not load."""
         agent, _ = contract.load(context.directory) if context.name else (None, None)
-        return agent.spec.ref if agent else ""
+        return agent.spec.ref if agent else context.ref
 
     @tool
     def list_agents() -> str:
@@ -230,12 +233,14 @@ def build_agent_tools(context: AgentContext) -> list:
         if directory.exists():
             end("create_agent", False, errors=["exists"])
             return f"{name} already exists. Read it with `list_agent_files` before changing it."
-        # On the default as it is now, written down by name; the person moves it from the page.
-        scaffold(context.root, name, title, await refs.default(), description)
+        # On this chat's ref, written down by name: what a chat makes is on the chat's ref.
+        ref = context.ref or await refs.default()
+        scaffold(context.root, name, title, ref, description)
         context.name = name
         end("create_agent", True, note=name)
         return (
-            f"Created {name}. It has no phases yet, so it cannot run — add "
+            f"Created {name} on ref `{ref}`, this chat's. It has no phases yet, so it cannot "
+            "run — add "
             f"`{layout.PHASES}/01_<name>/{layout.PHASE_YML}` and its {layout.CONTEXT_MD}."
         )
 

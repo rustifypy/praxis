@@ -152,7 +152,8 @@ transport is **ref-parameterised** and `store.at(ref)` returns a `Bound` — a s
 which is what everything that queries takes, because a chat, a dashboard and a model being
 compiled are each pinned to one ref for their whole life. **A chat, a board and an Agent each
 name one ref, chosen when it is made** — the default is only what that choice starts on, copied
-in by name (`core.refs.pinned`), so moving the default moves nothing already made. An Agent's is
+in by name (`core.refs.pinned`), so moving the default moves nothing already made. **What a chat makes is made on the chat's ref**: a board from a question chat, an Agent
+from an agent chat, whose ref is its Agent's. An Agent's is
 `ref:` in `agent.yml`, required, recorded on the Run when it begins. A chat and a board may
 change theirs while empty and keep it once they hold anything. **Deleting a ref moves nothing**:
 what was made on it keeps naming it, opens with a notice, and is the one case where a chat,

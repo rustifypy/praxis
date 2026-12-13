@@ -280,7 +280,11 @@ async def open_chat(body: dict, request: Request) -> dict:
     agent = str(body.get("agent", ""))
     if agent:
         controller.agent_or_404(agent)
-    made = await transcript.create(title=agent or "New agent", kind="agent")
+    # On the Agent's ref, so whatever the chat makes is on it too; the default when its folder
+    # does not load, the one case where it names none.
+    loaded = contract.load(layout.agent_dir(runner.root(), agent))[0] if agent else None
+    ref = loaded.spec.ref if loaded else await refs.default()
+    made = await transcript.create(title=agent or "New agent", kind="agent", ref=ref)
     if agent:
         before = agent_chat.chat_of(agent)
         agent_chat.bind_chat(agent, made.id)

@@ -16,6 +16,7 @@ import json
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware
 
+from ..core import transcript
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog, CompactionNotice
 from ..llm_turn.prompts import warehouses_section
@@ -234,7 +235,8 @@ async def stream_agent_turn(chat_id: str, question: str, saver, cancel=None):
     — with no scope, so `create_agent` is the only thing that will work, which is the honest state
     to be in rather than an error page.
     """
-    context = AgentContext(root=runner.root(), name=agent_of(chat_id))
+    chat = await transcript.get(chat_id)
+    context = AgentContext(root=runner.root(), name=agent_of(chat_id), ref=chat.ref if chat else "")
 
     async def build(_turn_id: str):
         # Every warehouse, not one ref's: the chat may be writing the Agent before it names a
