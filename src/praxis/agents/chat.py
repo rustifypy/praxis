@@ -261,6 +261,9 @@ def summary(agent_name: str) -> dict:
         "name": agent_name,
         "title": agent.spec.title if agent else agent_name,
         "description": agent.spec.description if agent else "",
+        # The ref it was made on; the page checks it against the store's list to say when it
+        # was deleted, the one time it may be moved from there.
+        "ref": agent.spec.ref if agent else "",
         # Every phase folder, parsed or not: a phase whose phase.yml is broken is still one of
         # this agent's phases, and the list must count what the canvas draws.
         "phases": layout.phase_dirs(directory),

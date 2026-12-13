@@ -1297,6 +1297,16 @@ a.btn {
   white-space: nowrap;
 }
 
+/* What it was made on was deleted: the choice is back, and it should be noticed. */
+.ref-choice.gone {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.ref-choice.gone .dash-select {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+}
+
 .ref-choice .dash-select {
   min-height: var(--control-sm);
   padding: var(--space-1) var(--space-2);

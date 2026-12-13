@@ -15,7 +15,7 @@ import { Info } from "./Info";
 import { Kit } from "./Kit";
 import { Problems } from "./Problems";
 import { labelOf, RefPicker } from "./RefPicker";
-import { DefaultSheet, DeleteRefSheet, NewRefDialog, RejectedSheet } from "./RefSheets";
+import { DefaultSheet, DeleteRefSheet, MadeOn, NewRefDialog, RejectedSheet } from "./RefSheets";
 import { lazyPart } from "./Stale";
 
 /** Loaded when a file is first opened: CodeMirror is a quarter of the bundle. */
@@ -97,6 +97,9 @@ export function ModelEditor({
   const [chatOpen, setChatOpen] = useState(true);
 
   const info = refs?.refs.find((r) => r.name === on);
+  // Deploying a ref dashboards or agents were made on names them first; a warning, not a stop.
+  const [warning, setWarning] = useState(false);
+  const madeOn = info ? info.uses.boards.length + info.uses.agents.length : 0;
   const label = labelOf(info, on);
   const editable = listing?.editable ?? true;
   const files = listing?.files ?? [];
@@ -430,7 +433,7 @@ export function ModelEditor({
                         ? "Nothing to deploy"
                         : `Compile and deploy to ${label}`
                   }
-                  onClick={() => deploy()}
+                  onClick={() => (madeOn ? setWarning(true) : deploy())}
                 >
                   {busy === "deploy" ? "Deploying…" : `Deploy${pending ? ` ${pending}` : ""}`}
                 </Button>
@@ -655,6 +658,25 @@ export function ModelEditor({
             )}
           </Layout>
 
+        {warning && info && (
+          <Ask
+            title={`Deploy to ${label}?`}
+            confirmLabel="Deploy"
+            primary
+            onCancel={() => setWarning(false)}
+            onConfirm={() => {
+              setWarning(false);
+              deploy();
+            }}
+          >
+            <p>
+              These were made on {label} and read its model from the next query. Validate first if
+              you are not sure they still work.
+            </p>
+            <MadeOn uses={info.uses} />
+          </Ask>
+        )}
+
         {starting && (
           <Ask
             title="Start editing this file?"
@@ -721,7 +743,6 @@ export function ModelEditor({
         {deleting && refs && (
           <DeleteRefSheet
             target={refs.refs.find((r) => r.name === deleting)!}
-            fallback={labelOf(refs.refs.find((r) => r.default), refs.default)}
             onCancel={() => setDeleting("")}
             onConfirm={() => {
               const ref = deleting;

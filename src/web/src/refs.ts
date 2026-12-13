@@ -74,10 +74,13 @@ export const model = (ref = "") =>
 // --- refs -----------------------------------------------------------------------------
 
 /** What would be left without a ref, counted so deleting one can say so first. */
+/** What was made on a ref. Deleting or deploying it warns about the boards and Agents by name;
+ *  none of it moves when the ref is deleted. */
 export interface RefUses {
   chats: number;
-  boards: number;
-  /** Agents whose agent.yml names it; left as they are, and refused until they name another. */
+  /** The titles of the dashboards made on it. */
+  boards: string[];
+  /** Agents whose agent.yml names it. */
   agents: string[];
   editor_chats: number;
 }
@@ -169,8 +172,6 @@ export interface DeployResult extends CheckResult {
 export interface DefaultMove {
   moved: boolean;
   default: string;
-  /** What moving it breaks; it does not move while anything would, unless forced. */
-  impact: Impact | null;
 }
 
 export interface RefDeletion {
@@ -216,8 +217,9 @@ export const selectable = (ref: string) => json<Selectable>(`${refPath(ref)}/sel
 export const deleteRef = (ref: string, confirm = false) =>
   json<RefDeletion>(`${refPath(ref)}?confirm=${confirm}`, { method: "DELETE" });
 
-export const makeDefault = (ref: string, force = false) =>
-  post(`${refPath(ref)}/default?force=${force}`) as Promise<DefaultMove>;
+/** What new chats, dashboards and agents start on. Nothing already made moves. */
+export const makeDefault = (ref: string) =>
+  post(`${refPath(ref)}/default`) as Promise<DefaultMove>;
 
 /** Deploy the whole draft as the ref's next revision. Cube compiles it on a throwaway ref
  *  first; a 409 is someone else's deploy (or one in progress) and the draft is kept. */

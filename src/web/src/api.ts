@@ -70,9 +70,11 @@ interface ModelEntity {
 export const modelSummary = () =>
   json<{ cube_url: string; entities: ModelEntity[] }>("/api/ide/model/summary");
 export const listChats = () => json<Chat[]>("/api/chats");
-export const createChat = () => json<Chat>("/api/chats", { method: "POST", body: "{}" });
+/** `ref` blank is the default as it is now; the chat stores it by name either way. */
+export const createChat = (ref = "") =>
+  json<Chat>("/api/chats", { method: "POST", body: JSON.stringify({ ref }) });
 export const chatEvents = (id: string) => json<AgentEvent[]>(`/api/chats/${id}/events`);
-/** Only while nothing has been asked in it; 409 after. */
+/** Only while nothing has been asked in it, or once its ref was deleted; 409 otherwise. */
 export const rebindChat = (id: string, ref: string) =>
   json(`/api/chats/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
 export const deleteChat = (id: string) => json(`/api/chats/${id}`, { method: "DELETE" });
@@ -184,15 +186,15 @@ export const sendMessage = (
 
 export const listDashboards = () => json<DashboardRow[]>("/api/dashboard");
 
-export const createDashboard = (title: string) =>
-  json<{ id: string }>("/api/dashboard", { method: "POST", body: JSON.stringify({ title }) });
+export const createDashboard = (title: string, ref: string) =>
+  json<{ id: string }>("/api/dashboard", { method: "POST", body: JSON.stringify({ title, ref }) });
 
 export const dashboard = (id: string) => json<DashboardDetail>(`/api/dashboard/${id}`);
 
 export const renameDashboard = (id: string, title: string) =>
   json(`/api/dashboard/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
 
-/** Only while it has no tile; 409 after. */
+/** Only while it has no tile, or once its ref was deleted; 409 otherwise. */
 export const rebindDashboard = (id: string, ref: string) =>
   json(`/api/dashboard/${id}/ref`, { method: "PUT", body: JSON.stringify({ ref }) });
 
@@ -239,10 +241,17 @@ export async function text(path: string, init?: RequestInit): Promise<string> {
 
 export const listAgents = () => json<AgentSummary[]>("/api/agents");
 
-export const createAgent = (name: string, title: string, description = "") =>
+export const createAgent = (name: string, title: string, ref: string) =>
   json<AgentSummary>("/api/agents", {
     method: "POST",
-    body: JSON.stringify({ name, title, description }),
+    body: JSON.stringify({ name, title, ref }),
+  });
+
+/** Only once the ref it was made on was deleted; 409 while that ref exists. */
+export const moveAgent = (name: string, ref: string) =>
+  json<AgentDetail>(`/api/agents/${encodeURIComponent(name)}/ref`, {
+    method: "PUT",
+    body: JSON.stringify({ ref }),
   });
 
 export const agentDetail = (agent: string) => json<AgentDetail>(`/api/agents/${agent}`);

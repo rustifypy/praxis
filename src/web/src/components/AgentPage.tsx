@@ -12,6 +12,7 @@ import { Empty } from "./Empty";
 import { Failure } from "./Failure";
 import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
+import { RefChoice } from "./RefChoice";
 import { agentState, StatusBadge } from "./Status";
 import { StructureSheet } from "./StructureSheet";
 import { lazyPart } from "./Stale";
@@ -232,6 +233,19 @@ export function AgentPage({
           </span>
         }
         actions={
+          <>
+          {/* Always a label: an Agent stays on the ref it was made on, and the agent chat is
+              where its files change. A choice only once that ref was deleted. */}
+          {detail.ref && (
+            <RefChoice
+              value={detail.ref}
+              locked
+              onChange={async (ref) => {
+                await api.moveAgent(detail.name, ref);
+                await reload();
+              }}
+            />
+          )}
           <div className="segmented" role="tablist" aria-label="What to show">
             <button
               role="tab"
@@ -250,6 +264,7 @@ export function AgentPage({
               Run
             </button>
           </div>
+          </>
         }
       />
 

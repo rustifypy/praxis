@@ -44,6 +44,8 @@ const DeploymentPage = lazyPart(() =>
 export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // The ref a chat not made yet will be made on; `""` until chosen, which is the default.
+  const [newRef, setNewRef] = useState("");
   const [cubeUrl, setCubeUrl] = useState("");
   const [entities, setEntities] = useState<
     { name: string; view: boolean; members: number }[]
@@ -91,7 +93,7 @@ export default function App() {
    *  empty "New chat" never lands in the list. */
   const ensure = async () => {
     if (activeId) return activeId;
-    const chat = await api.createChat();
+    const chat = await api.createChat(newRef);
     setChats((prev) => [chat, ...prev]);
     setActiveId(chat.id);
     return chat.id;
@@ -155,22 +157,21 @@ export default function App() {
     [refreshAgents],
   );
 
-  // A failure is shown on the page rather than in a browser alert, which blocks every tab.
-  const [boardError, setBoardError] = useState("");
-  const createBoard = useCallback(async () => {
-    setBoardError("");
-    try {
-      const made = await api.createDashboard("New dashboard");
+  // Named, and put on a ref, in the app's own sheet, which also shows a failure to make it.
+  const [namingBoard, setNamingBoard] = useState(false);
+  const createBoard = useCallback(
+    async (title: string, ref: string) => {
+      const made = await api.createDashboard(title, ref);
+      setNamingBoard(false);
       await refreshDashboards();
       showBoards(made.id);
-    } catch (err) {
-      setBoardError(`Could not create a dashboard: ${err instanceof Error ? err.message : err}`);
-    }
-  }, [refreshDashboards, showBoards]);
+    },
+    [refreshDashboards, showBoards],
+  );
 
   const createAgent = useCallback(
-    async (name: string, title: string) => {
-      await api.createAgent(name, title);
+    async (name: string, title: string, ref: string) => {
+      await api.createAgent(name, title, ref);
       await refreshAgents();
       showAgents(name);
     },
@@ -389,7 +390,6 @@ export default function App() {
       <Suspense fallback={<main className="main" />}>
         {view === "dashboards" ? (
           <main className="main">
-            {boardError && <p className="banner bad">{boardError}</p>}
             {openBoard ? (
               <Dashboard
                 key={openBoard}
@@ -406,8 +406,18 @@ export default function App() {
                 dashboards={dashboards}
                 error={unlisted.boards}
                 onOpen={(id) => showBoards(id)}
-                onCreate={() => void createBoard()}
+                onCreate={() => setNamingBoard(true)}
                 onRetry={() => void refreshDashboards()}
+              />
+            )}
+            {namingBoard && (
+              <NameDialog
+                title="New dashboard"
+                initial=""
+                confirmLabel="Create"
+                withRef
+                onCancel={() => setNamingBoard(false)}
+                onSave={createBoard}
               />
             )}
           </main>
@@ -434,9 +444,10 @@ export default function App() {
               <NameDialog
                 title="New agent"
                 confirmLabel="Create"
+                withRef
                 onCancel={() => setNamingAgent(false)}
-                onSave={async (title) => {
-                  await createAgent(folderName(title), title);
+                onSave={async (title, ref) => {
+                  await createAgent(folderName(title), title, ref);
                   setNamingAgent(false);
                 }}
               />
@@ -476,12 +487,16 @@ export default function App() {
               reading={!booted}
               cubeUrl={cubeUrl}
               onShowData={() => showSetup()}
-              chatRef={chats.find((c) => c.id === activeId)?.ref ?? null}
+              chatRef={activeId ? (chats.find((c) => c.id === activeId)?.ref ?? null) : newRef}
               asked={turn.items.length > 0}
               onRebind={async (ref) => {
-                const id = await ensure();
-                await api.rebindChat(id, ref);
-                setChats((prev) => prev.map((c) => (c.id === id ? { ...c, ref } : c)));
+                // A chat not made yet is made on its first question, on the ref chosen here.
+                if (!activeId) {
+                  setNewRef(ref);
+                  return;
+                }
+                await api.rebindChat(activeId, ref);
+                setChats((prev) => prev.map((c) => (c.id === activeId ? { ...c, ref } : c)));
               }}
             />
 

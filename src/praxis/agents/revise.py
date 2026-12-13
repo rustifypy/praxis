@@ -29,6 +29,8 @@ def pin_ref(directory: Path, ref: str) -> None:
     path = directory / layout.AGENT_YML
     yaml = YAML()
     yaml.preserve_quotes = True
+    # No re-wrapping: a long description stays the one line its author wrote.
+    yaml.width = 1_000_000
     try:
         data = yaml.load(path.read_text())
     except (OSError, YAMLError):

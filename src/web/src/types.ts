@@ -225,6 +225,8 @@ export interface DashboardDetail {
   } | null;
   /** Keyed by tile id: an unrefreshed dashboard has every tile and no results. */
   results: Record<string, TileResultRow>;
+  /** Its ref was deleted: it opens with its last rows, and refreshes nothing until moved. */
+  ref_gone: boolean;
   /** Tiles that no longer compile. `available: false` means unchecked, not unbroken. */
   checks: { available: boolean; reason: string; broken: { tile_id: string; title: string; errors: string[] }[] };
 }
@@ -252,6 +254,8 @@ export interface AgentSummary {
   name: string;
   title: string;
   description: string;
+  /** The ref it was made on, from agent.yml. */
+  ref: string;
   phases: string[];
   ok: boolean;
   errors: string[];

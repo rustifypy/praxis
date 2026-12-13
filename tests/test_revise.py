@@ -150,3 +150,12 @@ def test_choosing_a_ref_writes_it_into_agent_yml_and_keeps_the_comments(tmp_path
     assert "# the Monday digest" in text and "# shown on the card" in text
     assert yaml.safe_load(text) == {"title": "Weekly", "ref": "sales"}
     assert not unpinned(agent)
+
+
+def test_choosing_a_ref_leaves_a_long_description_on_its_one_line(tmp_path):
+    from praxis.agents.revise import pin_ref
+
+    long = "Pulls the week, " * 12
+    agent = folder(tmp_path, {"agent.yml": f"title: Weekly\ndescription: {long.strip()}\n"})
+    pin_ref(agent, "main")
+    assert (agent / "agent.yml").read_text().splitlines()[1] == f"description: {long.strip()}"
