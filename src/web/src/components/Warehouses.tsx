@@ -204,7 +204,8 @@ export function Warehouses({
 }
 
 /** One warehouse: what it is set to, what it holds, and its model — test it, edit it, build
- *  or rebuild it on a ref, or remove it from every ref. */
+ *  it on a ref, or remove it from every ref. A modelled warehouse is never built again: what changes in it
+ *  is added from Changes since the model. */
 function WarehousePage({
   warehouse,
   pending,
@@ -237,8 +238,7 @@ function WarehousePage({
     return () => window.clearTimeout(shown);
   }, [tested]);
   const [error, setError] = useState("");
-  const [rebuilding, setRebuilding] = useState(false);
-  const [confirmRebuild, setConfirmRebuild] = useState(false);
+  const [building, setBuilding] = useState(false);
   const [refs, setRefs] = useState<Refs | null>(null);
   const [target, setTarget] = useState("");
   const [plan, setPlan] = useState<RemovalPlan | null>(null);
@@ -251,8 +251,8 @@ function WarehousePage({
   const step = warehouse.steps as Record<string, { status?: string; error?: string }>;
 
   useEffect(() => {
-    if (rebuilding) void refsApi.refs().then(setRefs).catch(() => setRefs(null));
-  }, [rebuilding]);
+    if (building) void refsApi.refs().then(setRefs).catch(() => setRefs(null));
+  }, [building]);
 
   const run = async (what: () => Promise<unknown>) => {
     setError("");
@@ -344,13 +344,13 @@ function WarehousePage({
               <Button disabled={testing || busy} onClick={() => void test()}>
                 {testing ? "Testing…" : "Test connection"}
               </Button>
-              {/* Nothing to replace yet, so no warning: building is the next thing to do. Not
+              {/* Only before its first model: building is the next thing to do. Not
                   while pending — Cube is what reads the warehouse, and it has not been told. */}
-              {!warehouse.modelled && !rebuilding && (
+              {!warehouse.modelled && !building && (
                 <Button
                   variant="primary"
                   disabled={busy || pending}
-                  onClick={() => setRebuilding(true)}
+                  onClick={() => setBuilding(true)}
                 >
                   Build the model
                 </Button>
@@ -363,15 +363,6 @@ function WarehousePage({
                     onSelect: onEdit,
                     disabled: busy ? "a job is running" : undefined,
                   },
-                  ...(warehouse.modelled
-                    ? [
-                        {
-                          label: "Rebuild its model",
-                          onSelect: () => setConfirmRebuild(true),
-                          disabled: busy ? "a job is running" : undefined,
-                        },
-                      ]
-                    : []),
                   {
                     label: "Remove the warehouse",
                     onSelect: () => void askRemove(),
@@ -409,17 +400,17 @@ function WarehousePage({
       )}
 
       {/* A build's own panel. A Re-read is said beside its button, and is over in a second. */}
-      {(rebuilding || (busy && mine && job?.steps?.join() !== "read")) && (
-        <div className="rebuild">
+      {(building || (busy && mine && job?.steps?.join() !== "read")) && (
+        <div className="wh-build">
           <div className="panel-head">
-            <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
-            <Info label={warehouse.modelled ? "About rebuilding" : "About building"}>
-              Every stage from scratch: read the warehouse, emit one cube per table, then
-              descriptions and views if you ask for them. It is deployed to the ref you choose as one
-              new revision, replacing this warehouse's files there and nothing else. There is no
-              history to restore from, so hand edits you want to keep belong on another ref.
+            <h4>Build</h4>
+            <Info label="About building">
+              Read the warehouse, emit one cube per table, then descriptions and views if you ask
+              for them. It is deployed to the ref you choose as one new revision, adding this
+              warehouse's files and touching no other's. Once it is built, a change in the
+              warehouse is added from Changes since the model, never by building again.
             </Info>
-            <label className="rebuild-ref">
+            <label className="wh-ref">
               <span>On</span>
               <select
                 value={target}
@@ -437,7 +428,7 @@ function WarehousePage({
               </select>
             </label>
             {!busy && (
-              <Button variant="link" onClick={() => setRebuilding(false)}>
+              <Button variant="link" onClick={() => setBuilding(false)}>
                 Cancel
               </Button>
             )}
@@ -472,30 +463,6 @@ function WarehousePage({
         }
         onReread={() => void run(async () => onJob(await api.runStage(warehouse.key, "read")))}
       />
-
-      {confirmRebuild && (
-        <Confirm
-          word="rebuild"
-          title={`Rebuild ${warehouse.label}'s model?`}
-          confirmLabel="Rebuild"
-          onCancel={() => setConfirmRebuild(false)}
-          onConfirm={() => {
-            setConfirmRebuild(false);
-            setRebuilding(true);
-          }}
-        >
-          <p>
-            This warehouse's files on the ref you pick are rewritten in one deploy, from the
-            warehouse as it is now; no other warehouse's files are touched. Its views and
-            descriptions are regenerated, so anything hand-written there is replaced, and there is
-            no history to bring it back from.
-          </p>
-          <p>
-            Nothing stops serving in the meantime: the new model is compiled on a throwaway ref
-            first and only saved if Cube accepts it.
-          </p>
-        </Confirm>
-      )}
 
       {plan && (
         <Confirm

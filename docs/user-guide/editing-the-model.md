@@ -131,15 +131,6 @@ Cube compiles a model without querying the warehouse. Fix them in the Model edit
 
 A cube defined by a `sql:` query, rather than a table, is not compared.
 
-## Rebuild from scratch
-
-**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, on the ref you
-pick (the default unless you choose another). It asks you to type `rebuild`, because **that
-warehouse's files on that ref are replaced — hand edits included — and there is no history to
-restore them from**; other warehouses' files are untouched. Nothing stops being served while it runs: the new model is compiled on a
-throwaway ref first and deployed only if Cube accepts it. If Cube refuses it, the picker lists it
-under **Builds Cube refused**, read-only, with Cube's error. To keep hand edits, copy the ref
-before rebuilding.
-
-Only one build runs at a time across the machine. **Setup** on the rail shows a dot while one is
-running.
+A warehouse is built once, when it is added. After that, a change in it is added from **Changes
+since the model**; nothing builds its model again. Only one build runs at a time across the
+machine, and **Setup** on the rail shows a dot while one is running.

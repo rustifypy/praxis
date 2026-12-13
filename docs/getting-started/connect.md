@@ -121,8 +121,8 @@ prove the password. A test that passes settles a pending warehouse.
 ## More warehouses, and removing one
 
 **Setup → Warehouses → Add warehouse** opens the same form. Each warehouse is a row; open one to
-see its settings and the tables its last build read, and to test it, edit it, rebuild
-its model on a ref you choose, or remove it. After adding, editing or removing one, **Apply the
+see its settings and the tables its last build read, and to test it, edit it, re-read
+its tables and add what is new, or remove it. A warehouse added here is built from its own page. After adding, editing or removing one, **Apply the
 change…** opens the steps: the lines to add, change or delete in the semantic layer's compose file
 you already have, `docker compose up -d` beside it, then **Check it now**. Praxis keeps no
 password, so it cannot hand over a new file; the lines carry a password only in the page where it

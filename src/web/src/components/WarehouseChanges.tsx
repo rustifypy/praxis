@@ -12,7 +12,7 @@ import { setupHash } from "./SetupNav";
 
 /**
  * What changed in one warehouse since its model on a ref was written, against the tables last
- * read. What is new can be added to the ref's draft without a rebuild: new tables as cubes, new
+ * read. What is new can be added to the ref's draft: new tables as cubes, new
  * columns as dimensions, nothing overwritten. What is gone is listed with what names it, to be
  * fixed in the Model editor, because what to do about a dropped column is a judgment.
  */
@@ -101,7 +101,7 @@ export function WarehouseChanges({
         as="h3"
         action={
           refs && refs.refs.length > 1 ? (
-            <label className="rebuild-ref">
+            <label className="wh-ref">
               <span>Model on</span>
               <select value={ref} disabled={adding} onChange={(e) => setRef(e.target.value)}>
                 <option value="">the default ref ({refs.default})</option>

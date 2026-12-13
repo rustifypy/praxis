@@ -7,7 +7,7 @@ import { JobProgress } from "./JobProgress";
 import { TablePicker } from "./TablePicker";
 
 /**
- * Building one warehouse's model, for onboarding and a warehouse page's Build and Rebuild. Stages are queued
+ * Building one warehouse's model, for onboarding and a warehouse page's Build. Stages are queued
  * here and started one per finished job, since the server refuses a stage before its
  * predecessor. Every stage writes the default ref, and only this warehouse's folders on it.
  */
