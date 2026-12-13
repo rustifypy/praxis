@@ -39,7 +39,9 @@ flowchart LR
 1. **Pick a ref** from the picker at the top left, or **New ref…** to copy one: give it a name
    (`sales` — lowercase, digits and dashes), an optional label, and which ref to copy.
 2. **Edit.** Open a file from the tree and type, or click **+ View** for a new view. Or ask the
-   assistant on the right. The files are the model the ref serves, so every change shows inline
+   assistant on the right. The first key you type in a file asks *Start editing this file?*, so a
+   stray key in a file you are only reading changes nothing; say yes and what you typed lands.
+   The files are the model the ref serves, so every change shows inline
    against what it serves — the served line struck through, yours beneath it — with **Undo**
    beside each one, until you deploy. **Ctrl-S** writes what you typed into this machine's draft
    of the ref; nothing compiles yet.

@@ -1,6 +1,6 @@
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { getChunks, unifiedMergeView } from "@codemirror/merge";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
 import { yaml } from "@codemirror/lang-yaml";
 import { tags } from "@lezer/highlight";
 import { EditorView, basicSetup } from "codemirror";
@@ -21,6 +21,7 @@ export default function CodeEditor({
   onChange,
   onReviewed,
   onSave,
+  onLockedEdit,
 }: {
   /** Changing it rebuilds the view, so undo history doesn't carry across files. */
   path: string;
@@ -35,12 +36,15 @@ export default function CodeEditor({
   onReviewed: () => void;
   /** Cmd/Ctrl+S. Absent, the key does nothing here rather than opening the browser's save page. */
   onSave?: () => void;
+  /** Present while the file is locked: a typed change is held back and handed here, with what
+   *  applies it once the person says to start editing, so the first keystroke is not lost. */
+  onLockedEdit?: (apply: () => void) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // CodeMirror's callbacks are created once and would otherwise close over stale props.
-  const latest = useRef({ onChange, onReviewed });
-  latest.current = { onChange, onReviewed };
+  const latest = useRef({ onChange, onReviewed, onLockedEdit });
+  latest.current = { onChange, onReviewed, onLockedEdit };
 
   // `value` is deliberately not a dependency: rebuilding on each keystroke loses the cursor.
   useEffect(() => {
@@ -55,6 +59,21 @@ export default function CodeEditor({
         THEME,
         EditorView.editable.of(!readOnly),
         EditorState.readOnly.of(readOnly),
+        // Only a person's own edits carry a user event; an outside change (chat, revert, ref
+        // switch) and the held edit applied later carry none, so they pass a locked file.
+        EditorState.transactionFilter.of((tr) => {
+          const locked = latest.current.onLockedEdit;
+          if (!locked || !tr.docChanged || !tr.annotation(Transaction.userEvent)) return tr;
+          const held: TransactionSpec = { changes: tr.changes, selection: tr.selection };
+          // Deferred: dispatching from inside a filter would nest one update in another.
+          queueMicrotask(() =>
+            locked(() => {
+              view.current?.dispatch(held);
+              view.current?.focus();
+            }),
+          );
+          return [];
+        }),
         original !== null
           ? unifiedMergeView({ original, mergeControls: true, gutter: true })
           : served !== undefined

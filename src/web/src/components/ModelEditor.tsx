@@ -79,6 +79,11 @@ export function ModelEditor({
   // The text a proposal is diffed against; non-null puts the editor in review mode.
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
+  /** Files someone has said they mean to edit on this ref, this visit. Every other file asks on
+   *  its first keystroke, so a stray key in a file that is only being read changes nothing. */
+  const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
+  const [starting, setStarting] = useState<{ path: string; apply: () => void } | null>(null);
+  const unlock = (path: string) => setUnlocked((prev) => new Set(prev).add(path));
 
   const [model, setModel] = useState<ServedModel | null>(null);
   const [check, setCheck] = useState<CheckResult | DeployResult | null>(null);
@@ -216,6 +221,8 @@ export function ModelEditor({
       // A proposed deletion has no diff; the pane says what will happen instead.
       setReviewing(text === null ? null : base.saved);
       setReviewed((prev) => new Set(prev).add(path));
+      // Accepting or rejecting a proposal is the editing it asked for.
+      unlock(path);
     });
 
   const edit = (text: string) =>
@@ -254,6 +261,7 @@ export function ModelEditor({
     const path = `views/${warehouse}/${name}.yml`;
     // `saved: ""` means the file is not in the draft yet, so it reads as unsaved at once.
     setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name), origin: null } }));
+    unlock(path);
     focus(path);
     setReviewing(null);
   };
@@ -347,6 +355,7 @@ export function ModelEditor({
     setOpenPath("");
     setReviewing(null);
     setReviewed(new Set());
+    setUnlocked(new Set());
     setCheck(null);
     setNote(null);
   };
@@ -611,6 +620,13 @@ export function ModelEditor({
                         onSave={() => {
                           if (unsaved.size && !busy) void guard("write", write);
                         }}
+                        onLockedEdit={
+                          unlocked.has(openPath)
+                            ? undefined
+                            : (apply) =>
+                                // The first held key opens the question; the rest go to it.
+                                setStarting((prev) => prev ?? { path: openPath, apply })
+                        }
                       />
                     </Suspense>
                   )}
@@ -642,6 +658,26 @@ export function ModelEditor({
               </Layout.Panel>
             )}
           </Layout>
+
+        {starting && (
+          <Ask
+            title="Start editing this file?"
+            confirmLabel="Start editing"
+            primary
+            onCancel={() => setStarting(null)}
+            onConfirm={() => {
+              const { path, apply } = starting;
+              setStarting(null);
+              unlock(path);
+              apply();
+            }}
+          >
+            <p>
+              <code>{starting.path}</code> is what {label} serves. Edits show against it and stay
+              on this machine until you deploy.
+            </p>
+          </Ask>
+        )}
 
         {discarding && (
           <Ask
