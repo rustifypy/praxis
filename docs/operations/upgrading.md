@@ -12,6 +12,7 @@ startup.
 |---|---|---|
 | Model store | `skshmjn/modelstore:0.2.1` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
 | Cube | `cubejs/cube:v1.7.26` | `core/deployenv.py` → `CUBE_VERSION` |
+| Cube (Databricks) | `cubejs/cube:v1.7.26-jdk` | `core/deployenv.py` → `CUBE_JDK_IMAGE` |
 | Cube Store | `cubejs/cubestore:v1.7.26` (`-arm64v8` on arm64) | `core/deployenv.py` → `CUBESTORE_IMAGE` |
 | Sandbox | `skshmjn/praxis-sandbox:0.1.0` | `core/deployenv.py` → `SANDBOX_IMAGE` |
 
@@ -32,9 +33,7 @@ may have changed too.
 Move the pin in `core/deployenv.py`, re-download the file, `docker compose up -d`. The `model`
 volume carries over, so every ref's model survives.
 
-## The database has no migrations
+## The database
 
-`praxis.db` is created with `CREATE TABLE IF NOT EXISTS`. A release that adds a **table** works
-on an existing file. A release that adds or changes a **column** does not, and needs the file
-deleted — which also deletes the connection, chats and dashboards. Release notes say when this is
-needed. Agents are files, not rows, and are never affected.
+A portal refuses a `praxis.db` made by another schema version and prints the steps to start
+fresh. Agents are files, not rows, and are never affected.

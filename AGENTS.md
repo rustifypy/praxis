@@ -3,11 +3,11 @@
 For anyone changing the code, person or coding agent.
 
 `CONTEXT.md` is the glossary — what the domain words mean and which synonyms are wrong. Read it
-before naming anything. `docs/adr/` holds decisions a reader would otherwise try to "undo" —
-`0006` is why an **Agent** keeps its state in its folder, `0007` is why the analytics agent
-cannot start a **Run**, `0008` is why the **Canvas** stores nothing, and `0010` is why a query reads
-one **Warehouse**. This file is how the code
-fits together.
+before naming anything. The decisions a reader would otherwise try to "undo" are written where
+they apply: why an **Agent** keeps its state in its folder, why no tool starts a **Run**, why the
+**Canvas** stores nothing and why every **Phase** is a model turn are in
+`docs/architecture/agent-engine.md`; why refs are whole and why a query reads one **Warehouse**
+are in `docs/architecture/data-model.md`. This file is how the code fits together.
 
 ## Commands
 
@@ -17,7 +17,7 @@ make test                    # uv run pytest -q  — deterministic only: no cont
 make lint                    # ruff check + ruff format --check
 make fmt                     # ruff format + ruff check --fix
 
-make web-build               # build src/web/ into src/praxis/web/static/ (needs npm)
+make web-build               # build src/web/ into src/praxis/api/static/ (needs npm)
 make web                     # web-build, then serve
 make serve                   # uv run praxis — opens the portal in a browser with a token
 make docs                    # serve docs/ (MkDocs Material via uvx); make docs-build is CI's --strict check
@@ -34,7 +34,7 @@ uv run pytest -q -k dashboard
 
 **`__main__.py` is a launcher, not a passthrough.** `praxis` takes no arguments — host, port and
 `DATA_DIR` come from `.env`/settings, so `WEB_PORT=8481 uv run praxis` moves it. It cannot be
-replaced by `uvicorn praxis.web.server:app`: `web.server.TOKEN` is minted at import and the
+replaced by `uvicorn praxis.api.server:app`: `api.server.TOKEN` is minted at import and the
 launcher is the only thing that prints it, so pointing uvicorn at the app serves a portal nobody
 can authenticate against. It prints with `print(..., flush=True)` because stdout is block-buffered
 when redirected. `typer`/`rich` are deliberately absent.
@@ -72,7 +72,7 @@ runner, the deployment row and the hand-over it renders — is tier 0.
 | 1 | `modelstore/` | the model store, Cube behind it, the model it serves, and everything that generates or edits that model |
 | 1 | `sandbox/` | where the agent runs Python |
 | 2 | `llm_turn/` | everything the LLM touches: prompts, the toolsets, one turn |
-| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a Phase *is* `run_turn`, which is why there is no `run_agent` tool — see `docs/adr/0007` |
+| 3 | `agents/` | the **Agent** folder, the **Phase** contract, and one **Run**. It sits above `llm_turn/` because executing a Phase *is* `run_turn`, which is why there is no `run_agent` tool |
 | 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `agents`. May reach anything; nothing may reach it |
 
 `core.llm.build_model` and `core.events.emit` are what make the rule matter: nearly every package
@@ -105,7 +105,7 @@ it carries bytes for is in the same package for the same reason: a client at one
 model at another would describe two services where there is one.
 
 Two things at tier 0 look like they belong elsewhere and do not. **`core/boards.py`** is the
-dashboard rows: accessors over four tables `core.db.SCHEMA` already owns, plus geometry that reads
+dashboard rows: accessors over four tables `core.db.metadata` already declares, plus geometry that reads
 nothing but `Tile`. They cannot go to `api/` however much a dashboard looks like a page — the agent
 creates boards, adds tiles and saves layouts, and `llm_turn` sits below `web`. Same argument for
 `core/transcript.py`: the event log *is* the transcript, and the agent authors it. **`core/deployenv.py`**
@@ -161,7 +161,7 @@ board or Agent holding work may choose another ref (`state.gone` is the test). A
 connection and a build may still name no ref, and there blank means the default. Startup pins
 any blank chat, board or `agent.yml` to the default once (`refs.pin_blank`, `revise.pin_ref`).
 
-Do not migrate the agent to writing SQL without deciding what happens to the gate: tier 2 can check
+Do not move the agent to writing SQL without deciding what happens to the gate: tier 2 can check
 operators and granularities precisely *because* it inspects a `CubeQuery`, and none of that survives
 parsing SQL. The expressiveness gap (`CubeQuery` is `extra="forbid"`, no `ungrouped`, so a ratio or
 period-delta can't be expressed) is closed downstream — post-processing rows in the **sandbox**,
@@ -191,7 +191,7 @@ moves until it compiles. Throwaway refs (`check-…`, `probe-…`) are random, m
 (`workspace.sweep`), which keeps the newest check ref.
 
 ### Editing on a ref — `modelstore/editing/`, `llm_turn/tools/editor.py`, `api/ide/`
-Changing a model by hand on a ref, and deploying it. Read `docs/adr/0011` before adding anything
+Changing a model by hand on a ref, and deploying it. Read "Why refs are whole" in `docs/architecture/data-model.md` before adding anything
 that relates two refs: **refs are peers, deployed whole**. A ref is created as a copy of another and
 nothing relates them afterwards — no branch, no merge, no history. `main` is edited and deployed like
 any other ref and is the one that cannot be deleted. The **default ref** (`core.refs.default()`,
@@ -261,7 +261,7 @@ asks the service to kill the process *group*; it does not cancel the stream.
 
 ### Agents — `agents/`, `api/agents/`
 A sequential pipeline someone repeats, defined by a folder rather than by code, following
-*Interpretable Context Methodology* (arXiv:2603.16021). Read `docs/adr/0006` before proposing a
+*Interpretable Context Methodology* (arXiv:2603.16021). Read "The folder is the state" in `docs/architecture/agent-engine.md` before proposing a
 table for any of it: **the folder is the definition**, there is no row and no builder behind it,
 and the numbering of `phases/NN_name/` *is* the execution order — so inserting a step is renaming
 folders, which `agents/structure.py` does along with every file that names one. The root is the directory `praxis` was launched from, `AGENTS_DIR` overrides it, and it
@@ -271,7 +271,7 @@ the prose that decides a model's behaviour becomes diffable.
 Two files at every level and the same split at both: `.yml` is what the machine reads, `.md` is
 what the model reads. Every Phase is one `run_turn` with a scoped prompt and the tool **Bundles**
 it asked for, plus `write_output`, which no Bundle contains — every Phase is the same kind, and a fixed
-computation is a prepared script the turn runs (`docs/adr/0009`). A **Reference** input is inlined into
+computation is a prepared script the turn runs. A **Reference** input is inlined into
 the prompt verbatim; a **Working** input arrives as prose or as a `Profile` shape with the bytes
 in the sandbox. That is the whole of the layer distinction, and it is expressed as two path roots
 — Reference resolves against the Agent, Working against the Run.
@@ -322,7 +322,7 @@ output is declared.
 
 On screen, an Agent is two tabs over one **Canvas** (`AgentCanvas.tsx`, `@xyflow/react`, lazy):
 **Build** edits it and **Run** draws one Run over it read-only. **The canvas is a view, never a
-store** (`docs/adr/0008`): `api/agents/canvas.graph` turns `contract.load`'s answer into blocks and
+store**: `api/agents/canvas.graph` turns `contract.load`'s answer into blocks and
 connectors, positions are computed from folder order on every render, and anything the browser
 might decide for itself — which block may feed which (`feeds`), whether a connector is refused
 (`problem`), whether the order may change (`held`) — is shipped from the server, asked of the same
@@ -353,7 +353,7 @@ resolution, which checks belong to write time versus run time, `run.json`'s tran
 permits, the canvas's graph agreeing with `load`, every `revise` refusal and that comments survive,
 and every `structure` rename, rewrite and refusal. A real Run needs both services and a model, so it is verified by running one.
 
-### Web portal — `web/`, `src/web/`, `core/transcript.py`, `core/events.py`
+### Web portal — `api/`, `src/web/`, `core/transcript.py`, `core/events.py`
 `praxis` opens a browser Jupyter-style. **One flat event stream is the contract** between agent and
 browser. Two invariants: **the event log is the transcript** — `Session` provenance is rebuilt from
 it (`llm_turn.session.replay`), so nothing lives only in memory; and **tools author their own events**
@@ -390,9 +390,8 @@ chat that authors it), `/api/mcp`. A seventh prefix is a claim there is a sevent
 trying to do.
 
 `agents` carries its own chat routes rather than sharing `/api/chats`, on the `ide` precedent —
-and the agent chat's scope is `agents/<agent>/chat.json`, not a column on `chats`. There is no
-migration mechanism, so a new column would mean deleting `praxis.db` to get
-the feature.
+and the agent chat's scope is `agents/<agent>/chat.json`, not a column on `chats`, because
+everything about an Agent is its folder.
 
 Two things do not get a prefix of their own, for reasons worth keeping. `chat_management`
 shares `/api/chats` with `chat` — making and naming a chat is a different product surface from
@@ -474,7 +473,7 @@ cost a request. `api/onboarding/reachable.py` holds both reachability questions.
 
 ## Storage — one file, one schema
 
-`core.db.SCHEMA` is every table this process creates and `~/.praxis/praxis.db` holds all of them:
+`core.db.metadata` is every table this process creates and `~/.praxis/praxis.db` holds all of them:
 `chats`/`events` (the transcript), `results`, the dashboard tables, `deployment`, `warehouses`,
 `refs`, `mcp`, and LangGraph's `checkpoints`/`writes`. `core.db.connect` is the one opener, so `PRAGMA foreign_keys` can't drift.
 **The accessors live beside the schema**, one module per group: `deployment.py`, `warehouses.py`,
@@ -484,13 +483,11 @@ The file is **chmod 600** (`db.create_tables` sets it) because the `deployment` 
 secrets the hand-over is minted with; no warehouse password is in it. `DATA_DIR` scopes the whole install, warehouses
 included — a scratch dir is a scratch everything.
 
-**There is no migration mechanism, deliberately.** `CREATE TABLE IF NOT EXISTS` does not diff, so a
-new *table* appears on an existing db and a new *column* silently does not; changing a column means
-deleting the file. Affordable for one machine, the first thing to revisit if this ever runs shared.
-What there is instead is `core.db.SCHEMA_VERSION`, stamped in `PRAGMA user_version`: a file with
-tables and another version is refused, by the launcher before uvicorn starts and by
-`create_tables`, with the steps to start fresh. Bump it when a release changes a column, so the
-failure is a message at startup rather than a missing column at the first query.
+**The file carries `core.db.SCHEMA_VERSION`** in `PRAGMA user_version`. A file with tables and
+another version is refused, by the launcher before uvicorn starts and by `create_tables`, with
+the steps to start fresh. Bump it whenever a column changes: `create_all` adds a new table but
+never a new column, so the failure is a message at startup rather than a missing column at the
+first query.
 
 **A file is not a row.** An uploaded CSV, a script's chart and a file's profile live in the
 **sandbox service's** volume, one directory per chat, with no table — a row would only ever be a
@@ -498,7 +495,7 @@ stale copy of `ls`.
 
 **Everything about an Agent is the same argument, made deliberately** — its definition, its Runs,
 each Run's event log and artifacts, and the record of where a Run is paused are all files under
-`agents/`, and `SCHEMA` gains nothing. `docs/adr/0006` is why, and the one thing given up: an
+`agents/`, and `core.db.metadata` gains nothing. The one thing given up: an
 approval pause cannot be written down, so a restart mid-Phase costs that Phase.
 
 ## Conventions

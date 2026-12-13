@@ -384,7 +384,7 @@ function WarehousePage({
             <h4>{warehouse.modelled ? "Rebuild" : "Build"}</h4>
             <Info label={warehouse.modelled ? "About rebuilding" : "About building"}>
               Every stage from scratch: read the warehouse, emit one cube per table, then
-              descriptions and views if you ask for them. It is saved to the ref you choose as one
+              descriptions and views if you ask for them. It is deployed to the ref you choose as one
               new revision, replacing this warehouse's files there and nothing else. There is no
               history to restore from, so hand edits you want to keep belong on another ref.
             </Info>
@@ -435,7 +435,7 @@ function WarehousePage({
           }}
         >
           <p>
-            This warehouse's files on the ref you pick are rewritten in one save, from the
+            This warehouse's files on the ref you pick are rewritten in one deploy, from the
             warehouse as it is now; no other warehouse's files are touched. Its views and
             descriptions are regenerated, so anything hand-written there is replaced, and there is
             no history to bring it back from.

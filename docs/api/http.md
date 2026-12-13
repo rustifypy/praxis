@@ -45,7 +45,7 @@ is missing from this page.
 
 Every ref is edited and deployed the same way, `main` included. A ref is deployed whole: its draft is
 compiled on a throwaway `check-…` ref, checked against saved queries, then stored as one new
-revision. Throwaway `check-…`/`probe-…` refs are never listed, and every route answers 404 for one.
+revision. Throwaway `check-…`/`probe-…` refs are never listed, and every route but the rejected-build view answers 404 for one.
 
 Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `rejected` → 400,
 `store` → 502, `stale` → 409, `changed` → 409. Three more statuses the editor reads:
@@ -60,10 +60,10 @@ Workspace refusals map to: `ref` → 404, `path` → 400, `missing` → 404, `re
 |---|---|---|
 | GET | `/api/ide/model` | The compiled model on `?ref=` (blank means the default ref). 200 with `serving: false` when Cube is down |
 | GET | `/api/ide/model/summary` | One line per entity on the default ref |
-| GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, the `warehouses` whose folders it holds, its `stray` paths (model files outside every warehouse's folders, which Cube still compiles), and what `uses` it (chats, boards, editor chats). `rejected` lists the check refs a build kept |
+| GET | `/api/ide/refs` | `{default, max_refs, refs, rejected}`. Each ref carries `label`, `description`, `created_from`, `rev`, whether its draft is `dirty`, the `warehouses` whose folders it holds, its `stray` paths (model files outside every warehouse's folders, which Cube still compiles), and what `uses` it (boards and Agents by name, counts of chats and editor chats). `rejected` lists the check refs a build kept |
 | POST | `/api/ide/refs` | Create a ref as a copy. Body `{name, label, description, from, selection, warehouses, entities}`; `from` blank copies the default. `selection` is `everything` (the default), `warehouses` (each listed key's folders) or `entities` (the listed cubes and views of one warehouse, refused unless everything they name is listed too). 400 for a bad or taken name, 409 past `max_refs` or while a warehouse is being removed, 410 when `from` is gone |
 | GET | `/api/ide/refs/{ref}/selectable` | What a new ref may copy from this one, by warehouse: each entity's `name`, `kind` and `needs`, every entity it names transitively. 410 for a ref the store no longer has |
-| DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. `uses` names the `boards` and `agents` made on it and counts its `chats` and `editor_chats`. With it, deletes the ref, its draft and its editor chats; its chats, boards and Agents keep naming it and ask for another ref when opened. 409 for `main`, the default, or a ref a build is writing |
+| DELETE | `/api/ide/refs/{ref}` | Without `?confirm=true`, answers what uses the ref and deletes nothing. `uses` names the `boards` and `agents` made on it and counts its `chats` and `editor_chats`. With it, deletes the ref, its draft and its editor chats; its chats, boards and Agents keep naming it and ask for another ref when opened, and its MCP connection is revoked. 409 for `main`, the default, or a ref a build is writing |
 | POST | `/api/ide/refs/{ref}/default` | Make the ref the default — what new chats, boards and Agents start on. Answers `{moved, default}`; nothing already made moves. 409 for a ref that does not compile |
 | POST | `/api/ide/refs/{ref}/deploy` | **Deploy**: compile the whole draft, check saved queries, store it as one revision, served from the next query. Body `{force}`. 200 with `ok: false` when Cube rejects it or it breaks saved queries; `force` deploys past the latter |
 | GET | `/api/ide/refs/{ref}/rejected` | A model a build could not install, kept read-only at its `check-…` ref: its files and Cube's error. 404 for any other ref |

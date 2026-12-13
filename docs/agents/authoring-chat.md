@@ -51,4 +51,4 @@ it to git. Note that the repository's `.gitignore` ignores `/agents/*`, so keep 
 versioned in their own repository, or point `AGENTS_DIR` at one.
 
 The question-answering chat **cannot** start a run; see
-[decision 0007](../adr/0007-the-analytics-agent-cannot-run-an-agent.md).
+[the Agent engine](../architecture/agent-engine.md#no-tool-starts-a-run).

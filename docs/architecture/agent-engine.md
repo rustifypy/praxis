@@ -74,7 +74,7 @@ replace data with a transcription.
 ## Editing from the canvas
 
 The canvas is a view of the folder and stores nothing
-([decision 0008](../adr/0008-the-canvas-is-a-view-of-the-folder.md)). `api/agents/canvas.graph`
+([why](#the-canvas-stores-nothing)). `api/agents/canvas.graph`
 draws it from `contract.load` and ships every rule the browser would otherwise guess: `feeds`
 (which blocks a Phase may connect to, asked of `contract.may_read`), `problem` on each input
 (asked of `contract.working_problem`, the same check `load` refuses with), and `held` (why the
@@ -101,6 +101,62 @@ told after each write whether the Agent still runs. Two modules make the canvas'
 `structure.propose` is what the confirm sheet shows; `structure.apply` proposes again under the
 runner's lock and applies exactly that. A paused run blocks it because `state.begin` fixed the
 run's Phase list by folder name and `runner.advance` finds the next Phase by it.
+
+## Why it is built this way
+
+### The folder is the state
+
+Every other stateful thing in the portal is a row. An **Agent** is not: its definition, its
+**Runs**, each Run's event log and artifacts, and where a Run is paused are plain files under
+`agents/` in the directory `praxis` was launched from, or `AGENTS_DIR`. `core.db.metadata`
+declares none of it.
+
+The design follows *Interpretable Context Methodology* (arXiv:2603.16021): for sequential,
+human-reviewed work the filesystem does what a framework would do in code. Folder numbering is
+the execution order, one Phase's `output/` is the next Phase's input, and a Run's state is what is
+on disk. A row would be a second source of truth that can disagree with the files, and it would
+take away what the files are for — copy an Agent to hand it over, `ls` a Run to see what it made,
+`git diff` a prompt to see what changed about the pipeline. Not `DATA_DIR`: an Agent beside the
+code is an Agent in git.
+
+Three things follow. `run_turn` takes its sink, so a Run writes its own `events.jsonl` through the
+same loop a chat uses. A Phase's query writes a CSV into `output/` (`extract`) rather than a
+`results` row, because that file *is* the handoff. And the agent chat's binding is
+`agents/<agent>/chat.json`, part of the Agent's state like everything else about it.
+
+What is given up: a Run is only as durable as its files. An **approval** waits on an in-memory
+queue inside a Phase and cannot be written down, so a restart while a script waits fails that
+Phase. A **Gate**, between Phases, survives anything.
+
+### No tool starts a Run
+
+There is no `run_agent` in `llm_turn/tools/`. Running a Phase *is* `run_turn`, so the runner sits
+above `llm_turn/`, and a tool that started a Run would import upward — what `test_layering`
+refuses. Handing the runner to the tool as a callback would pass the static check and hide the
+cycle from it, which is worse. A Run starts from the Agents page or from the agent chat, which is
+built one tier up and is where someone is already talking about the Agent.
+
+### The canvas stores nothing
+
+Every position is computed from the folder each time it is drawn; nothing about the canvas is
+saved. A stored position would be a second statement of the order the folder numbers already
+give, and the first time a block moved without a rename, the picture and the Run would disagree.
+So the canvas only asks: a drag asks `agents/structure.py` to renumber folders (after a confirm
+sheet built by the same function that applies it), a connector asks `agents/revise.py` to edit
+`inputs:`, and the order is refused while a Run is going or paused, because `state.begin` fixed
+that Run's Phase list by folder name. What is given up: free arrangement, parallel branches and
+notes pinned to a block — the first two would draw an Agent that runs differently, and notes
+belong in `CONTEXT.md`, where the model reads them too.
+
+### Every Phase is a model turn
+
+There is one kind of Phase: one `run_turn` on its `CONTEXT.md`. Fixed work is a **prepared
+script** under `scripts:` that the prose tells the model to run with `run_prepared`. A second,
+model-free "script Phase" would overlap with a prepared script that already runs unchanged without
+approval, could not adapt when a brief asks for a different cut, and would give the runner a second
+path and failure mode. What is given up: pure computation still costs one model call, and its
+determinism rests on the prose and on `Session.prepared` matching the script's whole text. Any
+departure from the prepared script is flagged on the Run page and asks for approval.
 
 ## Tests
 

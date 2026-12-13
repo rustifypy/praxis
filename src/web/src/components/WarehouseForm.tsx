@@ -616,8 +616,8 @@ export function WarehouseForm({
     <div className="conn-form">
       <p className="drawer-blurb">
         {editing
-          ? "Leave a box empty to keep what is stored. A deployment's settings are fixed when it is created, so this takes effect once you re-run it from a freshly downloaded file."
-          : "Stored in praxis.db, which is owner-readable only, and written into the file you run the deployment with. Nothing is contacted yet."}
+          ? "Leave a box empty to keep what is stored. The running deployment keeps its settings until you change the lines this lists in its file and bring it up again."
+          : "Its settings are kept in praxis.db, owner-readable only; passwords and keys are written once into the file you run the deployment with and never kept. Nothing is contacted yet."}
       </p>
 
       {!editing && (

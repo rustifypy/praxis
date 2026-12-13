@@ -6,9 +6,8 @@ on top is a session lifecycle, an identity map and lazy relationships, and the a
 here are all "by id" or "the children of one parent", so it would buy traversal that async
 SQLAlchemy then makes you annotate anyway.
 
-`create_all` does not diff: a new table appears on an existing file and a new *column* silently
-does not. There is no migration mechanism and deliberately so — this runs on one machine for one
-person, and recreating the file is cheaper than a chain nobody else will ever run.
+The file is stamped with `SCHEMA_VERSION`, and a file with another version is refused at startup
+rather than half-working: `create_all` adds a new table but never a new column.
 """
 
 import json
@@ -222,27 +221,22 @@ warehouses = Table(
 
 # --- the version -------------------------------------------------------------
 
-# Bumped by any change to the tables above. There is no migration, so a file made by another
-# version is refused at startup rather than half-working: `create_all` adds a new table and
-# silently never a new column. Recorded in `PRAGMA user_version`.
-SCHEMA_VERSION = 4
+# Bumped by any change to the tables above, so a file made by another version is refused at
+# startup. Recorded in `PRAGMA user_version`.
+SCHEMA_VERSION = 1
 
 
 class StaleDatabase(RuntimeError):
-    """The database was made by another version of praxis, and nothing here migrates it."""
+    """The database was made by another version of praxis."""
 
 
 def stale_message(path: Path, found: int) -> str:
     drafts = path.parent / "drafts"
     return (
         f"{path} was made by another version of praxis (schema {found}, this one is "
-        f"{SCHEMA_VERSION}), and nothing migrates it. To start again:\n"
-        f"  1. stop praxis, then delete {path}, {path}-wal, {path}-shm and {drafts}/;\n"
-        "  2. run `docker compose down -v` on the semantic deployment and bring it up again on "
-        "the model store image the new hand-over names;\n"
-        "  3. start praxis, re-download and re-run both hand-overs (new secrets are minted), and "
-        "reconfigure every MCP client;\n"
-        "  4. re-author any Agent's prepared queries against the rebuilt model."
+        f"{SCHEMA_VERSION}). To start again: stop praxis, delete {path}, {path}-wal, "
+        f"{path}-shm and {drafts}/, start praxis, then re-download and re-run both hand-overs "
+        "(new secrets are minted) and reconfigure every MCP client."
     )
 
 

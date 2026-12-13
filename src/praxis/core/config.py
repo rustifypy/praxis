@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     # Relative on purpose, and deliberately not under `data_dir`: an Agent beside the code is an
     # Agent in git, which is what makes the prose deciding a model's behaviour diffable. The cost
     # is that Agents are found relative to where `praxis` was launched — set an absolute path here
-    # to pin them. See `docs/adr/0006`.
+    # to pin them.
     agents_dir: str = "agents"
 
     web_host: str = "127.0.0.1"

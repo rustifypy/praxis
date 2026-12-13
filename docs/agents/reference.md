@@ -8,6 +8,7 @@ setting that silently stops existing — `revieW: none` must not quietly remove 
 ```yaml
 title: Weekly Sales Digest
 description: Week-over-week sales and revenue movements by region and category.
+ref: main
 ```
 
 ### `title`
@@ -47,7 +48,7 @@ scripts: [forecast.py]              # needs the python bundle
 Every Phase is **one model turn**. The model gets the Phase's `CONTEXT.md` as instructions,
 its inputs, its prepared work, and the tools its bundles give it, and it must write every declared
 output. Fixed work that needs no judgement is a [prepared script](#scripts) the Phase's
-`CONTEXT.md` says to run — see [docs/adr/0009](../adr/0009-every-phase-is-a-model-turn.md).
+`CONTEXT.md` says to run — see [every Phase is a model turn](../architecture/agent-engine.md#every-phase-is-a-model-turn).
 
 ### `review`
 

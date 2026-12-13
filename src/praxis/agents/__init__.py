@@ -1,6 +1,7 @@
 """An Agent: a sequential pipeline defined by a folder, and one Run of it.
 
-Read this before anything else here, and `docs/adr/0006` before proposing a table for any of it.
+Read this before anything else here, and "The folder is the state" in
+`docs/architecture/agent-engine.md` before proposing a table for any of it.
 `CONTEXT.md` has the vocabulary — Agent, Phase, Run, Gate, Brief, Reference, Working, Bundle,
 Stale — and every one of those words was chosen because the obvious one was already taken.
 

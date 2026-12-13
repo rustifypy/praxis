@@ -43,6 +43,7 @@ agents/sales-digest/
 ```yaml
 title: Weekly Sales Digest
 description: Produces a weekly sales digest with week-over-week sales and revenue movements by region and category.
+ref: main
 ```
 
 ## 01_pull — get the data

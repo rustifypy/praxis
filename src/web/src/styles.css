@@ -4075,46 +4075,6 @@ a.btn {
   padding-left: var(--space-5);
 }
 
-/* ---------- collapsible sections ---------- */
-
-.group-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  grid-column: 1;
-  grid-row: 1;
-  padding: var(--space-05) var(--space-1) var(--space-05) 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  cursor: pointer;
-  color: inherit;
-}
-
-.group-toggle:hover .group-caret {
-  color: var(--ink);
-}
-
-.group-caret {
-  flex: none;
-  color: var(--faint);
-  transition: transform var(--motion-fast) ease;
-}
-
-.group.open .group-caret {
-  transform: rotate(90deg);
-}
-
-/* A shut section's bottom margin would leave it floating above an empty gap. */
-.group:not(.open) {
-  margin-bottom: var(--space-2);
-}
-
-.group:not(.open) .group-head {
-  margin-bottom: 0;
-  padding-bottom: var(--space-1);
-}
-
 .dash-select {
   color: var(--muted);
   cursor: pointer;

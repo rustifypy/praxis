@@ -4,11 +4,11 @@ Its own agent and not a mode of the query one, on the same argument `build_edito
 they share no tools. The query agent answers questions about a database; this one writes markdown
 and YAML into a folder. A single prompt covering both would be two prompts with a conditional.
 
-**The chat's scope lives in the folder,** as `agents/<agent>/chat.json`. Not a column on `chats`:
-there is no migration mechanism here, so a new column would cost every existing user their
-database to gain this feature — `docs/adr/0006`. The consequence is that finding which Agent a chat
-belongs to is a scan of the agent folders rather than a lookup. With the number of Agents one person
-keeps, that is cheaper than the migration would be.
+**The chat's scope lives in the folder,** as `agents/<agent>/chat.json`, not a column on `chats`:
+everything about an Agent is its folder (see "The folder is the state" in
+`docs/architecture/agent-engine.md`). The consequence is that finding which Agent a chat belongs to
+is a scan of the agent folders rather than a lookup — cheap at the number of Agents one person
+keeps.
 """
 
 import json

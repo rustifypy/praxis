@@ -12,7 +12,7 @@ write.
 
 | Problem | Fix |
 |---|---|
-| `agent.yml` missing, not a mapping, or with an unknown field | Only `title` and `description` are allowed |
+| `agent.yml` missing, not a mapping, or with an unknown field | Only `title`, `description` and `ref` are allowed, and `ref` is required |
 | `phases/` holds no `NN_name` folders | Add a Phase |
 | A `phase.yml` field is unknown or has a wrong value | See [phase.yml reference](reference.md) |
 | A Phase with no or empty `CONTEXT.md` | Write its instructions |

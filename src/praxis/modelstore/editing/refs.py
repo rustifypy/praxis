@@ -2,7 +2,7 @@
 
 A ref is an independent model, deployed whole. The same deploy replaces it whether a person
 deployed an edit, a build installed a model, or a new ref was made from another; there is no
-branch, no merge and no history (docs/adr/0011).
+branch, no merge and no history.
 
 `deploy` is five steps, always in this order:
 

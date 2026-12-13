@@ -43,8 +43,7 @@ async def load() -> dict[str, Access]:
     """Every connection by ref, creating the default's with a fresh token if this install has
     none.
 
-    Callers must run after `db.create_tables()`, which is what creates the table — there is no
-    migration mechanism, so this cannot create it lazily and be sure of the schema.
+    Callers must run after `db.create_tables()`, which is what creates the table.
     """
     async with connect(settings.db_path) as db:
         found = await db.execute(select(row.c.ref, row.c.enabled, row.c.token))

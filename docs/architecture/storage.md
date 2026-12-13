@@ -24,11 +24,10 @@ name is, in `warehouses.secrets`.
 **Accessors live beside the schema**, one module per group. A module belongs in `core` when it
 needs nothing from above, and a table's accessors never do.
 
-## No migrations, deliberately
+## The schema version
 
-`create_all` does not diff. A new table appears on an existing database; a new column silently does not, and changing one means deleting the file. Affordable for one machine,
-and the first thing to revisit if this ever runs shared. It is also why the agent chat's binding
-is `agents/<agent>/chat.json`, not a column on `chats`.
+The file is stamped with `core.db.SCHEMA_VERSION`; one made by another version is refused at
+startup with the steps to start fresh.
 
 ## A file is not a row
 
@@ -36,7 +35,7 @@ An uploaded CSV, a script's chart and a file's profile live in the **sandbox ser
 one directory per chat, with no table — a row would only ever be a stale copy of `ls`.
 
 Everything about an Agent — definition, runs, event logs, artifacts, Gate state — is files under
-`AGENTS_DIR`. See [decision 0006](../adr/0006-an-agent-keeps-its-state-in-its-folder.md).
+`AGENTS_DIR`. See [the Agent engine](agent-engine.md#the-folder-is-the-state).
 
 ## Elsewhere in `DATA_DIR`
 

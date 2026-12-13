@@ -4,8 +4,8 @@ Step 2 of 5 — setup step 1, **Your warehouse**. At the end of it, the portal h
 warehouse's settings stored under a key. Nothing has contacted the warehouse yet.
 { .ax-step }
 
-The form says: *"Stored in praxis.db, which is owner-readable only, and written into the file you run
-the deployment with. Nothing is contacted yet."*
+The form says: *"Its settings are kept in praxis.db, owner-readable only; passwords and keys are
+written once into the file you run the deployment with and never kept. Nothing is contacted yet."*
 
 
 <div class="ui">

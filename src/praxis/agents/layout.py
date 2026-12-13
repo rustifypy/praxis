@@ -1,6 +1,6 @@
 """Every path an Agent has, and the only place that joins path components.
 
-One module rather than paths spelled at each call site, for the reason `core.db.SCHEMA` is one
+One module rather than paths spelled at each call site, for the reason `core.db.metadata` is one
 module: these names are a format somebody else's folder is already in. An Agent copied from another
 machine has to be readable here, and a Run written by an older build has to be readable by a newer
 one, so the strings below are the compatibility surface and changing one breaks someone's folder.
@@ -22,8 +22,8 @@ CONFIG = "_config"
 REFERENCES = "references"
 # A Phase's prepared Cube queries, one `<name>.json` each.
 QUERIES = "queries"
-# The agent chat's id. In the folder and not on `chats`, because there is no migration mechanism
-# and a new column would cost every existing user their database — see `docs/adr/0006`.
+# The agent chat's id. In the folder and not on `chats`, because everything about an Agent is its
+# folder.
 CHAT_JSON = "chat.json"
 # One Run at a time per Agent. Held here rather than by `core.jobs`, whose lock is machine-wide and
 # would let a long Run block a model rebuild.

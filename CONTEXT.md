@@ -1,7 +1,7 @@
 # Praxis
 
-The portal answers questions about one connected database through a semantic layer it does not
-run. Everything it queries, or stores a model in, sits behind an address someone else started.
+The portal answers questions about a deployment's warehouses through a semantic layer it does
+not run. Everything it queries, or stores a model in, sits behind an address someone else started.
 
 This is the glossary. Implementation guidance lives in `AGENTS.md`; nothing here should describe
 how anything works.
@@ -116,7 +116,7 @@ _Avoid_: main — main is a ref, and the default may be another; production, liv
 **Throwaway ref**:
 A `check-…` or `probe-…` **Ref** praxis makes underneath something else and sweeps: a Deploy
 compiles a draft on a `check-` ref before storing it, and `read` probes the warehouse on a
-`probe-` one. Never listed, never named by a person, and every route answers 404 for one. A
+`probe-` one. Never listed, never named by a person, and every route but the rejected-build view answers 404 for one. A
 build Cube refuses keeps its `check-` ref so the rejected model can be read.
 _Avoid_: candidate, preview — each names only one of its two uses
 
@@ -178,7 +178,7 @@ to mean one size of thing is.
 **Phase**:
 One step of an **Agent**, and one numbered folder in it: one model turn with a scoped prompt and
 toolset. Work that never changes is a prepared script the turn runs as written; there is no
-second kind of Phase (`docs/adr/0009`).
+second kind of Phase.
 _Avoid_: stage — `modelgen` has four and `workspace.stage` is a function; step — those are
 `modelgen`'s step rows; node, task
 

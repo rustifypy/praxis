@@ -182,7 +182,7 @@ async def approve_script(agent: str, run_id: str, body: dict, request: Request) 
     """Answer the approval a Phase's script is waiting on.
 
     The Run blocks until this arrives — the queue is in memory inside the Phase, so an answer that
-    never comes costs that Phase and not the Run's record. See `docs/adr/0006`.
+    never comes costs that Phase and not the Run's record.
     """
     queue = request.app.state.approvals.get(f"{agent}/{run_id}")
     if queue is None:

@@ -26,7 +26,7 @@ flowchart LR
 | Python 3.12+ and [uv](https://docs.astral.sh/uv/) | the portal |
 | Node.js 22 and npm | building the browser app |
 | Docker with Compose | the two services the portal talks to |
-| An Azure OpenAI deployment, API version `2025-03-01-preview` or later | every agent |
+| An API key for a supported model provider (Azure OpenAI needs API version `2025-03-01-preview` or later) | every agent |
 | A warehouse Docker can reach, and a user that can read it | Cube connects to it; the portal never does |
 
 Steps 2 to 4 happen on the portal's setup screen, **Set up your data**, whose four numbered steps

@@ -65,7 +65,7 @@ The portal must be running for the tools to answer.
 
 The MCP token is separate from the portal's browser token and **survives restarts**. **Rotate**
 (type `rotate`) makes a new one and breaks every configuration already pasted anywhere until each
-is updated. Switching MCP off makes the endpoint answer 404.
+is updated. A switched-off connection's token gets 401; with every connection off, the endpoint answers 404.
 
 ## One connection per ref
 

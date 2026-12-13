@@ -13,7 +13,7 @@ and hyphens — because it appears in URLs and in `ls`.
 
 ```
 agents/sales-digest/
-  agent.yml                title and description
+  agent.yml                title, description and ref
   CONTEXT.md               what this Agent is for, and how its Phases fit
   _config/                 reference material every run shares
     voice.md

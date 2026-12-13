@@ -3,7 +3,7 @@
 **This is the one toolset not in `llm_turn/tools/`,** and the reason is a tier. Every tool here has
 to reach `contract` to say whether what it just wrote is an Agent that can run, and `contract` lives
 in this package — above `llm_turn/`. Moving it down would split `agents/` in two so that a
-tier-2 tool could name half of it, which is the arrangement `docs/adr/0007` rejected. So the
+tier-2 tool could name half of it, which is the cycle `test_layering` refuses. So the
 exception is deliberate and this docstring is where it is written down.
 
 The tools are file tools, not builders. There is no `create_phase(name, kind, tools)`: an Agent is

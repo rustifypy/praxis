@@ -1,6 +1,6 @@
-# Two questions, not one probe — see docs/adr/0001-reachability-is-two-questions.md before
-# merging them. None of these catches a wrong warehouse password; the `read` stage is the first
-# thing that connects to the database.
+# Two questions, not one probe: the semantic layer and the sandbox fail differently, and one
+# answer for both would hide which. None of these catches a wrong warehouse password; the `read`
+# stage is the first thing that connects to the database.
 #
 # Here and not split across `modelstore/` and `sandbox/`, though it asks about both: it speaks
 # HTTP itself rather than borrowing either client, because it is asked about an address that is

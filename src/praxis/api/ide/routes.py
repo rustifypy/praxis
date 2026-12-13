@@ -7,7 +7,7 @@ a path is not a model file, a delete names nothing, the ref moved under the draf
 is deploying it, or the store is unreachable.
 
 There is no diff, merge or commit: a ref is an independent model, edited directly and deployed
-whole (docs/adr/0011). The ref routes are not jobs, so they do not wait for one.
+whole. The ref routes are not jobs, so they do not wait for one.
 """
 
 from dataclasses import asdict

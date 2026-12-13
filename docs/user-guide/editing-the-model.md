@@ -7,8 +7,8 @@ folder.
 The model can have several **refs** — whole, independent copies of it, each compiled and served
 by Cube on its own. `main` is the first; make others for a different audience or to try a change
 without touching what everyone reads. **Every ref is edited and deployed the same way, `main`
-included.** The **default** ref (marked *default* in the picker) is what chats, dashboards,
-Agent Runs and model builds use when they name none.
+included.** The **default** ref (marked *default* in the picker) is what new chats, dashboards
+and Agents start on, and what a build or an MCP connection uses when it names none.
 
 <div class="ui">
 --8<-- "docs/.snippets/ui-data.html"
@@ -67,7 +67,7 @@ the default…** from the picker changes only what new ones start on; nothing al
 - **Cubes are append-only.** Add members and descriptions; do not rename or remove. Dashboards
   and saved queries depend on the names.
 - **Views can be changed freely.**
-- Files must be `cubes/*.yml` or `views/*.yml`. Cube compiles every YAML under the model, and one
+- Files must be `cubes/<key>/*.yml` or `views/<key>/*.yml`. Cube compiles every YAML under the model, and one
   stray file elsewhere would take it to zero cubes.
 - A multi-column `sql:` expression needs `{CUBE}.` before each column, or it fails with an
   ambiguous-column error once a join is involved.
@@ -108,10 +108,10 @@ named in a banner above the files. **Validate** says why.
 
 ## Rebuild from scratch
 
-**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, and deploys the
-result to the **default** ref. It asks you to type `rebuild`, then confirms once more, because
-**every file on the default ref is replaced — hand edits included — and there is no history to
-restore them from**. Nothing stops being served while it runs: the new model is compiled on a
+**Setup → Warehouses →** a warehouse **→ … → Rebuild its model** runs the build again from a fresh table selection, on the ref you
+pick (the default unless you choose another). It asks you to type `rebuild`, because **that
+warehouse's files on that ref are replaced — hand edits included — and there is no history to
+restore them from**; other warehouses' files are untouched. Nothing stops being served while it runs: the new model is compiled on a
 throwaway ref first and deployed only if Cube accepts it. If Cube refuses it, the picker lists it
 under **Builds Cube refused**, read-only, with Cube's error. To keep hand edits, copy the ref
 before rebuilding.
