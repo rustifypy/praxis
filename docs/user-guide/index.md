@@ -32,7 +32,9 @@ The rail on the left has the three things you do with your data, and **Setup** a
 </div>
 <p class="ui-caption">The rail on the left switches mode. Chat keeps its list of chats beside it, and Setup its list of sections; Boards and Agents open on a grid of cards.</p>
 
-`Cmd/Ctrl + K` starts a new chat from anywhere.
+**New chat** (or `Cmd/Ctrl + K` from anywhere) asks which ref the chat asks, and shows what that
+ref holds — its warehouses, cubes and views — before the chat starts. The chat stays on that ref,
+and its header counts are that ref's.
 
 | | Page | |
 |---|---|---|

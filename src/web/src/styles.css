@@ -6773,3 +6773,42 @@ a.btn {
   min-width: 0;
   overflow-x: auto;
 }
+
+/* ---------- New chat ----------
+   What the chosen ref holds, as three counts side by side: the choice is made knowing them. */
+.chat-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.chat-facts > div {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.chat-facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.chat-facts dd {
+  margin: var(--space-1) 0 0;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-facts-names {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

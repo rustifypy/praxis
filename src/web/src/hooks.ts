@@ -1,6 +1,8 @@
 import type { RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import * as refsApi from "./refs";
+
 /** Milliseconds since `since`, ticking while `active`. Drives the live timers. */
 export function useElapsed(since: number | undefined, active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -123,4 +125,45 @@ export function useWidth<T extends HTMLElement>(
     return () => observer.disconnect();
   }, [node, fallback]);
   return [setNode, width];
+}
+
+/**
+ * What one ref holds: its warehouses (from the refs list) and what Cube serves on it. Blank means
+ * the default. An answer for a ref no longer asked about is dropped, so switching refs never
+ * shows the last one's counts. Shared by the New chat dialog and the chat header, so the two
+ * cannot disagree about one ref.
+ */
+export function useRefFacts(ref: string | null) {
+  const [refs, setRefs] = useState<refsApi.Refs | null>(null);
+  const [counts, setCounts] = useState<refsApi.ModelCounts | null>(null);
+  const [unserved, setUnserved] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    refsApi
+      .refs()
+      .then(setRefs)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  const name = ref === null ? "" : ref || refs?.default || "";
+  useEffect(() => {
+    if (!name) return;
+    let current = true;
+    setCounts(null);
+    setUnserved("");
+    refsApi
+      .model(name)
+      .then((found) => {
+        if (!current) return;
+        if (found.counts) setCounts(found.counts);
+        else setUnserved(found.error || "Cube is not answering");
+      })
+      .catch((e: Error) => current && setUnserved(e.message));
+    return () => {
+      current = false;
+    };
+  }, [name]);
+
+  return { refs, info: refs?.refs.find((r) => r.name === name), counts, unserved, error };
 }

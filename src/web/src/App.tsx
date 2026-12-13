@@ -7,6 +7,7 @@ import { ChatPanel, useTurn } from "./components/ChatPanel";
 import type { ComposerHandle } from "./components/Composer";
 import { DashboardGrid } from "./components/DashboardGrid";
 import { NameDialog } from "./components/NameDialog";
+import { NewChatDialog } from "./components/NewChatDialog";
 import { AgentGrid, folderName } from "./components/AgentGrid";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
@@ -261,11 +262,20 @@ export default function App() {
   );
   const owes = owed(source, job);
 
-  const create = useCallback(() => {
-    setActiveId(null);
-    reset();
-    window.location.hash = "";
-  }, [reset]);
+  // New chat asks which ref first, showing what each holds; the chat is made on its first
+  // question, on the ref chosen here.
+  const [startingChat, setStartingChat] = useState(false);
+  const create = useCallback(() => setStartingChat(true), []);
+  const start = useCallback(
+    (ref: string) => {
+      setStartingChat(false);
+      setNewRef(ref);
+      setActiveId(null);
+      reset();
+      window.location.hash = "";
+    },
+    [reset],
+  );
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -366,6 +376,10 @@ export default function App() {
           onSelect={(next) => showSetup(next)}
         />
       ) : null}
+
+      {startingChat && (
+        <NewChatDialog onCancel={() => setStartingChat(false)} onStart={start} />
+      )}
 
       <Suspense fallback={null}>
         {drawer !== null && (
