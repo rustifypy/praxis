@@ -27,7 +27,8 @@ export interface Chat {
   title: string;
   /** 'question' or 'model' — which agent this chat runs. */
   kind: string;
-  /** The model ref a 'model' chat edits. Empty on a question chat, which always reads main. */
+  /** The ref it reads: the one a 'model' chat edits, or the one a question chat asks, `""`
+   *  following the default. A question chat's is fixed once something has been asked. */
   ref: string;
   created_at: number;
   updated_at: number;
@@ -87,6 +88,15 @@ export interface ToolEnd {
   hits?: number;
   /** What a dashboard tool did, in a few words; they may not put state in an event. */
   note?: string;
+  /** A query filtered by an earlier result's values, to answer across two warehouses. */
+  lookup?: {
+    result_id: string;
+    column: string;
+    member: string;
+    values: number;
+    across?: string[];
+    confirmed?: boolean;
+  };
   /** Workspace paths a script wrote or changed, from `run_python`. */
   wrote?: string[];
   /** What a script printed, trimmed. The whole of it is in the workspace log. */
@@ -102,8 +112,8 @@ export type Item =
   | {
       kind: "tool";
       tool: string;
-      /** Pairs this step with its `tool_end`, `output` and `approval`; absent on old transcripts. */
-      call?: string;
+      /** Pairs this step with its `tool_end`, `output` and `approval`. */
+      call: string;
       label: string;
       query?: unknown;
       end?: ToolEnd;
@@ -115,6 +125,9 @@ export type Item =
       script?: string;
       /** Waiting on a click. Not derived from `script`: "always" approves with no event. */
       awaiting?: boolean;
+      /** What a step other than a script asks, such as whether two warehouses' columns are one
+       *  key. Live only, like `script`. */
+      question?: string;
     }
   /** `rows` is the head the event carried; `rowCount` is the true total, fetched via `resultId`. */
   | {
@@ -136,6 +149,10 @@ export type Item =
 
 /** `desktop` and `cli` are built from the address the server binds, not the browser's. */
 export interface McpAccess {
+  /** The ref this connection reads; `""` follows the default. */
+  ref: string;
+  /** Every ref that has a connection, and whether each is on. */
+  connections: { ref: string; enabled: boolean }[];
   enabled: boolean;
   token: string;
   url: string;
@@ -147,6 +164,8 @@ export interface McpAccess {
 export interface DashboardRow {
   id: string;
   title: string;
+  /** The ref its tiles are asked of; `""` follows the default. */
+  ref: string;
   tiles: number;
   /** What the board shows, which is what tells one card from another. */
   tile_titles: string[];
@@ -203,6 +222,7 @@ export interface LayoutItem {
 export interface DashboardDetail {
   id: string;
   title: string;
+  ref: string;
   tiles: TileRow[];
   layout: { columns: number; items: LayoutItem[] };
   /** From `layout.MAX_COLUMNS`. */
@@ -217,6 +237,8 @@ export interface DashboardDetail {
   } | null;
   /** Keyed by tile id: an unrefreshed dashboard has every tile and no results. */
   results: Record<string, TileResultRow>;
+  /** Its ref was deleted: it opens with its last rows, and refreshes nothing until moved. */
+  ref_gone: boolean;
   /** Tiles that no longer compile. `available: false` means unchecked, not unbroken. */
   checks: { available: boolean; reason: string; broken: { tile_id: string; title: string; errors: string[] }[] };
 }
@@ -244,6 +266,8 @@ export interface AgentSummary {
   name: string;
   title: string;
   description: string;
+  /** The ref it was made on, from agent.yml. */
+  ref: string;
   phases: string[];
   ok: boolean;
   errors: string[];

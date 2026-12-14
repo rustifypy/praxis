@@ -18,6 +18,7 @@ are now. An Agent edited mid-Run must not change what this Run is.
 
 import asyncio
 import contextlib
+import json
 import os
 import time
 import uuid
@@ -32,6 +33,7 @@ from ..core.events import Event
 from ..core.filelock import try_lock
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog
+from ..llm_turn.prompts import keys_in, warehouses_section
 from ..llm_turn.session import Session
 from ..llm_turn.turn import Sink, run_turn
 from ..modelstore.client import open_store
@@ -93,6 +95,48 @@ def agents() -> list[str]:
     return sorted(found)
 
 
+def naming(ref: str) -> list[str]:
+    """The Agents whose `agent.yml` names this ref, for what deleting it would leave behind: they
+    are listed and never edited, and `validate_agent` refuses each until it names another."""
+    return [
+        name
+        for name in agents()
+        if (agent := contract.load(layout.agent_dir(root(), name))[0]) and agent.spec.ref == ref
+    ]
+
+
+def prepared_queries(refs: list[str] | None = None) -> list[dict]:
+    """Every Agent's prepared queries, in the shape `modelstore.editing.impact` reads, so a model
+    change can say which Agent it breaks the way it says which tile. The one listing of them.
+
+    Read off the folders each time: an Agent is files, and a query edited a moment ago is the one
+    a Run will send. An Agent that does not load lists what parses; a query that is not JSON is
+    the contract's refusal to make, not this one's. With `refs`, only Agents whose `agent.yml`
+    names one of them; each entry carries its `ref`.
+    """
+    found = []
+    for name in agents():
+        agent, _ = contract.load(layout.agent_dir(root(), name))
+        if agent is None or (refs is not None and agent.spec.ref not in refs):
+            continue
+        for phase in agent.phases:
+            for query in phase.spec.queries:
+                try:
+                    body = json.loads((phase.directory / layout.QUERIES / query).read_text())
+                except (OSError, ValueError):
+                    continue
+                found.append(
+                    {
+                        "kind": "prepared query",
+                        "where": f"{name} / {phase.dir_name}",
+                        "title": query.removesuffix(".json"),
+                        "query": body,
+                        "ref": agent.spec.ref,
+                    }
+                )
+    return found
+
+
 def begin(agent_name: str, brief: str) -> tuple[state.RunState | None, contract.Report]:
     """Create a Run: its folder, its **Brief**, and `run.json` at Phase one.
 
@@ -110,7 +154,9 @@ def begin(agent_name: str, brief: str) -> tuple[state.RunState | None, contract.
     # The Brief is a Working input like any other, so it is a file in the Run before anything
     # runs — and a permanent record of what this Run was actually asked for.
     (run / layout.BRIEF_MD).write_text(brief)
-    fresh = state.begin(run_id, agent_name, [phase.dir_name for phase in agent.phases])
+    fresh = state.begin(
+        run_id, agent_name, [phase.dir_name for phase in agent.phases], agent.spec.ref
+    )
     state.write(run, fresh)
     _point_at_latest(directory, run_id)
     return fresh, report
@@ -248,6 +294,7 @@ async def _one_phase(
             append,
             cancel,
             approvals,
+            ref=current.ref,
         ):
             yield event
         # Stopped on purpose, so say that — and not "declared output not produced", which is
@@ -260,8 +307,8 @@ async def _one_phase(
         if absent:
             raise RunFailed(f"declared output not produced: {', '.join(absent)}")
         # A delimited file with a header and nothing under it is present and empty, and the next
-        # Phase reads it as "there is nothing". Seen live: an agent that could not find the
-        # routes wrote a header-only `routes.csv`, and the Phase passed. Only .csv/.tsv are
+        # Phase reads it as "there is nothing" — an agent that cannot find its data writes just
+        # the header, and without this the Phase passes. Only .csv/.tsv are
         # checked — a line count means nothing for parquet or xlsx — and `may_be_empty` names the
         # files for which no rows is a correct answer.
         headless = []
@@ -364,8 +411,7 @@ async def _gather(
         # renames on collision — a second upload of `revenue.csv` lands as `revenue-2.csv` — and
         # one workspace per Run means the file is already there from the Phase that made it. So
         # without this, a person's edit at the Gate uploads to a *new* path and the next Phase's
-        # script, asking for the name it was told, reads the version from before the edit. Found
-        # by running a two-Phase agent and looking at what was in the workspace.
+        # script, asking for the name it was told, reads the version from before the edit.
         found, _ = await sandbox.listing(workspace)
         existing = {path.rsplit("/", 1)[-1]: path for path in found}
         landed: set[str] = set()
@@ -399,14 +445,16 @@ async def _model_phase(
     append: Sink,
     cancel: asyncio.Event | None,
     approvals: asyncio.Queue | None,
+    ref: str = "",
 ) -> AsyncIterator[Event]:
     """One `run_turn`, with a prompt assembled from the folder and the Bundles the Phase asked for.
 
-    The store session is opened per Phase and pinned to main. A Run is not a request and may sit
-    at a Gate for an hour, so borrowing the app's session would mean holding it open across that.
+    The store session is opened per Phase and pinned to the Run's ref, resolved once per Phase.
+    A Run is not a request and may sit at a Gate for an hour, so borrowing the app's session
+    would mean holding it open across that.
     """
     async with await open_store() as store:
-        bound = store.at()
+        bound = store.at(await store.resolve(ref))
         session = Session(
             catalog=await bound.catalog(),
             client=bound,
@@ -417,7 +465,9 @@ async def _model_phase(
             cancel=cancel,
             approvals=approvals,
         )
-        instructions = prompt.build(agent, phase, material)
+        instructions = prompt.build(agent, phase, material) + await warehouses_section(
+            keys_in(session.catalog), "phase"
+        )
 
         async def build(_turn_id: str):
             model = build_model()
@@ -489,9 +539,9 @@ async def _collect(
     extract under the same name is not collected — it should write a new name, which says what
     it did.
 
-    **A file that came back from the sandbox wins over one `write_output` wrote.** Seen on the
-    first real run: the agent made `revenue.csv` with a tool and then wrote the same name with
-    `write_output`, having retyped the rows out of a query's reply. One is data that went
+    **A file that came back from the sandbox wins over one `write_output` wrote.** An agent can
+    make `revenue.csv` with a tool and then write the same name with `write_output`, having
+    retyped the rows out of a query's reply. One is data that went
     through Cube and one is data a model transcribed, and the transcription must not be the copy
     the next Phase reads.
     """

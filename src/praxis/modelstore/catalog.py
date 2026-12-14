@@ -204,10 +204,13 @@ class Catalog:
             score = fuzz.token_set_ratio(
                 wanted.replace("_", " ").lower(), candidate_member.replace("_", " ").lower()
             )
-            if entity and candidate_entity == entity:
-                score += 10
-            if score >= 60:
-                scored.append((score, candidate))
+            if score < 60:
+                continue
+            # The cube breaks ties, graded rather than exact: every cube has a `count`, and a
+            # misspelled cube must still beat one it merely shares the member with.
+            if entity:
+                score += fuzz.ratio(entity.lower(), candidate_entity.lower()) / 10
+            scored.append((score, candidate))
         scored.sort(key=lambda pair: (-pair[0], pair[1]))
         return [candidate for _, candidate in scored[:limit]]
 

@@ -1,7 +1,7 @@
-import type { SourceRow } from "../sources";
+import type { DeploymentRow } from "../deployment";
 
 /** What is unavailable machine-wide (the sandbox), shown before and after connecting. */
-export function SystemBanners({ source }: { source: SourceRow | null }) {
+export function SystemBanners({ source }: { source: DeploymentRow | null }) {
   if (!source?.sandbox_reason) return null;
   return (
     <p className="banner warn">

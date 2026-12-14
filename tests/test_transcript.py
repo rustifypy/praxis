@@ -146,3 +146,18 @@ async def test_deleting_a_chat_takes_its_results(store):
     await store.delete_chat(drop.id)
     assert await store.result(dropped) is None
     assert await store.result(kept) is not None
+
+
+async def test_an_event_for_a_chat_deleted_mid_turn_is_dropped(store):
+    """An editor chat goes with its ref, and a turn still finishing must not fail on the key."""
+    chat = await store.create("Editing sales", "model", "sales")
+    await store.delete_chat(chat.id)
+    await store.append(chat.id, "t1", Event(type="user", data={"text": "late"}))
+    assert await store.events(chat.id) == []
+
+
+async def test_editor_chats_are_found_by_their_ref(store):
+    editor = await store.create("Editing sales", "model", "sales")
+    await store.create("q", "question", "sales")
+    await store.create("Editing main", "model", "main")
+    assert await store.editor_chats("sales") == [editor.id]

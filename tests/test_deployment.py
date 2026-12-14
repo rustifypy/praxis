@@ -1,13 +1,14 @@
+import asyncio
 import json
 import os
 from dataclasses import MISSING, fields
 
 import pytest
 
-from praxis.core import db
+from praxis.core import db, warehouses
 from praxis.core import deployment as _deployment
 from praxis.core.config import settings
-from praxis.core.deployment import Deployment
+from praxis.core.warehouses import Warehouse
 from praxis.modelstore.modelgen.decide import (
     CubeDecision,
     Enrichment,
@@ -25,51 +26,20 @@ from praxis.modelstore.modelgen.warehouse import (
     load_schema,
 )
 
-CREDENTIALS = {
-    "CUBEJS_DB_TYPE": "postgres",
-    "CUBEJS_DB_HOST": "host.docker.internal",
-    "CUBEJS_DB_PORT": "5432",
-    "CUBEJS_DB_NAME": "chinook",
-    "CUBEJS_DB_USER": "cube",
-    "CUBEJS_DB_PASS": "secret",
-}
-
-SHOP = Deployment(
-    store_url="http://localhost:8000",
-    description="Orders.",
-    driver="postgres",
-    credentials=CREDENTIALS,
-)
-
 
 @pytest.fixture
 async def store():
     await db.create_tables()
-    s = _deployment
-    return s
+    return _deployment
 
 
-async def test_round_trip_keeps_whatever_variables_were_configured(store):
-    """Arbitrary keys, so the row cannot be checked against a field list — it is whatever was
-    typed, and it has to come back the same."""
-    await store.save(
-        Deployment(
-            description="Ad spend.",
-            driver="bigquery",
-            credentials={
-                "CUBEJS_DB_TYPE": "bigquery",
-                "CUBEJS_DB_BQ_PROJECT_ID": "acme",
-                "CUBEJS_DB_BQ_CREDENTIALS": "base64-key",
-            },
-        )
-    )
-    loaded = await store.current()
-    assert loaded.credentials == {
-        "CUBEJS_DB_TYPE": "bigquery",
-        "CUBEJS_DB_BQ_PROJECT_ID": "acme",
-        "CUBEJS_DB_BQ_CREDENTIALS": "base64-key",
-    }
-    assert loaded.driver == "bigquery"
+async def test_the_first_ensure_mints_secrets_and_later_ones_keep_them(store):
+    """Re-minting would orphan a deployment already running from the old hand-over."""
+    first = await store.ensure()
+    assert first.api_secret and first.store_token and first.sandbox_token
+    assert not first.deployed
+    again = await store.ensure()
+    assert again == first
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX file modes")
@@ -79,66 +49,42 @@ async def test_the_database_is_owner_only(store):
     assert settings.db_path.stat().st_mode & 0o777 == 0o600
 
 
-async def test_connecting_again_replaces_the_one_row(store):
-    """One Cube deployment, so a second connection is a replacement rather than an addition —
-    and its steps start empty, because they describe the database that just went."""
-    await store.save(SHOP)
-    await store.save_step("connect", {"status": "done"})
-    await store.save(Deployment(driver="mysql", credentials={"CUBEJS_DB_NAME": "other"}))
+async def test_patch_moves_only_the_addresses_it_is_given(store):
+    minted = await store.ensure()
+    await store.patch(store_url="http://store")
+    await store.patch(sandbox_url="http://box")
     loaded = await store.current()
-    assert loaded.driver == "mysql"
-    assert await store.steps() == {}
-
-
-async def test_update_leaves_omitted_columns_alone(store):
-    await store.save(SHOP)
-    await store.patch(description="Orders and returns.")
-    loaded = await store.current()
-    assert loaded.description == "Orders and returns."
-    assert loaded.credentials == CREDENTIALS
-
-
-async def test_saving_a_step_does_not_touch_the_others(store):
-    await store.save(SHOP)
-    await store.save_step("connect", {"status": "done"})
-    await store.save_step("cubes", {"status": "running"})
-    assert await store.steps() == {
-        "connect": {"status": "done"},
-        "cubes": {"status": "running"},
-    }
-
-
-async def test_saving_a_step_does_not_touch_credentials(store):
-    """A job finishing must not rewrite what the user typed, and vice versa."""
-    await store.save(SHOP)
-    await store.save_step("connect", {"status": "done"})
-    await store.save_state({"selection": {"tables": ["invoice"]}})
-    assert (await store.current()).credentials == CREDENTIALS
+    assert (loaded.store_url, loaded.sandbox_url) == ("http://store", "http://box")
+    assert loaded.api_secret == minted.api_secret
 
 
 async def test_state_merges_at_the_top_level(store):
-    await store.save(SHOP)
-    await store.save_state({"catalog": {"public": ["invoice"]}})
-    await store.save_state({"selection": {"tables": ["invoice"]}})
-    state = await store.state()
-    assert state["catalog"] == {"public": ["invoice"]}
-    assert state["selection"] == {"tables": ["invoice"]}
+    await store.ensure()
+    await store.save_state({"default_ref": "sales"})
+    await store.save_state({"other": {"a": 1}})
+    assert await store.state() == {"default_ref": "sales", "other": {"a": 1}}
 
 
-async def test_connecting_again_is_what_forgets_the_pipeline(store):
-    """There is no `reset_progress` any more: it existed for re-pointing at a different database,
-    which is re-onboarding now. `save` is still a replacement, so the steps and the cached tables
-    of the database that is no longer connected go with it."""
-    await store.save(SHOP)
-    await store.save_step("cubes", {"status": "done"})
-    await store.save_state({"catalog": {"public": ["invoice"]}})
+async def test_marking_two_keys_pending_keeps_both(store):
+    """One `json_set` per key: a read-then-write would let one mark overwrite the other."""
+    await store.ensure()
+    await asyncio.gather(store.mark_pending("shop"), store.mark_pending("crm"))
+    pending = (await store.state())["pending_apply"]
+    assert set(pending) == {"shop", "crm"}
+    await store.mark_pending("crm", removed=True)
+    await store.forget_pending(["shop"])
+    assert (await store.state())["pending_apply"] == {"crm": {"removed": True}}
 
-    await store.save(SHOP)
 
-    assert await store.steps() == {}
-    assert await store.state() == {}
-    kept = await store.current()
-    assert kept is not None and kept.credentials == SHOP.credentials
+def test_a_pending_key_is_settled_only_by_a_passing_check_that_started_after_it():
+    state = {"pending_apply": {"shop": {"since": 10.0}, "crm": {"removed": True}}}
+    assert set(_deployment.pending(state, {})) == {"shop", "crm"}
+    before = {"shop": {"status": "ok", "started_at": 9.0}}
+    assert "shop" in _deployment.pending(state, before)
+    failed = {"shop": {"status": "failed", "started_at": 11.0}}
+    assert "shop" in _deployment.pending(state, failed)
+    after = {"shop": {"status": "ok", "started_at": 11.0}}
+    assert set(_deployment.pending(state, after)) == {"crm"}, "a removal waits for /applied"
 
 
 # --- what leaves the process -------------------------------------------------
@@ -249,11 +195,10 @@ ENRICHMENT = Enrichment(
 
 async def test_state_survives_sqlite(store):
     """The whole point: views can read what cubes decided, days later."""
-    await store.save(SHOP)
-    await store.save_state({"schema": dump_schema(SCHEMA), "enrichment": ENRICHMENT.model_dump()})
-    state = await store.state()
+    await warehouses.add(Warehouse(key="shop", driver="postgres"))
+    await warehouses.save_state(
+        "shop", {"schema": dump_schema(SCHEMA), "enrichment": ENRICHMENT.model_dump()}
+    )
+    state = (await warehouses.get("shop")).state
     assert load_schema(state["schema"]) == SCHEMA
     assert Enrichment.model_validate(state["enrichment"]) == ENRICHMENT
-
-
-# --- the stage rail, decided once and shipped -------------------------------

@@ -42,9 +42,16 @@ def test_nearest_returns_candidates(catalog):
 
 
 def test_nearest_ranks_on_the_member_not_the_cube_prefix(catalog):
-    """Scoring the whole id ranked by the shared `orders.` prefix, so an invented
-    name came back with arbitrary members of the right cube and not the one meant."""
+    """Scoring the whole id would rank by the shared `orders.` prefix, so an invented name
+    would get arbitrary members of the right cube rather than the one meant."""
     assert catalog.nearest("orders.revenue")[0] == "orders.net_revenue"
+
+
+def test_nearest_ranks_a_misspelled_cube_by_how_close_it_is(catalog):
+    """Every cube has a `count`, so the member alone ties them all; the cube name, however
+    misspelled, is what says which one was meant."""
+    assert catalog.nearest("order.count")[0] == "orders.count"
+    assert catalog.nearest("customer.count")[0] == "customers.count"
 
 
 def test_nearest_matches_across_an_underscore(catalog):

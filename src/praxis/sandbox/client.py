@@ -11,7 +11,7 @@ TIMEOUT_S = 30.0
 
 # The cap that fires first is the one that reports. These two sit above the service's own, so it
 # enforces and reports; a client giving up first abandons a run still holding the workspace, or an
-# upload that already landed. Cube-bound caps go the other way — see `cube/client.py`.
+# upload that already landed. Cube-bound caps go the other way — see `modelstore/client.py`.
 # `tests/test_timeouts.py` asserts both directions.
 RUN_TIMEOUT_S = 180.0
 UPLOAD_TIMEOUT_S = 120.0

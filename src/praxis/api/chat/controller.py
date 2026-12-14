@@ -54,10 +54,10 @@ def approve(app, chat_id: str, decision: str) -> Decided | None:
 async def prepare(app, chat_id: str, question: str, files: list[str]):
     """Everything a turn needs before its stream opens, or `None` if there is no such chat.
 
-    Returns `(cube, attached, approvals)`. Done here rather than inside the stream because a turn
-    that cannot start must fail as a status code — once the generator is handed to `turn_stream`
-    there is no way left to report anything but an event, and a refused turn would read as a
-    silent one.
+    Returns `(cube, attached, approvals, ask_scripts)`. Done here rather than inside the stream
+    because a turn that cannot start must fail as a status code — once the generator is handed
+    to `turn_stream` there is no way left to report anything but an event, and a refused turn
+    would read as a silent one.
 
     The first question becomes the title, so a chat list is readable without opening anything.
 
@@ -71,7 +71,8 @@ async def prepare(app, chat_id: str, question: str, files: list[str]):
     if chat.title == "New chat":
         await transcript.rename(chat_id, question[:60])
 
-    cube = await state.cube(app)
+    # A question chat binds to its own ref, chosen while it was empty; `''` is the default.
+    cube = await state.cube(app, chat.ref)
 
     known: list[str] = []
     with contextlib.suppress(SandboxError):
@@ -79,12 +80,13 @@ async def prepare(app, chat_id: str, question: str, files: list[str]):
             known, _ = await sandbox.listing(chat_id)
     attached = [path for path in files if path in known]
 
-    approvals = None
-    if settings.approve_scripts and chat_id not in app.state.always:
-        approvals = asyncio.Queue()
-        app.state.approvals[chat_id] = approvals
+    # Always a queue: a lookup across warehouses asks whether two columns match even when
+    # scripts no longer ask, and "always" answers only the scripts.
+    approvals: asyncio.Queue = asyncio.Queue()
+    app.state.approvals[chat_id] = approvals
+    ask_scripts = settings.approve_scripts and chat_id not in app.state.always
 
-    return cube, attached, approvals
+    return cube, attached, approvals, ask_scripts
 
 
 # --- the files beside a chat -------------------------------------------------

@@ -10,7 +10,7 @@ from ...core.events import Event, emit
 from ...modelstore.shape import Column, export_value
 from ...sandbox import SandboxError, open_sandbox
 from ..session import Session
-from .trace import end, start
+from .trace import ask, end, start
 
 EVENT_KEYS = frozenset(
     {
@@ -53,16 +53,17 @@ def build_code_tools(session: Session) -> list:
     # Per turn: a fresh agent, and so a fresh closure, is built for each one.
     spent_seconds = 0.0
     spent_chars = 0
-    approving = session.approvals is not None
+    approving = session.approvals is not None and session.ask_scripts
     # One script at a time. A model can ask for two in one step, and both would then wait on the
-    # one approval queue: a click answers one of them and the other waits for ever. Seen on an
-    # Agent's Phase. Taken in turn, each asks and is answered on its own.
+    # one approval queue: a click answers one of them and the other waits for ever. Taken in
+    # turn, each asks and is answered on its own.
     one_at_a_time = asyncio.Lock()
 
     @tool
-    async def export_result(filename: str = "result.csv") -> str:
-        """Write the most recent query's rows into the workspace as a CSV, and return its path
-        and columns.
+    async def export_result(filename: str = "result.csv", result_id: str = "") -> str:
+        """Write a query's rows into the workspace as a CSV, and return its path and columns.
+        `result_id` is the id run_query reported; omitted, the most recent query's. Give one to
+        export two results for comparison, each under its own filename.
 
         This is the only way a query's rows reach the sandbox: it holds no credential and cannot
         sign a token, so it cannot query anything itself. Call it after `run_query` and before
@@ -75,6 +76,11 @@ def build_code_tools(session: Session) -> list:
                 return "No query has run yet, so there is nothing to export. Call run_query first."
 
             record = session.executed[-1]
+            if result_id:
+                record = next((r for r in session.executed if r.result_id == result_id), None)
+                if record is None:
+                    end("export_result", False)
+                    return f"No result {result_id!r} in this chat. Use an id run_query reported."
             # The stored copy, because it outlives the turn: "export what you fetched earlier"
             # has to keep working on turn three, and only a `results` row can answer that. A
             # Phase never reaches here — its rows go to a file through `extract` instead.
@@ -145,26 +151,14 @@ def build_code_tools(session: Session) -> list:
                 # Shown before it is saved: the sandbox saves it as it runs, so the text shown
                 # here is the text sent, and `tool_end` names the file it landed in.
                 if approving and not prepared_as:
-                    emit(
-                        Event(
-                            type="approval",
-                            data={
-                                "tool": "run_python",
-                                "call": call,
-                                "label": "run this script",
-                                "script": script,
-                            },
-                        )
+                    choice = await ask(
+                        session.approvals,
+                        session.asking,
+                        session.cancel,
+                        tool="run_python",
+                        label="run this script",
+                        script=script,
                     )
-                    waiting = asyncio.create_task(session.approvals.get())
-                    stop = asyncio.create_task((session.cancel or asyncio.Event()).wait())
-                    done, _ = await asyncio.wait(
-                        {waiting, stop}, return_when=asyncio.FIRST_COMPLETED
-                    )
-                    stop.cancel()
-                    # Stopping the turn is the third answer to the question, and it means no.
-                    choice = waiting.result() if waiting in done else "no"
-                    waiting.cancel()
                     if choice == "always":
                         approving = False
                     if choice == "no":

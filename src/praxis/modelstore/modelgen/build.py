@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from .. import definitions
 from ..client import StoreError, open_store
 from ..schema import CubeQuery
 from .warehouse import Schema, Table
@@ -22,11 +23,36 @@ AGGREGATIONS = ("sum", "avg", "min", "max", "count_distinct")
 @dataclass
 class Cubes:
     bodies: dict[str, dict] = field(default_factory=dict)
-    """cube name -> cube body. The one source the enrichment pass builds on."""
+    """table name -> cube body. Keyed by table, as everything internal is; the body carries the
+    emitted name. The one source the enrichment pass builds on."""
     notes: list[str] = field(default_factory=list)
 
 
-def primary_key_dimension(table: Table, public: bool = False) -> dict | None:
+class NameClash(ValueError):
+    """Two tables would be one entity. Neither is dropped: the person deselects one."""
+
+
+@dataclass(frozen=True)
+class Naming:
+    """How one warehouse's build names what it emits. The rules are `definitions`'; this only
+    holds the three things they are applied with."""
+
+    key: str
+    driver: str
+    schema: str
+
+    def entity(self, table: str) -> str:
+        return definitions.entity_name(self.key, self.schema, table, self.driver)
+
+    def member(self, column: str) -> str:
+        return definitions.member_name(column, self.driver)
+
+    def column(self, column: str) -> str:
+        """A column as a cube's SQL names it: qualified and quoted."""
+        return f"{{CUBE}}.{definitions.quote(self.driver, column)}"
+
+
+def primary_key_dimension(table: Table, naming: Naming, public: bool = False) -> dict | None:
     """Cube allows one primary_key dimension, so a composite key is concatenated.
 
     `public` only for a single-column key: a concatenation is never something to slice by.
@@ -37,13 +63,13 @@ def primary_key_dimension(table: Table, public: bool = False) -> dict | None:
         name = table.primary_key[0]
         column = table.column(name)
         return {
-            "name": name,
-            "sql": name,
+            "name": naming.member(name),
+            "sql": naming.column(name),
             "type": column.type if column else "string",
             "primary_key": True,
             "public": public,
         }
-    parts = f", '{KEY_SEPARATOR}', ".join(f"{{CUBE}}.{column}" for column in table.primary_key)
+    parts = f", '{KEY_SEPARATOR}', ".join(naming.column(column) for column in table.primary_key)
     return {
         "name": SYNTHETIC_KEY,
         "sql": f"CONCAT({parts})",
@@ -53,7 +79,7 @@ def primary_key_dimension(table: Table, public: bool = False) -> dict | None:
     }
 
 
-def joins(table: Table, schema: Schema, notes: list[str]) -> list[dict]:
+def joins(table: Table, schema: Schema, naming: Naming, notes: list[str]) -> list[dict]:
     out = []
     for foreign_key in table.foreign_keys:
         target = schema.table(foreign_key.ref_table)
@@ -74,35 +100,45 @@ def joins(table: Table, schema: Schema, notes: list[str]) -> list[dict]:
         if not target.primary_key:
             notes.append(f"{table.name} -> {foreign_key.ref_table}: target has no primary key")
             continue
+        joined = naming.entity(foreign_key.ref_table)
         condition = " AND ".join(
-            f"{{CUBE}}.{col} = {{{foreign_key.ref_table}}}.{ref}"
+            f"{naming.column(col)} = {{{joined}}}.{definitions.quote(naming.driver, ref)}"
             for col, ref in zip(foreign_key.columns, foreign_key.ref_columns, strict=False)
         )
-        out.append({"name": foreign_key.ref_table, "sql": condition, "relationship": "many_to_one"})
+        out.append({"name": joined, "sql": condition, "relationship": "many_to_one"})
     return out
 
 
-def dimensions(table: Table) -> list[dict]:
+def dimensions(table: Table, naming: Naming) -> list[dict]:
     """Every non-key column. Key columns are join plumbing, not slicing dimensions."""
     return [
-        {"name": column.name, "sql": column.name, "type": column.type}
+        {"name": naming.member(column.name), "sql": naming.column(column.name), "type": column.type}
         for column in table.columns
         if column.name not in table.key_columns
     ]
 
 
-def cube(table: Table, schema: Schema, notes: list[str]) -> dict:
-    body: dict = {"name": table.name, "sql_table": table.qualified}
+def cube(table: Table, schema: Schema, naming: Naming, notes: list[str]) -> dict:
+    name = naming.entity(table.name)
+    quoted = ".".join(definitions.quote(naming.driver, part) for part in (table.schema, table.name))
+    body: dict = {
+        "name": name,
+        "sql_table": quoted,
+        # Which of the deployment's warehouses this cube is read from.
+        "data_source": naming.key,
+        # Fixed-length, so a long entity name cannot push a member's alias past the database's.
+        "sql_alias": definitions.sql_alias_of(name, "cube"),
+    }
 
-    joined = joins(table, schema, notes)
+    joined = joins(table, schema, naming, notes)
     if joined:
         body["joins"] = joined
 
     dims = []
-    key = primary_key_dimension(table, public=table.name in schema.exposed_keys)
+    key = primary_key_dimension(table, naming, public=table.name in schema.exposed_keys)
     if key:
         dims.append(key)
-    dims.extend(dimensions(table))
+    dims.extend(dimensions(table, naming))
     if dims:
         body["dimensions"] = dims
 
@@ -110,11 +146,23 @@ def cube(table: Table, schema: Schema, notes: list[str]) -> dict:
     return body
 
 
-def emit_cubes(schema: Schema) -> Cubes:
-    """The one place cube bodies are built. Enrichment layers onto these, never re-emits."""
+def emit_cubes(schema: Schema, naming: Naming) -> Cubes:
+    """The one place cube bodies are built. Enrichment layers onto these, never re-emits.
+
+    Raises `NameClash` when two tables would be one entity, naming both."""
+    seen: dict[str, str] = {}
+    for table in schema.tables:
+        name = naming.entity(table.name)
+        if name in seen:
+            raise NameClash(
+                f"tables {seen[name]!r} and {table.name!r} would both be the cube {name!r} — "
+                "deselect one of them"
+            )
+        seen[name] = table.name
+
     out = Cubes()
     for table in schema.tables:
-        body = cube(table, schema, out.notes)
+        body = cube(table, schema, naming, out.notes)
         if "joins" in body and not any(
             dimension.get("primary_key") for dimension in body.get("dimensions", [])
         ):
@@ -237,11 +285,12 @@ def view_roots(schema: Schema) -> list[ViewRoot]:
     return out
 
 
-async def build_menu(schema: Schema) -> Menu:
+async def build_menu(schema: Schema, naming: Naming, *, ref: str) -> Menu:
     """The candidates, plus real values for the low-cardinality text columns."""
     menu = Menu(measures=measure_candidates(schema), roots=view_roots(schema))
 
-    wanted: list[str] = []
+    # (internal key, the member id Cube knows it by)
+    wanted: list[tuple[str, str]] = []
     for table in schema.tables:
         picked = 0
         for column in table.columns:
@@ -251,12 +300,18 @@ async def build_menu(schema: Schema) -> Menu:
                 continue
             if column.distinct is not None and not 0 < column.distinct <= LOW_CARDINALITY:
                 continue
-            wanted.append(f"{table.name}.{column.name}")
+            wanted.append(
+                (
+                    f"{table.name}.{column.name}",
+                    f"{naming.entity(table.name)}.{naming.member(column.name)}",
+                )
+            )
             picked += 1
 
+    # Sampled through the ref the build is installing on: its cubes are the ones just installed.
     async with await open_store() as store:
-        cube = store.at()
-        for member in wanted:
+        cube = store.at(ref)
+        for internal, member in wanted:
             query = CubeQuery.model_validate({"dimensions": [member], "limit": SAMPLE_LIMIT})
             try:
                 loaded = await cube.load(query)
@@ -266,5 +321,5 @@ async def build_menu(schema: Schema) -> Menu:
                 continue
             values = [str(row.get(member)) for row in loaded.rows if row.get(member)]
             if values:
-                menu.samples[member] = values[:SAMPLE_LIMIT]
+                menu.samples[internal] = values[:SAMPLE_LIMIT]
     return menu

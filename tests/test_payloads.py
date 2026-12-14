@@ -1,11 +1,10 @@
 """What the browser actually receives, byte for byte, snapshotted.
 
-`test_surface.py` records the route *table* and each route's declared schema. That is not enough
-for the migration in `mvc-migration.md`: Phase 2 gives every route a `response_model`, which
-changes the declared schema **on purpose** — so the one artefact that could have caught a payload
-changing at the same time is the one artefact guaranteed to be full of expected noise.
+`test_surface.py` records the route *table* and each route's declared schema. That is not enough:
+giving a route a `response_model` changes its declared schema **on purpose**, so the schema
+snapshot cannot tell an intended change from a payload changing at the same time.
 
-This is the missing half. It calls the routes and records the JSON, so "the shape is unchanged" is
+This is the other half. It calls the routes and records the JSON, so "the shape is unchanged" is
 an assertion rather than a hope. A `response_model` that drops a key, renames one, coerces a type
 or starts emitting `null` where the dict emitted nothing fails here with a diff of the payload.
 
@@ -14,7 +13,7 @@ change per run and would make the snapshot worthless. Everything else is compare
 that list short is deliberate: each entry is a field this file has stopped watching.
 
 Regenerate deliberately: `UPDATE_PAYLOADS=1 uv run pytest tests/test_payloads.py`, then read the
-diff. Anything in it during Phases 1-3 is a bug in the migration, not a new baseline.
+diff. Anything in it a change did not mean to make is a bug, not a new baseline.
 """
 
 import json
@@ -35,13 +34,16 @@ SNAPSHOT = pathlib.Path(__file__).with_name("payloads.json")
 GENERATED_ID = re.compile(r"^[0-9a-f]{32}$")
 EPOCH = 1_000_000_000  # any float this large in a payload is a unix timestamp
 
-# The exceptions, which no value-shaped rule can catch: a minted token and the two config blocks
-# it is pasted into. Each entry is a field this file has stopped watching, so the list stays short.
-VOLATILE = {"token", "desktop", "cli", "duration_ms"}
+# The exceptions, which no value-shaped rule can catch: a minted token, the two config blocks it
+# is pasted into, and the one-time compose file, which carries the deployment's minted secrets.
+# Each entry is a field this file has stopped watching, so the list stays short.
+VOLATILE = {"token", "desktop", "cli", "duration_ms", "compose"}
 
 CHINOOK = {
+    "key": "chinook",
+    "label": "Chinook",
     "driver": "postgres",
-    "description": "Chinook",
+    "description": "Music store",
     "values": {
         "CUBEJS_DB_HOST": "host.docker.internal",
         "CUBEJS_DB_PORT": "5433",
@@ -78,16 +80,21 @@ class Listing:
     """
 
     async def refs(self) -> list[Ref]:
-        return [Ref("main", "a", 1, False), Ref("feature", "b", 2, False)]
+        return [Ref("main", 1, 1.0), Ref("feature", 2, 2.0)]
 
-    async def diff(self, ref: str) -> dict:
-        return {"changed": ["cubes/orders.yml"], "patch": "diff --git a b"}
+    async def resolve(self, name: str) -> str:
+        return name or "main"
 
-    async def rev(self, ref: str = "main") -> int:
+    async def rev(self, ref: str) -> int:
         return 1
+
+    async def tree(self, ref: str) -> tuple[int, list[str]]:
+        return 1, sorted(await self.files(ref))
 
     async def files(self, ref: str = "main", *, refresh: bool = False) -> dict[str, str]:
         return {
+            "cubes/chinook/chinook_invoice.yml": "cubes: []",
+            # Flat, so outside every warehouse's folders: the refs list reports it as stray.
             "cubes/orders.yml": "cubes: []",
             "views/revenue.yml": "views: []",
             # Filtered out by `workspace.resolve`, which is what the route lists through — so its
@@ -109,10 +116,22 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     chat = (await api.post("/api/chats", json={"title": "Revenue"})).json()
     out["chats: one created"] = chat
 
-    # Every connection route answers the same body — `evidence.public` plus four keys — so this
-    # one payload is the contract for five routes. See the plan's Part 1 note about who owns it.
-    out["connection: stored"] = (await api.post("/api/onboarding/connection", json=CHINOOK)).json()
-    out["connection: read back"] = (await api.get("/api/onboarding/connection")).json()
+    # Every deployment and warehouse write answers the same body, so this one payload is the
+    # contract for those routes.
+    out["deployment: none yet"] = (await api.get("/api/onboarding/deployment")).json()
+    out["deployment: a warehouse added"] = (
+        await api.post("/api/onboarding/warehouses", json=CHINOOK)
+    ).json()
+    out["deployment: read back"] = (await api.get("/api/onboarding/deployment")).json()
+    out["warehouses: listed"] = (await api.get("/api/onboarding/warehouses")).json()
+
+    from praxis.api.onboarding import removal
+
+    holding = model_store(main={"cubes/chinook/chinook_invoice.yml": "cubes: []"})
+    monkeypatch.setattr(removal, "open_store", opening(holding))
+    out["warehouse: what removing it affects"] = (
+        await api.delete("/api/onboarding/warehouses/chinook")
+    ).json()
 
     out["dashboards: none yet"] = (await api.get("/api/dashboard")).json()
     board = (await api.post("/api/dashboard", json={"title": "Sales"})).json()
@@ -121,13 +140,18 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
         await api.get(f"/api/dashboard/{board['id']}")
     ).json()
 
-    out["pipeline: nothing read yet"] = (await api.get("/api/onboarding/pipeline/tables")).json()
+    out["pipeline: nothing read yet"] = (
+        await api.get("/api/onboarding/warehouses/chinook/tables")
+    ).json()
     out["pipeline: no job running"] = (await api.get("/api/onboarding/pipeline/job")).json()
 
     # With a catalog cached, so the per-table row and the schema wrapper are actually in the
     # snapshot. Without this the `schemas` list is empty in every payload here and the key the
     # picker reads each schema by is never compared — which is how an alias silently changes.
-    await api.stores[2].save_state(
+    from praxis.core import warehouses
+
+    await warehouses.save_state(
+        "chinook",
         {
             "introspection": {
                 "public": {
@@ -155,12 +179,14 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
                     ]
                 }
             }
-        }
+        },
     )
-    out["pipeline: a schema was read"] = (await api.get("/api/onboarding/pipeline/tables")).json()
+    out["pipeline: a schema was read"] = (
+        await api.get("/api/onboarding/warehouses/chinook/tables")
+    ).json()
     out["pipeline: closing over one table"] = (
         await api.post(
-            "/api/onboarding/pipeline/tables/closure",
+            "/api/onboarding/warehouses/chinook/closure",
             json={"schema_name": "public", "tables": ["invoice_line"]},
         )
     ).json()
@@ -187,7 +213,7 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     from praxis.api import server
     from praxis.core.access import Access
 
-    server.app.state.mcp = Access(enabled=True, token="tok-for-the-snapshot")
+    server.app.state.mcp = {"": Access(enabled=True, token="tok-for-the-snapshot")}
     server.app.state.mcp_max_rows = 100
     out["agent access: enabled"] = (await api.get("/api/mcp")).json()
 
@@ -205,7 +231,7 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     out["model: refs"] = (await api.get("/api/ide/refs")).json()
     out["model: files on a ref"] = (await api.get("/api/ide/files?ref=feature")).json()
 
-    async def verify(store, ref, write, delete):
+    async def validate(store, ref, *, saved):
         return workspace.Verdict(
             ok=False,
             kind="rejected",
@@ -215,9 +241,9 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
             compile_error="Member not found: orders.nope",
         )
 
-    monkeypatch.setattr(workspace, "verify", verify)
+    monkeypatch.setattr(workspace, "validate", validate)
     out["model: a change set Cube refuses"] = (
-        await api.post("/api/ide/check", json={"ref": "feature", "write": {}})
+        await api.post("/api/ide/check", json={"ref": "feature"})
     ).json()
 
     return out
@@ -226,8 +252,8 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
 async def test_no_payload_changed(api, monkeypatch, catalog, model_store, opening):
     """Every reachable payload against the committed snapshot.
 
-    A failure means the wire format moved. During the routes/controllers/DTO migration that is a
-    bug by definition — Phases 1-3 are supposed to change where code lives and nothing else.
+    A failure means the wire format moved. A refactor that only changes where code lives makes
+    that a bug by definition.
     """
     found = stable(await collect(api, monkeypatch, catalog, model_store, opening))
     if os.environ.get("UPDATE_PAYLOADS"):
@@ -251,4 +277,6 @@ async def test_the_snapshot_covers_what_it_claims_to(
     found = await collect(api, monkeypatch, catalog, model_store, opening)
     assert len(found) >= 15, f"only {len(found)} payloads collected"
     empty = [name for name, body in found.items() if body in ({}, [], None)]
-    assert empty == ["chats: none yet", "dashboards: none yet"], f"unexpectedly empty: {empty}"
+    assert empty == ["chats: none yet", "deployment: none yet", "dashboards: none yet"], (
+        f"unexpectedly empty: {empty}"
+    )

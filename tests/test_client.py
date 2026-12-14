@@ -49,18 +49,18 @@ async def test_no_secret_is_the_only_unauthenticated_path():
     """The probe's container is started with a 5-byte secret, so it cannot be signed for."""
     route = respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store(None) as opened:
-        await opened.at().catalog()
+        await opened.at("main").catalog()
     assert "authorization" not in route.calls[0].request.headers
 
 
 def test_no_token_is_a_first_run_rather_than_a_mistake():
-    """Nothing is minted here any more — the store signs Cube's token, so a short secret is its
+    """Nothing is minted here — the store signs Cube's token, so a short secret is its
     error to raise and this side only carries a bearer token."""
 
     async def unauthenticated():
         async with store(None) as opened:
             assert "authorization" not in opened._headers()
-            assert opened.at().ref == "main"
+            assert opened.at("main").ref == "main"
 
     asyncio.run(unauthenticated())
 
@@ -70,14 +70,14 @@ async def test_an_unset_secret_is_a_first_run_not_a_misconfiguration():
     """A blank one must not stop the portal booting — it is the screen you would fix it on."""
     respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store("") as opened:
-        assert await opened.at().catalog()
+        assert await opened.at("main").catalog()
 
 
 @respx.mock
 async def test_the_catalog_is_read_once_and_refreshed_on_request():
     route = respx.get(META_URL).mock(return_value=httpx.Response(200, json=META))
     async with store() as opened:
-        cube = opened.at()
+        cube = opened.at("main")
         first = await cube.catalog()
         assert await cube.catalog() is first
         assert route.call_count == 1
@@ -108,7 +108,7 @@ async def test_waiting_for_a_compile_polls_past_a_booting_container():
         side_effect=[httpx.ConnectError("booting"), httpx.Response(200, json=META)]
     )
     async with store() as opened:
-        catalog = await opened.at().wait_until_compiled(every=0)
+        catalog = await opened.at("main").wait_until_compiled(every=0)
     assert [e.name for e in catalog.entities] == ["orders"]
 
 
@@ -120,6 +120,39 @@ async def test_a_compile_error_ends_the_wait_rather_than_burning_the_deadline():
     )
     with pytest.raises(StoreError, match="Unexpected YAML key"):
         await client().wait_until_compiled(every=0)
+
+
+@respx.mock
+async def test_an_undeclared_data_source_ends_the_wait_too():
+    """A cube naming a data source the running Cube does not declare takes the whole ref to
+    a 500. It is terminal — no amount of waiting declares it."""
+    route = respx.get(META_URL).mock(
+        return_value=httpx.Response(
+            500, json={"error": "Error: The db2 data source is missing in the declared"}
+        )
+    )
+    with pytest.raises(StoreError, match="warehouse .db2. is not in the running deployment"):
+        await client().wait_until_compiled(every=0, timeout=5)
+    assert route.call_count == 1, "ended on the first answer, not at the deadline"
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [("check-1a2b3c4d", "check"), ("probe-db1-0a0b0c0d", "probe")],
+)
+def test_a_throwaway_is_matched_exactly(name, kind):
+    from praxis.modelstore.client import hidden, throwaway
+
+    assert hidden(name)
+    made = throwaway(kind, "db1" if "db1" in name else "")
+    assert hidden(made) and made.startswith(kind) and made != throwaway(kind)
+
+
+@pytest.mark.parametrize("name", ["main", "check-x", "check-1A2B3C4D", "my-check-1a2b3c4d"])
+def test_a_person_s_ref_is_never_a_throwaway(name):
+    from praxis.modelstore.client import hidden
+
+    assert not hidden(name)
 
 
 @respx.mock

@@ -1,26 +1,24 @@
 """Where the pipeline stands, read off the model files rather than off `steps`.
 
-The case that matters is a model this portal did not build — a clone, a colleague's branch, a
-deployment already serving thirteen cubes. `steps` is empty for all of them, and a rail keyed on
-it reports a working model as unstarted.
+The case that matters is a model this portal did not build — a copy from another deployment, a
+colleague's ref, a deployment already serving thirteen cubes. `steps` is empty for all of them,
+and a pipeline keyed on it would report a working model as unstarted.
 """
 
-import json
-
-from praxis.api.onboarding.controller import public
+from praxis.api.onboarding.controller import warehouse_view
 from praxis.core.deployment import Deployment
+from praxis.core.warehouses import Warehouse
 from praxis.modelstore.definitions import Definition
 from praxis.modelstore.modelgen import evidence
 from praxis.modelstore.modelgen.evidence import STEPS, onboarded
 
-CREDENTIALS = {"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_PASS": "secret"}
-SHOP = Deployment(
-    store_url="http://localhost:8000",
-    store_token="w" * 40,
-    api_secret="s" * 40,
-    description="Orders.",
+SHOP = Warehouse(
+    key="shop",
     driver="postgres",
-    credentials=CREDENTIALS,
+    description="Orders.",
+    settings={"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_HOST": "db.internal"},
+    secrets=["CUBEJS_DB_PASS"],
+    state={"ref": "main", "bodies": {}},
 )
 
 BUILT = {"bodies": {"invoice": {}}, "enrichment": {}, "introspection": {"public": {}}}
@@ -67,7 +65,7 @@ def test_read_is_the_cached_introspection_and_not_a_recorded_run():
 
 def test_a_partly_described_model_still_counts_as_described():
     """Nobody re-describes a whole model to finish the last two, so one description is enough for
-    the step to have run. The count that used to be reported with it went with the stage rail."""
+    the step to have run."""
     assert evidence.of(model({"a": True, "b": False, "c": False}), BUILT).done("describe")
     assert not evidence.of(model({"a": False, "b": False}), BUILT).done("describe")
 
@@ -77,7 +75,7 @@ def test_a_partly_described_model_still_counts_as_described():
 
 def test_a_step_is_held_up_by_the_state_it_reads_not_by_a_recorded_tick():
     """Cubes on disk whose bodies are gone cannot be described — `steps.describe` reads those
-    bodies, so offering it would fail on its inputs however complete the rail looks."""
+    bodies, so offering it would fail on its inputs however complete the pipeline looks."""
     without = evidence.of(model({"a": False}), {"introspection": {"public": {}}})
     assert without.done("cubes")
     assert without.blocked("describe") == "cubes"
@@ -123,35 +121,28 @@ def test_a_model_without_a_sandbox_is_not_finished_setup():
 # --- what leaves the process -------------------------------------------------
 
 
-def test_public_never_carries_a_credential_value():
-    body = public(
-        SHOP,
-        steps={},
-        health={"healthy": True, "status": "HEALTH"},
-        found=evidence.of({}, {}),
-    )
-    assert "secret" not in json.dumps(body)
-    assert body["credential_keys"] == sorted(CREDENTIALS)
-    assert body["store_url"] == "http://localhost:8000"
+def test_a_warehouse_carries_its_settings_and_only_a_secrets_name():
+    """The warehouse page shows what it is set to; a secret has no value anywhere to show."""
+    body = warehouse_view(SHOP, ["main"], {})
+    assert body["settings"] == {"CUBEJS_DB_NAME": "chinook", "CUBEJS_DB_HOST": "db.internal"}
+    assert body["set_keys"] == ["CUBEJS_DB_HOST", "CUBEJS_DB_NAME", "CUBEJS_DB_PASS"]
+    assert body["secret_keys"] == ["CUBEJS_DB_PASS"]
+    assert (body["built_on"], body["refs"], body["modelled"]) == ("main", ["main"], True)
 
 
-def test_the_secret_never_leaves_either():
-    """It signs the JWT, and the browser has no use for it."""
-    body = public(SHOP, steps={}, health={}, found=evidence.of({}, {}))
-    assert "s" * 40 not in json.dumps(body)
+def test_a_warehouse_without_a_label_is_called_by_its_key():
+    assert warehouse_view(SHOP, [], {})["label"] == "shop"
 
 
-def test_the_label_is_the_database_the_credentials_open():
-    """There is nothing to name, so the connection is called after what it opens — and after
-    the warehouse type when no variable says which database, since the dropdown's labels are
-    the browser's and nothing here has a prettier name to reach for."""
-    body = public(SHOP, steps={}, health={}, found=evidence.of({}, {}))
-    assert body["label"] == "chinook"
-    assert Deployment(driver="postgres").label == "postgres"
+def test_only_the_warehouses_own_entities_are_its_cubes():
+    files = {
+        "cubes/shop/shop_orders.yml": "cubes:\n  - name: shop_orders\n",
+        "cubes/crm/crm_people.yml": "cubes:\n  - name: crm_people\n",
+    }
+    assert warehouse_view(SHOP, [], files)["cubes"] == ["shop_orders"]
 
 
-def test_the_body_no_longer_carries_a_stage_rail():
-    """It fed the data page's four-stage stepper, which is gone: the pipeline runs inside
-    onboarding and inside Rebuild, and both follow the job rather than a rail of recorded state."""
-    body = public(SHOP, steps={}, health={}, found=evidence.of(model({"a": True}), BUILT))
-    assert "stages" not in body and "next_stage" not in body
+def test_evidence_scoped_to_a_key_ignores_other_warehouses():
+    both = model({"shop_a": True, "crm_b": True})
+    assert evidence.of(both, BUILT, "shop").cubes == ("shop_a",)
+    assert evidence.of(both, BUILT, "none").cubes == ()

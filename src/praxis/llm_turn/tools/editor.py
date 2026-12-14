@@ -2,9 +2,9 @@
 
 **It writes nothing.** Every change it makes goes into an overlay held for the turn and is
 emitted as a `proposal` event; a person accepts it hunk by hunk in the editor, and the editor's
-own Save and Commit are what reach the store. That is the whole reason the overlay exists — an
-agent whose writes were commits gave a person nothing to approve, because Cube was already
-serving them by the time the sentence explaining them was written.
+own Deploy is what reaches the store. That is the whole reason the overlay exists — an agent whose
+writes were deploys would give a person nothing to approve, because Cube would already be serving
+them by the time the sentence explaining them was written.
 
 The overlay is also why `read_model_file` reads it before the store: a second proposal in the
 same turn has to build on the first, or "and add another one" quietly reverts the first.
@@ -38,7 +38,7 @@ class EditContext:
     has not accepted them yet. Without it the agent's second proposal in a turn is gated against
     a model that does not include its first.
 
-    The store is here for `validate_model` alone, which asks through `workspace.verify` — that
+    The store is here for `validate_model` alone, which asks through `workspace.validate` — that
     compiles on a throwaway ref of its own, so a session pinned to this ref would be pointed at
     the wrong model.
     """
@@ -48,6 +48,9 @@ class EditContext:
     # path -> proposed body. Deletions are paths mapped to None, so one dict carries both and a
     # proposal that re-creates a file it deleted earlier in the turn is just another entry.
     staged: dict[str, str | None] = field(default_factory=dict)
+    # Agents' prepared queries, which run against the default ref like a tile does. Handed in:
+    # Agents are a tier above this one.
+    prepared: list[dict] = field(default_factory=list)
 
     async def current(self) -> dict[str, str]:
         """The model as the person sees it: the draft, with this turn's proposals laid over it."""
@@ -71,11 +74,6 @@ def build_editor_tools(ctx: EditContext) -> list:
         # `kind` is what the routes turn into a status code; here it only decides whether to
         # name the next step.
         end(tool_name, False, errors=outcome.errors)
-        if outcome.kind == "ref":
-            return (
-                f"{outcome.reason}. Tell the user to create a branch on the data page before you "
-                "edit anything."
-            )
         return outcome.reason
 
     async def _gated(path: str, body: str | None) -> workspace.Outcome:
@@ -108,10 +106,11 @@ def build_editor_tools(ctx: EditContext) -> list:
 
     @tool
     async def read_model_file(path: str) -> str:
-        """Read one model file, e.g. `cubes/invoice_line.yml` or `views/sales.yml`.
+        """Read one model file, such as `cubes/<key>/<key>_<name>.yml` or
+        `views/<key>/<key>_<name>.yml`.
 
-        This is the file as it stands *including changes not yet published* — your own proposals
-        this turn, and anything the user has saved locally. Read before you propose: a proposal
+        This is the file as it stands *including changes not yet deployed* — your own proposals this
+        turn, and anything the user has edited in the draft. Read before you propose: a proposal
         replaces the whole file.
         """
         try:
@@ -135,14 +134,16 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Propose replacing one model file with `text`, the whole file.
 
         **Nothing is written by this.** The user sees your version as a diff and accepts it line
-        by line; their Save is what compiles it and their Publish is what deploys it. So say what
-        you changed and why — they are reading the diff, not taking your word for it.
+        by line; their Deploy is what compiles it and puts it in front of everything that reads
+        this ref. So say what you changed and why — they are reading the diff, not taking your
+        word for it.
 
         Cubes are append-only: you may add measures, dimensions and segments, and edit
         `description`, `title`, `meta` and `format` on what exists — you may not rename or remove
         anything a cube already has, or change its `sql`, `type` or `sql_table`. Views are yours
-        to rewrite. A rejection comes back
-        with the reason; fix it and call again.
+        to rewrite. Each file holds one entity named `<key>_<name>`, at
+        `cubes/<key>/<name>.yml` or `views/<key>/<name>.yml`. A rejection comes back with the
+        reason; fix it and call again.
         """
         start("propose_model_file", f"Proposing {path}")
         relative, refused = workspace.resolve(path)
@@ -152,7 +153,7 @@ def build_editor_tools(ctx: EditContext) -> list:
 
         # The gate runs on the proposal even though nothing is being written, because a refusal
         # is only useful while the agent is still holding the reason it wrote that YAML. Told at
-        # Save instead, it is the person who has to explain it back.
+        # Deploy instead, it is the person who has to explain it back.
         outcome = await _gated(relative, text)
         if not outcome.ok:
             return _refused("propose_model_file", outcome)
@@ -164,8 +165,8 @@ def build_editor_tools(ctx: EditContext) -> list:
         end("propose_model_file", True, note=relative, errors=outcome.warnings)
         warnings = "\n".join(f"- {warning}" for warning in outcome.warnings)
         return (
-            f"Proposed {relative}. It is waiting for the user to accept it — nothing is saved and "
-            f"Cube is still serving {ctx.ref} as it was.\n" + warnings
+            f"Proposed {relative}. It is waiting for the user to accept it — nothing is deployed "
+            f"and Cube is still serving {ctx.ref} as it was.\n" + warnings
         ).strip()
 
     @tool
@@ -173,7 +174,7 @@ def build_editor_tools(ctx: EditContext) -> list:
         """Propose deleting one model file. Refused when it would remove a cube or its members.
 
         Like `propose_model_file`, this is a proposal: the file is still there until the user
-        accepts and saves.
+        accepts and deploys.
         """
         start("propose_delete", f"Proposing to delete {path}")
         relative, refused = workspace.resolve(path)
@@ -200,13 +201,17 @@ def build_editor_tools(ctx: EditContext) -> list:
         This is the only way to learn whether your proposals actually compile: they are not on any
         ref, so Cube has never seen them. It compiles them on a throwaway ref, which takes roughly
         ten seconds. Call it once a change is coherent, not after every file — and call it before
-        you say you are done, because otherwise the user finds out at Save.
+        you say you are done, because otherwise the user finds out at Deploy.
         """
         start("validate_model", "Compiling the proposed model")
         write, delete = ctx.change_set()
-        saved = await boards.saved_queries()
-        verdict = await workspace.verify(ctx.store, ctx.ref, write, delete, saved=saved)
-        if verdict.kind and verdict.kind != "rejected":
+        # Impact is about this ref: the queries of the boards and Agents made on it.
+        saved = [
+            *await boards.saved_queries([ctx.ref]),
+            *(query for query in ctx.prepared if query.get("ref", "") == ctx.ref),
+        ]
+        verdict = await workspace.validate(ctx.store, ctx.ref, write, delete, saved=saved)
+        if verdict.kind and verdict.kind not in ("rejected", "broken"):
             end("validate_model", False, errors=[verdict.reason[:200]])
             return verdict.reason
         if not verdict.compiled:

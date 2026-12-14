@@ -1,9 +1,24 @@
 import { useEffect, useState } from "react";
 
-import type { SourceRow } from "../sources";
+import type { NewWarehouse, WarehouseRow } from "../warehouses";
 import { Button } from "./Button";
 import { Collapse } from "./Collapse";
 import { Icon } from "./Icon";
+
+/** The server's rule (`core.warehouses.KEY`), repeated so a bad key is said while typing. */
+const KEY = /^[a-z][a-z0-9]{0,9}$/;
+
+/** A key from a label: what is left of it that a key may hold. The person can change it. */
+export function suggestKey(label: string): string {
+  return label.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^[0-9]+/, "").slice(0, 10);
+}
+
+function keyComplaint(key: string): string {
+  if (!key) return "still needed";
+  if (key === "default") return "'default' is reserved";
+  if (!KEY.test(key)) return "a lowercase letter, then up to nine letters or digits";
+  return "";
+}
 
 /** From inside a container these dial the deployment itself. Offered a swap, not refused. */
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "::1"];
@@ -261,7 +276,7 @@ const WAREHOUSES: Warehouse[] = [
         required: true,
         base64: true,
         bad: keyfile,
-        hint: "Paste the whole JSON key file. It is stored and handed over as base64.",
+        hint: "Paste the whole JSON key file. It is written into your compose file as base64, and praxis does not keep it.",
       },
       {
         env: "CUBEJS_DB_BQ_LOCATION",
@@ -373,6 +388,15 @@ const WAREHOUSES: Warehouse[] = [
 export const warehouseName = (driver: string) =>
   WAREHOUSES.find((w) => w.key === driver)?.label ?? driver;
 
+/** A setting's name as the form labels it, in the form's order; a setting the form does not
+ *  draw keeps its variable name and comes last. */
+export function settingLabels(driver: string, names: string[]): [string, string][] {
+  const fields = WAREHOUSES.find((w) => w.key === driver)?.fields ?? [];
+  const drawn = fields.filter((f) => names.includes(f.env)).map((f) => [f.env, f.label]);
+  const rest = names.filter((n) => !fields.some((f) => f.env === n)).map((n) => [n, n]);
+  return [...drawn, ...rest] as [string, string][];
+}
+
 /** Rows, not a map: order is as typed, and a blank name is a row being filled in. */
 interface Extra {
   env: string;
@@ -388,28 +412,32 @@ const encoded = (text: string) => {
 };
 
 /**
- * Connecting a database, or with `editing`, patching the stored one: the kind is fixed and a
- * blank keeps what is stored, so the browser is never sent a password. Keys and certificates are
+ * Adding a warehouse, or with `editing`, patching a stored one: the kind and the key are fixed
+ * and a blank keeps what is stored, so the browser is never sent a password. Keys and certificates are
  * pasted, since the deployment that reads them may not be on this machine.
  */
-export function ConnectionForm({
+export function WarehouseForm({
   editing,
   onCancel,
   onConnect,
   onSave,
 }: {
-  /** The stored connection when editing, or undefined when connecting for the first time. */
-  editing?: SourceRow;
+  /** The stored warehouse when editing, or undefined when adding one. */
+  editing?: WarehouseRow;
   /** Omitted by the wizard, which has nothing to cancel back to. */
   onCancel?: () => void;
-  onConnect: (body: {
+  onConnect: (body: NewWarehouse) => Promise<void>;
+  onSave: (body: {
+    label: string;
     description: string;
-    driver: string;
     values: Record<string, string>;
   }) => Promise<void>;
-  onSave: (body: { description: string; values: Record<string, string> }) => Promise<void>;
 }) {
   const [driver, setDriver] = useState(editing?.driver ?? "postgres");
+  const [label, setLabel] = useState(editing?.label ?? "");
+  const [key, setKey] = useState(editing?.key ?? "");
+  /** Until the key is typed in, it follows the label. */
+  const [keyTyped, setKeyTyped] = useState(false);
   const [description, setDescription] = useState(editing?.description ?? "");
   const [values, setValues] = useState<Record<string, string>>({});
   const [extras, setExtras] = useState<Extra[]>([]);
@@ -427,7 +455,8 @@ export function ConnectionForm({
   // overwrite settings the connection does not have.
   const warehouse = WAREHOUSES.find((w) => w.key === driver);
   const fields = warehouse?.fields ?? [];
-  const stored = new Set(editing?.credential_keys ?? []);
+  const stored = new Set(editing?.set_keys ?? []);
+  const secret = new Set(editing?.secret_keys ?? []);
 
   // Editing starts blank: the server reads blank as "unchanged" and never sends stored values.
   useEffect(() => {
@@ -473,8 +502,11 @@ export function ConnectionForm({
   const named = filled ? (values[filled.env] ?? "").trim() : "";
   const mismatch = inKey && inKey !== named ? inKey : "";
 
+  const badKey = editing ? "" : keyComplaint(key);
+
   const submit = async () => {
     setTried(true);
+    if (badKey) return;
     if (wrong.length) {
       // Open the fold if a complaint is hidden in it, or the button looks broken.
       if (wrong.some((field) => field.advanced)) setMore(true);
@@ -492,8 +524,8 @@ export function ConnectionForm({
       for (const row of extras) {
         if (row.env.trim() && row.value.trim()) sent[row.env.trim().toUpperCase()] = row.value;
       }
-      if (editing) await onSave({ description, values: sent });
-      else await onConnect({ description, driver, values: sent });
+      if (editing) await onSave({ label: label.trim(), description, values: sent });
+      else await onConnect({ key, label: label.trim(), description, driver, values: sent });
     } catch (err) {
       setError(String(err instanceof Error ? err.message : err));
     } finally {
@@ -515,7 +547,7 @@ export function ConnectionForm({
         <span className="conn-label">
           {field.label}
           {!editing && !field.required && <em>optional</em>}
-          {keep && <em>stored</em>}
+          {keep && <em>{secret.has(field.env) ? "in your compose file" : "stored"}</em>}
           {/* In the label's row: what sits below the box varies per field. */}
           {field.kind === "secret" && value && (
             <Button
@@ -584,8 +616,8 @@ export function ConnectionForm({
     <div className="conn-form">
       <p className="drawer-blurb">
         {editing
-          ? "Leave a box empty to keep what is stored. A deployment's settings are fixed when it is created, so this takes effect once you re-run it from a freshly downloaded file."
-          : "Stored in praxis.db, which is owner-readable only, and written into the file you run the deployment with. Nothing is contacted yet."}
+          ? "Leave a box empty to keep what is stored. The running deployment keeps its settings until you change the lines this lists in its file and bring it up again."
+          : "Its settings are kept in praxis.db, owner-readable only; passwords and keys are written once into the file you run the deployment with and never kept. Nothing is contacted yet."}
       </p>
 
       {!editing && (
@@ -614,6 +646,54 @@ export function ConnectionForm({
 
       <label className="conn-field">
         <span className="conn-label">
+          Label<em>optional</em>
+        </span>
+        <input
+          value={label}
+          placeholder="Retail"
+          onChange={(e) => {
+            setLabel(e.target.value);
+            if (!editing && !keyTyped) setKey(suggestKey(e.target.value));
+          }}
+        />
+        <small>What this warehouse is called on every page. It can be changed later.</small>
+      </label>
+
+      {editing ? (
+        <div className="conn-field">
+          <span className="conn-label">Key</span>
+          <code>{editing.key}</code>
+          <small>
+            Fixed: it is the folder this warehouse's model lives in and the start of every name
+            in it.
+          </small>
+        </div>
+      ) : (
+        <label className={`conn-field ${(tried || keyTyped) && badKey ? "bad" : ""}`}>
+          <span className="conn-label">Key</span>
+          <input
+            value={key}
+            placeholder="retail"
+            spellCheck={false}
+            autoCapitalize="none"
+            onChange={(e) => {
+              setKey(e.target.value.trim());
+              setKeyTyped(true);
+            }}
+          />
+          {(tried || keyTyped) && badKey ? (
+            <small className="conn-bad">{badKey}</small>
+          ) : (
+            <small>
+              Short and permanent: every cube and view of this warehouse is named{" "}
+              <code>{key || "key"}_…</code>, so it cannot be changed once stored.
+            </small>
+          )}
+        </label>
+      )}
+
+      <label className="conn-field">
+        <span className="conn-label">
           Description<em>optional</em>
         </span>
         <input
@@ -621,7 +701,7 @@ export function ConnectionForm({
           placeholder="What lives in here"
           onChange={(e) => setDescription(e.target.value)}
         />
-        <small>Shown on the data page. Not read by the agent.</small>
+        <small>Shown in Setup. Not read by the agent.</small>
       </label>
 
       {warehouse ? (
@@ -742,14 +822,15 @@ export function ConnectionForm({
 
       <p className="drawer-blurb">
         {editing
-          ? "The deployment reads these from the file it was started with, so a change here is applied by re-running it from a freshly downloaded one — a container's settings cannot be edited in place."
-          : "These go into the file you run the deployment with, here or on a server."}
+          ? "The deployment reads these from the file it was started with, so a change here is applied by re-running it from a freshly downloaded one — a container's settings cannot be edited in place. A new password or key is shown once, written into the lines to change, and not kept."
+          : "These go into the file you run the deployment with, here or on a server. A password or key is written into that file once and praxis does not keep it."}
       </p>
 
       {error && <p className="drawer-error">{error}</p>}
 
-      {tried && wrong.length > 0 && (
+      {tried && (wrong.length > 0 || badKey) && (
         <p className="drawer-error">
+          {badKey ? `Key: ${badKey}. ` : ""}
           {owed.length ? `Still needed: ${owed.map((f) => f.label).join(", ")}.` : ""}
           {owed.length && wrong.length > owed.length ? " " : ""}
           {wrong.length > owed.length ? "And something under More settings." : ""}
@@ -763,27 +844,27 @@ export function ConnectionForm({
           </Button>
         )}
         <Button variant="primary" type="button" disabled={saving} onClick={() => void submit()}>
-          {saving ? "Saving…" : editing ? "Save" : "Store the connection"}
+          {saving ? "Saving…" : editing ? "Save" : "Store the warehouse"}
         </Button>
       </footer>
     </div>
   );
 }
 
-/** `ConnectionForm` as a drawer, for the data page; the wizard renders the form inline. */
-export function AddSource(
-  props: React.ComponentProps<typeof ConnectionForm> & { onCancel: () => void },
+/** `WarehouseForm` as a drawer, for Setup's Warehouses; the wizard renders the form inline. */
+export function WarehouseDrawer(
+  props: React.ComponentProps<typeof WarehouseForm> & { onCancel: () => void },
 ) {
   return (
     <div className="drawer-scrim" onClick={props.onCancel}>
       <aside className="drawer wide" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>{props.editing ? "Edit the connection" : "Connect a database"}</h2>
+          <h2>{props.editing ? `Edit ${props.editing.label}` : "Add a warehouse"}</h2>
           <Button icon variant="subtle" onClick={props.onCancel} title="Close" aria-label="Close">
             <Icon name="close" />
           </Button>
         </header>
-        <ConnectionForm {...props} />
+        <WarehouseForm {...props} />
       </aside>
     </div>
   );

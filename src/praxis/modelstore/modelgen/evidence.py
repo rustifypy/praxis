@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 
 from ...core.deployment import Deployment
-from ..definitions import Definition
+from ..definitions import Definition, warehouse_of
 
 # In order. Connecting is not a step: a step records that something once succeeded, while being
 # reachable is a condition checked now.
@@ -46,13 +46,15 @@ class Evidence:
         return ""
 
 
-def of(definitions: dict[str, Definition], state: dict) -> Evidence:
-    """What the model store holds, plus what the steps left in the row.
-
-    It no longer takes what Cube is *serving*. That existed only to spot a model this portal did
-    not build — a store that arrived with one already in it — and there is no such case now: a
-    deployment is created by onboarding, which builds the model as its last step.
+def of(definitions: dict[str, Definition], state: dict, key: str = "") -> Evidence:
+    """What a ref holds, plus what the steps left on the warehouse's row. With `key`, only that
+    warehouse's entities count: another warehouse's cubes say nothing about this one's build.
     """
+    definitions = {
+        name: definition
+        for name, definition in definitions.items()
+        if not key or warehouse_of(name) == key
+    }
     cubes = sorted(
         definition.name for definition in definitions.values() if definition.kind == "cube"
     )
@@ -70,18 +72,8 @@ def of(definitions: dict[str, Definition], state: dict) -> Evidence:
     )
 
 
-# There is no `stages()` here any more, and no `stages`/`next_stage` on the body below. They fed
-# the data page's four-stage rail, which is gone: the pipeline runs inside onboarding and inside
-# Rebuild, and both of those follow the *job* rather than a rail of recorded state. `blocked` stays
-# because `steps.action` enforces the ordering rule with it.
-
-
 def onboarded(deployment: Deployment, found: Evidence) -> bool:
     """Whether setup is finished: both addresses stored, and a model in the store.
-
-    Computed rather than stored, because `core.db.SCHEMA` cannot gain a column —
-    `CREATE TABLE IF NOT EXISTS` does not diff, so a new column silently fails to appear on an
-    existing `praxis.db` and there is no migration mechanism to add one with.
 
     Read off the cubes the store holds and not off a recorded step, the same way every other
     question here is: a step record says what this portal once did, and the model is what is

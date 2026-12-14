@@ -1,7 +1,7 @@
 """`call` pairs a tool's end with its own start, whatever order concurrent calls finish in.
 
-A Phase asked for two prepared extracts at once; the second finished first, and the Run page,
-pairing by order, filed each CSV under the other query.
+A Phase may ask for two prepared extracts at once and the second may finish first; pairing by
+order would file each CSV under the other query on the Run page.
 """
 
 import asyncio

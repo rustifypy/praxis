@@ -1,8 +1,15 @@
 {
   "agent access: enabled": {
     "cli": "<minted>",
+    "connections": [
+      {
+        "enabled": true,
+        "ref": ""
+      }
+    ],
     "desktop": "<minted>",
     "enabled": true,
+    "ref": "",
     "token": "<minted>",
     "tools": [
       {
@@ -14,7 +21,7 @@
         "name": "run_query"
       },
       {
-        "description": "List every cube and view in the semantic model, with its member count. The map of\n        what can be asked about at all, where search_model answers one question.",
+        "description": "List the warehouses, and every cube and view in each with its member count. The map\n        of what can be asked about at all, where search_model answers one question.",
         "name": "describe_model"
       }
     ],
@@ -25,69 +32,9 @@
     "created_at": "<time>",
     "id": "<id>",
     "kind": "question",
-    "ref": "",
+    "ref": "main",
     "title": "Revenue",
     "updated_at": "<time>"
-  },
-  "connection: read back": {
-    "credential_keys": [
-      "CUBEJS_DB_HOST",
-      "CUBEJS_DB_NAME",
-      "CUBEJS_DB_PASS",
-      "CUBEJS_DB_PORT",
-      "CUBEJS_DB_TYPE",
-      "CUBEJS_DB_USER"
-    ],
-    "cubes": [],
-    "deployed": false,
-    "description": "Chinook",
-    "driver": "postgres",
-    "health": {
-      "detail": "",
-      "ok": false,
-      "status": "not deployed",
-      "warnings": []
-    },
-    "label": "chinook",
-    "onboarded": false,
-    "sandbox_reason": "no sandbox is configured for this deployment",
-    "sandbox_url": "",
-    "serving": null,
-    "serving_state": "not deployed",
-    "steps": {},
-    "store_error": "",
-    "store_url": "",
-    "views": []
-  },
-  "connection: stored": {
-    "credential_keys": [
-      "CUBEJS_DB_HOST",
-      "CUBEJS_DB_NAME",
-      "CUBEJS_DB_PASS",
-      "CUBEJS_DB_PORT",
-      "CUBEJS_DB_TYPE",
-      "CUBEJS_DB_USER"
-    ],
-    "cubes": [],
-    "deployed": false,
-    "description": "Chinook",
-    "driver": "postgres",
-    "health": {
-      "detail": "",
-      "ok": false,
-      "status": "not deployed",
-      "warnings": []
-    },
-    "label": "chinook",
-    "onboarded": false,
-    "sandbox_reason": "no sandbox is configured for this deployment",
-    "sandbox_url": "",
-    "serving": null,
-    "serving_state": "not deployed",
-    "steps": {},
-    "store_error": "",
-    "store_url": "",
-    "views": []
   },
   "dashboard: no tiles, never refreshed": {
     "checks": {
@@ -104,6 +51,8 @@
     },
     "layout_version": null,
     "max_columns": 3,
+    "ref": "main",
+    "ref_gone": false,
     "results": {},
     "run": null,
     "tiles": [],
@@ -113,21 +62,168 @@
   "dashboards: created": {
     "created_at": "<time>",
     "id": "<id>",
+    "ref": "main",
     "title": "Sales",
     "updated_at": "<time>"
   },
   "dashboards: none yet": [],
-  "model: a change set Cube refuses": {
-    "detail": [
-      {
-        "input": {},
-        "loc": [
-          "body",
-          "write"
-        ],
-        "msg": "Extra inputs are not permitted",
-        "type": "extra_forbidden"
+  "deployment: a warehouse added": {
+    "compose_datasources": "CUBEJS_DATASOURCES: \"default,chinook\"",
+    "compose_lines": {
+      "chinook": [
+        "CUBEJS_DS_CHINOOK_DB_TYPE: \"postgres\"",
+        "CUBEJS_DS_CHINOOK_DB_HOST: \"host.docker.internal\"",
+        "CUBEJS_DS_CHINOOK_DB_PORT: \"5433\"",
+        "CUBEJS_DS_CHINOOK_DB_NAME: \"chinook\"",
+        "CUBEJS_DS_CHINOOK_DB_USER: \"praxis\"",
+        "CUBEJS_DS_CHINOOK_DB_PASS: \"\"  # fill in"
+      ]
+    },
+    "default_ref": "",
+    "deployed": false,
+    "handover": {
+      "compose": "<minted>",
+      "datasources": "CUBEJS_DATASOURCES: \"default,chinook\"",
+      "key": "chinook",
+      "lines": [
+        "CUBEJS_DS_CHINOOK_DB_TYPE: \"postgres\"",
+        "CUBEJS_DS_CHINOOK_DB_HOST: \"host.docker.internal\"",
+        "CUBEJS_DS_CHINOOK_DB_PORT: \"5433\"",
+        "CUBEJS_DS_CHINOOK_DB_NAME: \"chinook\"",
+        "CUBEJS_DS_CHINOOK_DB_USER: \"praxis\"",
+        "CUBEJS_DS_CHINOOK_DB_PASS: \"chinook\""
+      ],
+      "replace": false
+    },
+    "health": {
+      "detail": "",
+      "ok": false,
+      "status": "not deployed",
+      "warnings": []
+    },
+    "onboarded": false,
+    "pending_apply": {
+      "chinook": {
+        "since": "<time>"
       }
+    },
+    "sandbox_reason": "no sandbox is configured for this deployment",
+    "sandbox_url": "",
+    "serving": null,
+    "serving_state": "not deployed",
+    "store_error": "",
+    "store_url": "",
+    "warehouses": [
+      {
+        "built_on": "",
+        "cubes": [],
+        "description": "Music store",
+        "driver": "postgres",
+        "key": "chinook",
+        "label": "Chinook",
+        "last_check": {},
+        "modelled": false,
+        "refs": [],
+        "removing": false,
+        "secret_keys": [
+          "CUBEJS_DB_PASS"
+        ],
+        "set_keys": [
+          "CUBEJS_DB_HOST",
+          "CUBEJS_DB_NAME",
+          "CUBEJS_DB_PASS",
+          "CUBEJS_DB_PORT",
+          "CUBEJS_DB_USER"
+        ],
+        "settings": {
+          "CUBEJS_DB_HOST": "host.docker.internal",
+          "CUBEJS_DB_NAME": "chinook",
+          "CUBEJS_DB_PORT": "5433",
+          "CUBEJS_DB_USER": "praxis"
+        },
+        "steps": {},
+        "views": []
+      }
+    ]
+  },
+  "deployment: none yet": null,
+  "deployment: read back": {
+    "compose_datasources": "CUBEJS_DATASOURCES: \"default,chinook\"",
+    "compose_lines": {
+      "chinook": [
+        "CUBEJS_DS_CHINOOK_DB_TYPE: \"postgres\"",
+        "CUBEJS_DS_CHINOOK_DB_HOST: \"host.docker.internal\"",
+        "CUBEJS_DS_CHINOOK_DB_PORT: \"5433\"",
+        "CUBEJS_DS_CHINOOK_DB_NAME: \"chinook\"",
+        "CUBEJS_DS_CHINOOK_DB_USER: \"praxis\"",
+        "CUBEJS_DS_CHINOOK_DB_PASS: \"\"  # fill in"
+      ]
+    },
+    "default_ref": "",
+    "deployed": false,
+    "health": {
+      "detail": "",
+      "ok": false,
+      "status": "not deployed",
+      "warnings": []
+    },
+    "onboarded": false,
+    "pending_apply": {
+      "chinook": {
+        "since": "<time>"
+      }
+    },
+    "sandbox_reason": "no sandbox is configured for this deployment",
+    "sandbox_url": "",
+    "serving": null,
+    "serving_state": "not deployed",
+    "store_error": "",
+    "store_url": "",
+    "warehouses": [
+      {
+        "built_on": "",
+        "cubes": [],
+        "description": "Music store",
+        "driver": "postgres",
+        "key": "chinook",
+        "label": "Chinook",
+        "last_check": {},
+        "modelled": false,
+        "refs": [],
+        "removing": false,
+        "secret_keys": [
+          "CUBEJS_DB_PASS"
+        ],
+        "set_keys": [
+          "CUBEJS_DB_HOST",
+          "CUBEJS_DB_NAME",
+          "CUBEJS_DB_PASS",
+          "CUBEJS_DB_PORT",
+          "CUBEJS_DB_USER"
+        ],
+        "settings": {
+          "CUBEJS_DB_HOST": "host.docker.internal",
+          "CUBEJS_DB_NAME": "chinook",
+          "CUBEJS_DB_PORT": "5433",
+          "CUBEJS_DB_USER": "praxis"
+        },
+        "steps": {},
+        "views": []
+      }
+    ]
+  },
+  "model: a change set Cube refuses": {
+    "compile_error": "Member not found: orders.nope",
+    "compiled": false,
+    "errors": [
+      "views/revenue.yml: no such member orders.nope"
+    ],
+    "impact": null,
+    "member_errors": {},
+    "ok": false,
+    "ref": "feature",
+    "warnings": [
+      "a tile reads this view"
     ]
   },
   "model: files on a ref": {
@@ -135,24 +231,66 @@
     "dirty": [],
     "editable": true,
     "files": [
+      "cubes/chinook/chinook_invoice.yml",
       "cubes/orders.yml",
       "views/revenue.yml"
     ],
     "ref": "feature",
-    "rev": 1
+    "rev": 1,
+    "stale": false
   },
   "model: refs": {
-    "main": "main",
+    "default": "main",
+    "max_refs": 16,
     "refs": [
       {
-        "changed": 0,
-        "name": "main"
+        "created_from": "",
+        "default": true,
+        "description": "",
+        "dirty": false,
+        "label": "main",
+        "name": "main",
+        "rev": 1,
+        "stray": [
+          "cubes/orders.yml",
+          "views/revenue.yml"
+        ],
+        "uses": {
+          "agents": [],
+          "boards": [
+            "Sales"
+          ],
+          "chats": 1,
+          "editor_chats": 0
+        },
+        "warehouses": [
+          "chinook"
+        ]
       },
       {
-        "changed": 1,
-        "name": "feature"
+        "created_from": "",
+        "default": false,
+        "description": "",
+        "dirty": false,
+        "label": "feature",
+        "name": "feature",
+        "rev": 2,
+        "stray": [
+          "cubes/orders.yml",
+          "views/revenue.yml"
+        ],
+        "uses": {
+          "agents": [],
+          "boards": [],
+          "chats": 0,
+          "editor_chats": 0
+        },
+        "warehouses": [
+          "chinook"
+        ]
       }
-    ]
+    ],
+    "rejected": []
   },
   "model: served": {
     "counts": {
@@ -298,7 +436,8 @@
           }
         ],
         "name": "orders",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       },
       {
         "ai_context": "",
@@ -358,7 +497,8 @@
           }
         ],
         "name": "customers",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       },
       {
         "ai_context": "",
@@ -473,7 +613,8 @@
           }
         ],
         "name": "revenue",
-        "title": ""
+        "title": "",
+        "warehouse": ""
       }
     ],
     "error": "",
@@ -483,6 +624,7 @@
   "pipeline: a schema was read": {
     "notes": [],
     "read": true,
+    "read_at": 0.0,
     "schemas": [
       {
         "schema": "public",
@@ -530,12 +672,15 @@
     "error": "",
     "events": [],
     "id": null,
+    "key": "",
+    "ref": "",
     "started_at": 0.0,
     "steps": []
   },
   "pipeline: nothing read yet": {
     "notes": [],
     "read": false,
+    "read_at": 0.0,
     "schemas": [],
     "selection": {},
     "truncated": false
@@ -559,5 +704,55 @@
         "orders.status": "paid"
       }
     ]
-  }
+  },
+  "warehouse: what removing it affects": {
+    "detail": {
+      "message": "removing 'chinook' affects what is listed; confirm with its removal_id",
+      "plan": {
+        "drafts": [],
+        "emptied": [
+          "main"
+        ],
+        "key": "chinook",
+        "prepared": [],
+        "refs": [
+          "main"
+        ],
+        "removal_id": "16f0a0c4e501",
+        "tiles": []
+      }
+    }
+  },
+  "warehouses: listed": [
+    {
+      "built_on": "",
+      "cubes": [],
+      "description": "Music store",
+      "driver": "postgres",
+      "key": "chinook",
+      "label": "Chinook",
+      "last_check": {},
+      "modelled": false,
+      "refs": [],
+      "removing": false,
+      "secret_keys": [
+        "CUBEJS_DB_PASS"
+      ],
+      "set_keys": [
+        "CUBEJS_DB_HOST",
+        "CUBEJS_DB_NAME",
+        "CUBEJS_DB_PASS",
+        "CUBEJS_DB_PORT",
+        "CUBEJS_DB_USER"
+      ],
+      "settings": {
+        "CUBEJS_DB_HOST": "host.docker.internal",
+        "CUBEJS_DB_NAME": "chinook",
+        "CUBEJS_DB_PORT": "5433",
+        "CUBEJS_DB_USER": "praxis"
+      },
+      "steps": {},
+      "views": []
+    }
+  ]
 }

@@ -6,8 +6,8 @@ derived fields the browser is forbidden from recomputing.
 
 No containers and no model calls, per the repo's rule. `app.state` is populated directly
 rather than by running the lifespan, because the real one opens `~/.praxis` — the databases
-here are all under tmp_path. Nothing needs a container stubbed any more: the portal does not
-run the deployment, so "is it up" is an HTTP probe and respx answers it.
+here are all under tmp_path. Nothing needs a container stubbed: the portal does not run the
+deployment, so "is it up" is an HTTP probe and respx answers it.
 """
 
 import httpx
@@ -15,25 +15,9 @@ import pytest
 from fastapi import HTTPException
 
 from praxis.api import server
-from praxis.core.deployment import Deployment
-from praxis.modelstore.client import Ref
 
-SHOP = Deployment(
-    store_url="http://localhost:8000",
-    store_token="w" * 40,
-    api_secret="s" * 40,
-    description="Orders.",
-    driver="postgres",
-    credentials={"CUBEJS_DB_NAME": "shop"},
-)
-
-STORED = Deployment(
-    api_secret="s" * 40,
-    store_url="http://store:8000",
-    store_token="writetok",
-    driver="postgres",
-)
-"""A deployment with an address, for the routes that read the model rather than query it."""
+STORE_URL = "http://store:8000"
+"""An address, for the routes that read the model rather than query it."""
 
 
 # --- the token middleware ----------------------------------------------------
@@ -54,7 +38,7 @@ async def test_every_other_route_is_refused_without_the_token():
         for path in (
             "/api/chats",
             "/api/ide/model/summary",
-            "/api/onboarding/connection",
+            "/api/onboarding/deployment",
             "/api/dashboard",
             "/",
         ):
@@ -364,16 +348,20 @@ async def test_a_listed_dashboard_names_its_tiles(api):
 # --- connecting --------------------------------------------------------------
 
 CHINOOK = {
+    "key": "chinook",
+    "label": "Chinook",
     "driver": "postgres",
-    "description": "Chinook",
+    "description": "Music store",
     "values": {
         "CUBEJS_DB_HOST": "host.docker.internal",
         "CUBEJS_DB_PORT": "5433",
         "CUBEJS_DB_NAME": "chinook",
         "CUBEJS_DB_USER": "praxis",
-        "CUBEJS_DB_PASS": "chinook",
+        "CUBEJS_DB_PASS": "s3cret",
     },
 }
+
+WAREHOUSES = "/api/onboarding/warehouses"
 
 
 @pytest.fixture
@@ -388,14 +376,19 @@ def answering(monkeypatch):
     monkeypatch.setattr(routes.reachable, "test", reached)
 
 
-async def test_connecting_mints_every_secret_the_deployments_need(api):
-    """All three, at connect and never again — they go into files someone runs elsewhere.
+async def test_there_is_no_deployment_before_the_first_warehouse(api):
+    assert (await api.get("/api/onboarding/deployment")).json() is None
+
+
+async def test_the_first_warehouse_mints_every_secret_the_deployments_need(api):
+    """All three, with the first warehouse and never again — they go into files someone runs
+    elsewhere.
 
     Asserted through the route rather than on `render`, because the renderer's own tests hand
     it a populated `Deployment`: `sandbox_token` was a column nothing minted, and every one of
     them passed while the sandbox's file went out with `SANDBOX_TOKEN=`.
     """
-    assert (await api.post("/api/onboarding/connection", json=CHINOOK)).status_code == 200
+    assert (await api.post(WAREHOUSES, json=CHINOOK)).status_code == 200
 
     _, _, sources = api.stores
     deployment = await sources.current()
@@ -409,10 +402,167 @@ async def test_connecting_mints_every_secret_the_deployments_need(api):
     assert len(set(minted.values())) == 3, "a secret is reused across roles"
 
 
+async def test_warehouses_are_added_up_to_the_cap_and_a_key_once(api, monkeypatch):
+    from praxis.core import warehouses
+
+    monkeypatch.setattr(warehouses, "MAX_WAREHOUSES", 2)
+    await api.post(WAREHOUSES, json=CHINOOK)
+    again = await api.post(WAREHOUSES, json=CHINOOK)
+    assert again.status_code == 409 and "already" in again.json()["detail"]
+    second = (await api.post(WAREHOUSES, json={**CHINOOK, "key": "crm"})).json()
+    assert [w["key"] for w in second["warehouses"]] == ["chinook", "crm"]
+    assert set(second["pending_apply"]) == {"chinook", "crm"}
+    third = await api.post(WAREHOUSES, json={**CHINOOK, "key": "shop"})
+    assert third.status_code == 409 and "at most 2" in third.json()["detail"]
+
+
+@pytest.fixture
+def two_refs(monkeypatch, model_store, opening):
+    """`chinook`'s folders on main and on `sales`, for the removal routes."""
+    from praxis.api.onboarding import removal
+
+    held = model_store(
+        main={"cubes/chinook/chinook_album.yml": "cubes: []\n"},
+        sales={"cubes/chinook/chinook_album.yml": "cubes: []\n"},
+    )
+    monkeypatch.setattr(removal, "open_store", opening(held))
+    return held
+
+
+async def test_removing_answers_what_it_affects_and_waits_for_that_id(api, two_refs):
+    await api.post(WAREHOUSES, json=CHINOOK)
+
+    asked = await api.delete(f"{WAREHOUSES}/chinook")
+    assert asked.status_code == 409
+    plan = asked.json()["detail"]["plan"]
+    assert plan["refs"] == ["main", "sales"] and plan["removal_id"]
+
+    stale = await api.delete(f"{WAREHOUSES}/chinook", params={"confirm": "0" * 12})
+    assert stale.status_code == 409
+    assert "changed; review it again" in stale.json()["detail"]["message"]
+
+    started = await api.delete(f"{WAREHOUSES}/chinook", params={"confirm": plan["removal_id"]})
+    assert started.status_code == 200 and started.json()["steps"] == ["remove"]
+    from praxis.api import server
+
+    await server.app.state.jobs.job.task
+    assert two_refs.refs["main"] == {} and two_refs.refs["sales"] == {}
+    body = (await api.get("/api/onboarding/deployment")).json()
+    assert body["warehouses"] == [] and body["pending_apply"] == {"chinook": {"removed": True}}
+
+
+async def test_a_warehouse_being_removed_blocks_builds_new_refs_and_a_second_remove(api):
+    from praxis.core import warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await warehouses.begin_removal("chinook", [], ["main"])
+    built = await api.post("/api/onboarding/pipeline/chinook/read", json={})
+    assert built.status_code == 409 and "being removed" in built.json()["detail"]
+    again = await api.delete(f"{WAREHOUSES}/chinook")
+    assert again.status_code == 409 and "retry it" in again.json()["detail"]
+    made = await api.post("/api/ide/refs", json={"name": "eu"})
+    assert made.status_code == 409 and "being removed" in made.json()["detail"]
+
+
+async def test_retry_is_only_for_a_removal_in_progress(api):
+    import sqlalchemy as sa
+
+    from praxis.core import db, warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    assert (await api.post(f"{WAREHOUSES}/chinook/remove/retry")).status_code == 409
+    # `removing` with nothing confirmed: put back whole, and asked to remove it again.
+    async with db.connect() as conn:
+        await conn.execute(sa.update(db.warehouses).values(removing=1))
+    refused = await api.post(f"{WAREHOUSES}/chinook/remove/retry")
+    assert refused.status_code == 409 and "remove it again" in refused.json()["detail"]
+    assert not (await warehouses.get("chinook")).removing
+
+
+async def test_applied_forgets_removed_keys_and_checks_the_rest(api, monkeypatch):
+    from praxis.api.onboarding import controller
+    from praxis.core import deployment as connection
+
+    checked = []
+
+    async def reached(warehouse, timeout=0):
+        checked.append(warehouse.key)
+        return ""
+
+    monkeypatch.setattr(controller.read, "reach", reached)
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await connection.mark_pending("gone", removed=True)
+    body = (await api.post("/api/onboarding/deployment/applied")).json()
+    assert checked == ["chinook"]
+    assert body["pending_apply"] == {}
+
+
+@pytest.mark.parametrize("key", ["sales_eu", "default", "Chinook", "averyverylongkey"])
+async def test_a_key_that_cannot_prefix_a_name_is_refused(api, key):
+    refused = await api.post(WAREHOUSES, json={**CHINOOK, "key": key})
+    assert refused.status_code == 400
+    _, _, sources = api.stores
+    assert await sources.current() is None
+
+
+async def test_a_driver_that_cannot_share_cube_is_refused(api):
+    for driver in ("jdbc", "materialize"):
+        refused = await api.post(WAREHOUSES, json={**CHINOOK, "driver": driver})
+        assert refused.status_code == 400, driver
+
+
+async def test_a_variable_cube_reads_for_every_warehouse_is_refused_on_one(api):
+    refused = await api.post(
+        WAREHOUSES,
+        json={**CHINOOK, "values": {**CHINOOK["values"], "CUBEJS_DB_QUERY_LIMIT": "10"}},
+    )
+    assert refused.status_code == 400
+    assert "CUBEJS_DB_QUERY_LIMIT" in refused.json()["detail"]
+
+
+async def test_a_new_warehouse_is_owed_to_the_running_deployment(api):
+    body = (await api.post(WAREHOUSES, json=CHINOOK)).json()
+    assert set(body["pending_apply"]) == {"chinook"}
+    [warehouse] = body["warehouses"]
+    assert warehouse["key"] == "chinook" and warehouse["label"] == "Chinook"
+    assert "CUBEJS_DB_PASS" in warehouse["set_keys"]
+    assert warehouse["secret_keys"] == ["CUBEJS_DB_PASS"]
+
+
+async def test_the_first_password_is_written_into_one_file_and_never_stored(api):
+    """Adding the first warehouse answers the whole compose file with what was typed written
+    in, and that answer is the last place it exists: the row, the next read, and every later
+    download leave the line blank."""
+    from praxis.core import warehouses
+
+    body = (await api.post(WAREHOUSES, json=CHINOOK)).json()
+    assert 'CUBEJS_DS_CHINOOK_DB_PASS: "s3cret"' in body["handover"]["compose"]
+    found = await warehouses.get("chinook")
+    assert "CUBEJS_DB_PASS" not in found.settings and found.secrets == ["CUBEJS_DB_PASS"]
+    again = await api.get("/api/onboarding/deployment")
+    compose = (await api.get("/api/onboarding/deployment/semantic/compose")).text
+    assert 'CUBEJS_DS_CHINOOK_DB_PASS: ""  # fill in' in compose
+    assert "s3cret" not in compose and "s3cret" not in again.text
+
+
+async def test_a_later_warehouse_is_handed_over_as_lines_to_add(api):
+    """The file is already running with passwords in it that praxis no longer has, so a second
+    warehouse is the lines to add by hand, never a file to replace it with."""
+    await api.post(WAREHOUSES, json=CHINOOK)
+    values = {**CHINOOK["values"], "CUBEJS_DB_PASS": "two"}
+    body = (await api.post(WAREHOUSES, json={**CHINOOK, "key": "crm", "values": values})).json()
+    handover = body["handover"]
+    assert "compose" not in handover
+    assert 'CUBEJS_DS_CRM_DB_PASS: "two"' in handover["lines"]
+    assert handover["datasources"] == 'CUBEJS_DATASOURCES: "default,chinook,crm"'
+    assert body["compose_lines"]["crm"][-1] == 'CUBEJS_DS_CRM_DB_PASS: ""  # fill in'
+    assert body["compose_datasources"] == handover["datasources"]
+
+
 async def test_the_handover_is_a_download_per_service(api):
     """The compose files are the whole interface to whoever runs these, and a download rather
     than a body the page renders — there is nothing to do with one but run it somewhere."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
+    await api.post(WAREHOUSES, json=CHINOOK)
 
     for service in ("semantic", "sandbox"):
         response = await api.get(f"/api/onboarding/deployment/{service}/compose")
@@ -424,15 +574,17 @@ async def test_the_handover_is_a_download_per_service(api):
         # `$` is the deliberate escape, since compose interpolates config content too.
         assert "${" not in response.text, service
         assert "$" not in response.text.replace("$$", ""), service
+        if service == "semantic":
+            assert "CUBEJS_DS_CHINOOK_DB_NAME" in response.text
 
     assert (await api.get("/api/onboarding/deployment/nonsense/compose")).status_code == 404
 
 
-async def test_nothing_is_running_after_connecting(api):
-    """Connecting stores credentials; the addresses arrive later from whoever ran the compose
+async def test_nothing_is_running_after_adding_a_warehouse(api):
+    """Adding stores settings; the addresses arrive later from whoever ran the compose
     file. So this state is neutral rather than unhealthy — a red dot on a deployment whose
     environment file has not been handed over yet is a bug report waiting to happen."""
-    body = (await api.post("/api/onboarding/connection", json=CHINOOK)).json()
+    body = (await api.post(WAREHOUSES, json=CHINOOK)).json()
     assert body["deployed"] is False
     assert body["health"]["status"] == "not deployed"
     assert body["store_url"] == ""
@@ -442,25 +594,25 @@ async def test_both_addresses_are_not_finished_setup_without_a_model(api, answer
     """Computed and not a column, because `CREATE TABLE IF NOT EXISTS` cannot add one. Setup now
     ends with a built model, so two answering addresses and an empty store is the state the
     wizard's last step is entered in — not the state it is finished in."""
-    body = (await api.post("/api/onboarding/connection", json=CHINOOK)).json()
+    body = (await api.post(WAREHOUSES, json=CHINOOK)).json()
     assert (body["deployed"], body["onboarded"]) == (False, False)
 
     body = (
         await api.put("/api/onboarding/deployment", json={"store_url": "http://store:8000"})
     ).json()
-    source = body["connection"]
+    source = body["deployment"]
     assert (source["deployed"], source["onboarded"]) == (True, False), "the sandbox is still owed"
 
     body = (
         await api.put("/api/onboarding/deployment", json={"sandbox_url": "http://sb:8600"})
     ).json()
-    assert body["connection"]["onboarded"] is False, "the store holds no cubes yet"
+    assert body["deployment"]["onboarded"] is False, "the store holds no cubes yet"
 
 
 async def test_an_address_that_does_not_answer_is_never_stored(api):
     """The check is what makes a typo recoverable: a stored-then-failed address is what makes a
     half-configured deployment look configured."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
+    await api.post(WAREHOUSES, json=CHINOOK)
 
     body = (
         await api.put(
@@ -469,56 +621,128 @@ async def test_an_address_that_does_not_answer_is_never_stored(api):
     ).json()
 
     assert body["checked"]["semantic"]["ok"] is False
-    assert body["connection"]["store_url"] == ""
-    assert body["connection"]["deployed"] is False
+    assert body["deployment"]["store_url"] == ""
+    assert body["deployment"]["deployed"] is False
 
 
-async def test_editing_the_connection_discards_nothing(api):
-    """A changed host may be the same database moved and a changed name may expose the same
-    tables, so which happened is not derivable from the values. Guessing it wrong either way is
-    worse than not guessing: `POST /source/reset` is the explicit answer."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    _, _, sources = api.stores
-    await sources.save_step("cubes", {"status": "done"})
-    await sources.save_state({"introspection": {"public": ["invoice"]}})
+async def test_editing_a_setting_keeps_what_was_built_and_owes_an_apply(api):
+    """A changed host may be the same database moved, so what was built stays. What does not
+    stay is the last check, which was about the old setting, and the running deployment now owes
+    the new one."""
+    from praxis.core import warehouses
 
-    await api.patch(
-        "/api/onboarding/connection", json={"values": {"CUBEJS_DB_NAME": "somewhere-else"}}
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await warehouses.save_step("chinook", "cubes", {"status": "done"})
+    await warehouses.save_state("chinook", {"introspection": {"public": ["invoice"]}})
+    check_id = await warehouses.start_check("chinook")
+    await warehouses.finish_check("chinook", check_id, "ok", "")
+
+    body = (
+        await api.patch(
+            f"{WAREHOUSES}/chinook", json={"values": {"CUBEJS_DB_NAME": "somewhere-else"}}
+        )
+    ).json()
+
+    found = await warehouses.get("chinook")
+    assert "cubes" in found.steps and found.state != {}
+    assert found.settings["CUBEJS_DB_NAME"] == "somewhere-else"
+    assert found.settings["CUBEJS_DB_HOST"], "a blank value keeps what is stored"
+    assert found.secrets == ["CUBEJS_DB_PASS"], "an untouched password stays where it is"
+    assert body["handover"]["lines"] == ['CUBEJS_DS_CHINOOK_DB_NAME: "somewhere-else"']
+    assert body["handover"]["replace"] is False
+    assert found.last_check == {}
+    assert "chinook" in body["pending_apply"]
+
+
+async def test_a_label_edit_owes_nothing(api):
+    await api.post(WAREHOUSES, json=CHINOOK)
+    from praxis.core import deployment as connection
+
+    await connection.forget_pending(["chinook"])
+    body = (await api.patch(f"{WAREHOUSES}/chinook", json={"label": "Music"})).json()
+    assert body["warehouses"][0]["label"] == "Music"
+    assert body["pending_apply"] == {}
+
+
+async def test_a_new_driver_replaces_the_settings_and_forgets_the_build(api):
+    """A different kind of database is a different database: nothing about the old one's tables
+    or check means anything, and its settings are not merged into the new one's."""
+    from praxis.core import warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await warehouses.save_state("chinook", {"introspection": {"public": ["invoice"]}})
+    changed = await api.patch(
+        f"{WAREHOUSES}/chinook",
+        json={"driver": "duckdb", "values": {"CUBEJS_DB_DUCKDB_DATABASE_PATH": "/data/x.db"}},
     )
+    assert changed.status_code == 200, changed.text
+    found = await warehouses.get("chinook")
+    assert found.driver == "duckdb"
+    assert found.settings == {"CUBEJS_DB_DUCKDB_DATABASE_PATH": "/data/x.db"}
+    assert found.secrets == [], "the old database's password is not the new one's"
+    assert found.state == {}
 
-    assert "cubes" in await sources.steps()
-    assert await sources.state() != {}
+
+async def test_a_modelled_warehouse_keeps_its_driver(api):
+    """Every generated name and quoted identifier was decided for the driver."""
+    from praxis.core import warehouses
+
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await warehouses.save_state("chinook", {"bodies": {"invoice": {}}})
+    refused = await api.patch(f"{WAREHOUSES}/chinook", json={"driver": "mysql"})
+    assert refused.status_code == 409
+    assert (await warehouses.get("chinook")).driver == "postgres"
 
 
-async def test_there_is_no_way_to_discard_what_was_built(api):
-    """It existed for re-pointing a connection at a different database, which is re-onboarding
-    now — and a rebuild runs every stage from `read`, so clearing the records first bought
-    nothing."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    assert (await api.delete("/api/onboarding/pipeline")).status_code == 404
+async def test_a_check_is_recorded_on_the_warehouse(api, monkeypatch):
+    from praxis.api.onboarding import controller
+
+    async def refused(warehouse, timeout=0):
+        return "warehouse 'chinook' refused the connection: bad password"
+
+    monkeypatch.setattr(controller.read, "reach", refused)
+    await api.post(WAREHOUSES, json=CHINOOK)
+    check = (await api.post(f"{WAREHOUSES}/chinook/check")).json()
+    assert check["status"] == "failed" and "bad password" in check["detail"]
+    assert check["started_at"] > 0
+    listed = (await api.get(WAREHOUSES)).json()
+    assert listed[0]["last_check"]["status"] == "failed"
+    assert (await api.post(f"{WAREHOUSES}/nope/check")).status_code == 404
+
+
+async def test_a_passing_check_settles_the_pending_apply(api, monkeypatch):
+    from praxis.api.onboarding import controller
+
+    async def reached(warehouse, timeout=0):
+        return ""
+
+    monkeypatch.setattr(controller.read, "reach", reached)
+    await api.post(WAREHOUSES, json=CHINOOK)
+    await api.post(f"{WAREHOUSES}/chinook/check")
+    assert (await api.get("/api/onboarding/deployment")).json()["pending_apply"] == {}
 
 
 async def test_a_variable_that_is_not_a_warehouse_setting_is_refused(api):
     """The one rule about a name, and what keeps arbitrary keys safe: everything else the
     compose file sets is CUBEJS_ without the DB, so a typed key cannot overwrite the API
     secret or dev mode."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
+    await api.post(WAREHOUSES, json=CHINOOK)
 
     refused = await api.patch(
-        "/api/onboarding/connection", json={"values": {"CUBEJS_API_SECRET": "mine"}}
+        f"{WAREHOUSES}/chinook", json={"values": {"CUBEJS_API_SECRET": "mine"}}
     )
 
     assert refused.status_code == 400
     assert "CUBEJS_API_SECRET" in refused.json()["detail"]
 
 
-async def test_a_connection_that_cannot_open_is_refused_while_the_form_is_still_up(api):
+async def test_a_warehouse_that_cannot_open_is_refused_while_the_form_is_still_up(api):
     """The form asks for these and will not submit without them; this is the same rule on the
     near side of HTTP. Stored instead, it becomes a compose file that starts a deployment which
     then refuses every query — a failure two screens away from the box that caused it."""
     refused = await api.post(
-        "/api/onboarding/connection",
-        json={"driver": "postgres", "values": {"CUBEJS_DB_HOST": "db.internal"}},
+        WAREHOUSES,
+        json={"key": "pg", "driver": "postgres", "values": {"CUBEJS_DB_HOST": "db.internal"}},
     )
 
     assert refused.status_code == 400
@@ -527,16 +751,19 @@ async def test_a_connection_that_cannot_open_is_refused_while_the_form_is_still_
     assert "CUBEJS_DB" not in detail, "a person reads this, and they typed into a box called User"
 
     _, _, sources = api.stores
-    assert await sources.current() is None, "a connection that cannot open was stored anyway"
+    assert await sources.current() is None, "a warehouse that cannot open was stored anyway"
 
 
 async def test_athenas_settings_are_aws_ones_and_still_accepted(api):
     """Athena is why the name rule allows a second prefix: its settings are AWS ones rather than
     database ones, so a single-prefix rule left the one warehouse on the list impossible to
     configure at all."""
+    from praxis.core import warehouses
+
     stored = await api.post(
-        "/api/onboarding/connection",
+        WAREHOUSES,
         json={
+            "key": "lake",
             "driver": "athena",
             "values": {
                 "CUBEJS_AWS_KEY": "AKIA",
@@ -548,16 +775,22 @@ async def test_athenas_settings_are_aws_ones_and_still_accepted(api):
     )
 
     assert stored.status_code == 200, stored.text
-    _, _, sources = api.stores
-    assert (await sources.current()).credentials["CUBEJS_AWS_REGION"] == "us-east-1"
+    found = await warehouses.get("lake")
+    assert found.settings["CUBEJS_AWS_REGION"] == "us-east-1"
+    assert found.secrets == ["CUBEJS_AWS_SECRET"]
+    assert 'CUBEJS_DS_LAKE_AWS_SECRET: "shh"' in stored.json()["handover"]["compose"]
 
 
 async def test_a_warehouse_the_portal_has_no_field_list_for_still_connects(api):
     """The free-form settings at the bottom of the form are the only way to connect something
     unlisted, so nothing here may require a set of keys it invented for it."""
     stored = await api.post(
-        "/api/onboarding/connection",
-        json={"driver": "timescale", "values": {"CUBEJS_DB_URL": "postgres://db/metrics"}},
+        WAREHOUSES,
+        json={
+            "key": "metrics",
+            "driver": "timescale",
+            "values": {"CUBEJS_DB_URL": "postgres://db/metrics"},
+        },
     )
 
     assert stored.status_code == 200, stored.text
@@ -567,22 +800,15 @@ async def test_there_is_no_way_to_rotate_the_secrets(api):
     """Rotating means re-rendering both compose files and re-running both deployments, since a
     container's environment cannot be changed in place. A button that silently stops everything
     answering was worse than no button."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
+    await api.post(WAREHOUSES, json=CHINOOK)
     assert (await api.post("/api/onboarding/deployment/secrets")).status_code == 404
-
-
-async def test_there_is_no_way_to_delete_a_connection(api):
-    """Removed deliberately: the edit form covers pointing somewhere else, and a delete is how
-    a model and four recorded steps get orphaned in the store."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    assert (await api.delete("/api/onboarding/connection")).status_code == 405
 
 
 async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, monkeypatch):
     """503 and not 500, because it is the state every install starts in — nothing is broken.
 
-    The browser must not treat it as fatal either: for a while it did, and the page it replaced
-    with "cannot reach the server" was the data panel that is the only way to configure one.
+    The browser must not treat it as fatal either: the data panel that answers it is the only way
+    to configure one.
     """
 
     from praxis.api.support import state
@@ -595,9 +821,8 @@ async def test_the_catalog_is_a_503_before_a_deployment_rather_than_a_500(api, m
 
 
 async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
-    """With the store stopped, the summary route raised `StoreError` straight through and the
-    page said only "Internal Server Error". A route that does not catch it gets the app's
-    handler: 503 for no answer, 502 for an answer that refused."""
+    """A `StoreError` a route does not catch gets the app's handler rather than an "Internal
+    Server Error": 503 for no answer, 502 for an answer that refused."""
     from praxis.api.support import state
     from praxis.modelstore.client import StoreError
 
@@ -622,87 +847,344 @@ async def test_a_stopped_store_is_a_sentence_not_a_500(api, monkeypatch):
 # the store, which is why they need no respx.
 
 
-async def test_saving_on_main_is_a_409_at_the_edge(api):
-    """Main is generated: re-running the pipeline rewrites every file in it, so an edit there is
-    work waiting to be discarded. Refused before any ref is created."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    await api.stores[2].patch(store_url=STORED.store_url, store_token=STORED.store_token)
-    body = {"ref": "main"}
-    for route in ("/api/ide/check", "/api/ide/commit", "/api/ide/discard"):
-        assert (await api.post(route, json=body)).status_code == 409, route
-    saved = await api.put("/api/ide/files/views/s.yml", json={"ref": "main", "text": "views: []"})
-    assert saved.status_code == 409
+ALBUM_YML = """cubes:
+  - name: shop_album
+    sql_table: public.album
+    data_source: shop
+    measures:
+      - name: count
+        type: count
+"""
 
 
 @pytest.fixture
-def branching(monkeypatch):
-    """`POST /refs` with the store's two calls stubbed, recording what it was asked to branch from.
-
-    Patched on the controller module the route reaches through, since that is the one door every
-    ide route opens a store with.
-    """
-    from contextlib import asynccontextmanager
-
+async def ide(api, monkeypatch, model_store, opening):
+    """The editor routes on a fake store holding `main` and `edit`, with a deployment row so the
+    default pointer can move. Patched on the controller, the one door every ide route opens a
+    store through."""
     from praxis.api.ide import controller
+    from praxis.core import deployment as connection
+    from praxis.core import warehouses
 
-    made: list[tuple[str, str]] = []
-
-    class Stub:
-        async def refs(self):
-            return [Ref(name, "sha", 1, False) for name in ("main", "edit")]
-
-        async def create_ref(self, name: str, from_ref: str):
-            made.append((name, from_ref))
-            return "sha"
-
-        async def diff(self, ref: str):
-            return {"changed": []}
-
-    @asynccontextmanager
-    async def opened():
-        yield Stub()
-
-    monkeypatch.setattr(controller, "store", opened)
-    return made
+    await connection.ensure()
+    await connection.patch(store_url=STORE_URL)
+    await warehouses.add(warehouses.Warehouse(key="shop", driver="postgres"))
+    store = model_store(
+        main={"cubes/shop/shop_album.yml": ALBUM_YML}, edit={"cubes/shop/shop_album.yml": ALBUM_YML}
+    )
+    store.pointer = None
+    monkeypatch.setattr(controller, "open_store", opening(store))
+    return store
 
 
-async def test_a_branch_is_created_from_the_ref_asked_for(api, branching):
-    """The source was hardcoded to main, so every branch came off main whatever was asked for."""
-    made = await api.post("/api/ide/refs", json={"name": "off-edit", "from_ref": "edit"})
-    assert made.status_code == 200
-    assert branching == [("off-edit", "edit")]
+async def test_main_is_edited_and_deployed_like_any_ref(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    put = await api.put(
+        "/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "main", "text": added}
+    )
+    assert put.status_code == 200, put.text
+    saved = await api.post("/api/ide/refs/main/deploy", json={})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["deployed"] is True and saved.json()["rev"] == 2
+    assert "total" in ide.refs["main"]["cubes/shop/shop_album.yml"]
 
 
-async def test_a_branch_with_no_source_still_comes_off_main(api, branching):
-    """Back-compat: `from_ref` is optional, and omitting it is what every caller did before."""
+async def test_a_file_reads_with_its_origin_until_it_is_deployed(api, ide):
+    """The editor shows each edit against what the ref served when the draft was opened, so the
+    route answers both; a file the draft added has no origin."""
+    path = "/api/ide/files/cubes/shop/shop_album.yml"
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put(path, json={"ref": "edit", "text": added})
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert (body["text"], body["origin"]) == (added, ALBUM_YML)
+
+    await api.put(
+        "/api/ide/files/views/shop/shop_new.yml", json={"ref": "edit", "text": "views: []\n"}
+    )
+    fresh = (await api.get("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})).json()
+    assert fresh["origin"] is None
+
+    await api.delete("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})
+    assert (await api.post("/api/ide/refs/edit/deploy", json={})).json()["deployed"]
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert body["origin"] == body["text"] == added
+
+
+async def test_a_new_ref_is_a_copy_of_the_ref_asked_for_with_its_label(api, ide):
+    ide.refs["edit"]["views/v.yml"] = "views: []\n"
+    made = await api.post("/api/ide/refs", json={"name": "sales", "label": "Sales", "from": "edit"})
+    assert made.status_code == 200, made.text
+    assert ide.refs["sales"] == ide.refs["edit"]
+    listed = {r["name"]: r for r in made.json()["refs"]}
+    assert listed["sales"]["label"] == "Sales"
+    assert listed["sales"]["created_from"] == "edit"
+
+
+async def test_a_new_ref_with_no_source_copies_the_default(api, ide):
     assert (await api.post("/api/ide/refs", json={"name": "plain"})).status_code == 200
-    assert branching == [("plain", "main")]
+    assert ide.refs["plain"] == ide.refs["main"]
 
 
-async def test_branching_from_a_ref_that_does_not_exist_is_a_400(api, branching):
-    """A name picked out of a stale dropdown is a bad request, not the store failing — which is
-    what it would read as if the store were left to refuse it."""
-    answered = await api.post("/api/ide/refs", json={"name": "ok", "from_ref": "ghost"})
-    assert answered.status_code == 400
-    assert "ghost" in answered.json()["detail"]
-    assert branching == []
+async def test_copying_a_ref_that_does_not_exist_is_a_410(api, ide):
+    answered = await api.post("/api/ide/refs", json={"name": "ok", "from": "ghost"})
+    assert answered.status_code == 410
+    assert "ok" not in ide.refs
+
+
+@pytest.mark.parametrize(
+    ("name", "status"), [("Bad Name", 400), ("edit", 400), ("check-1a2b3c4d", 400)]
+)
+async def test_an_unusable_or_taken_name_is_refused(api, ide, name, status):
+    assert (await api.post("/api/ide/refs", json={"name": name})).status_code == status
+
+
+async def test_past_the_ref_limit_a_new_ref_is_refused(api, ide):
+    from praxis.core import refs as ref_rows
+
+    for n in range(ref_rows.MAX_REFS - 2):
+        ide.refs[f"r{n}"] = {}
+    answered = await api.post("/api/ide/refs", json={"name": "one-more"})
+    assert answered.status_code == 409
+
+
+async def test_the_refs_list_leaves_throwaways_out_and_lists_a_rejected_build_apart(api, ide):
+    ide.refs["check-1a2b3c4d"] = {}
+    ide.refs["probe-0a0b0c0d"] = {}
+    body = (await api.get("/api/ide/refs")).json()
+    assert [r["name"] for r in body["refs"]] == ["main", "edit"]
+    assert body["rejected"] == ["check-1a2b3c4d"]
+    assert body["default"] == "main"
+    # A store ref with no row is shown under its own name.
+    assert {r["name"]: r["label"] for r in body["refs"]} == {"main": "main", "edit": "edit"}
+
+
+async def test_moving_the_default_moves_nothing_already_made(api, ide):
+    made = (await api.post("/api/dashboard", json={"title": "Board"})).json()
+    assert made["ref"] == "main", "a board is made on the default, by name"
+
+    moved = (await api.post("/api/ide/refs/edit/default")).json()
+    assert moved == {"moved": True, "default": "edit"}
+    listed = (await api.get("/api/dashboard")).json()
+    assert [b["ref"] for b in listed if b["id"] == made["id"]] == ["main"]
+    later = (await api.post("/api/chats", json={})).json()
+    assert later["ref"] == "edit", "what is made next starts on the new default"
+
+
+async def test_the_default_just_moves(api, ide):
+    moved = (await api.post("/api/ide/refs/edit/default")).json()
+    assert moved["moved"] is True and moved["default"] == "edit"
+
+
+async def test_the_default_and_main_cannot_be_deleted(api, ide):
+    assert (await api.delete("/api/ide/refs/main?confirm=true")).status_code == 409
+    await api.post("/api/ide/refs/edit/default")
+    refused = await api.delete("/api/ide/refs/edit?confirm=true")
+    assert refused.status_code == 409 and "default" in refused.json()["detail"]
+
+
+async def test_deleting_a_ref_names_what_uses_it_and_moves_none_of_it(api, ide):
+    from praxis.core import boards, transcript
+
+    on = await transcript.create("q", "question", "edit")
+    editor = await transcript.create("Editing edit", "model", "edit")
+    await boards.create("Sales", "edit")
+
+    asked = (await api.delete("/api/ide/refs/edit")).json()
+    assert asked["deleted"] is False
+    assert asked["uses"] == {"chats": 1, "boards": ["Sales"], "agents": [], "editor_chats": 1}
+    assert "edit" in ide.refs
+
+    done = (await api.delete("/api/ide/refs/edit?confirm=true")).json()
+    assert done["deleted"] is True
+    assert "edit" not in ide.refs
+    assert (await transcript.get(on.id)).ref == "edit", "it asks for another ref when opened"
+    assert await transcript.get(editor.id) is None, "editor chats go with their ref"
+
+
+async def test_an_agent_moves_only_once_its_ref_is_gone(api, monkeypatch, cube):
+    from praxis.agents import runner
+    from praxis.api.support import state
+
+    made = await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    assert made.status_code == 200, made.text
+    agent_yml = runner.root() / "weekly" / "agent.yml"
+    assert "ref: main" in agent_yml.read_text(), "made on the default, by name"
+    held = await api.put("/api/agents/weekly/ref", json={"ref": "sales"})
+    assert held.status_code == 409
+
+    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    moved = await api.put("/api/agents/weekly/ref", json={"ref": "sales"})
+    assert moved.status_code == 200, moved.text
+    assert "ref: sales" in agent_yml.read_text()
+
+
+async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(api, monkeypatch, cube):
+    """Writing agent.yml is refused by the rule the move route keeps: a new description goes
+    through, a new `ref:` only once the old ref is deleted."""
+    from praxis.agents import runner
+    from praxis.api.support import state
+
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    agent_yml = runner.root() / "weekly" / "agent.yml"
+    described = await api.put(
+        "/api/agents/weekly/files/agent.yml",
+        json={"text": "title: Weekly\ndescription: Every Monday\nref: main\n"},
+    )
+    assert described.status_code == 200, described.text
+    moved = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert moved.status_code == 409 and "`main`" in moved.json()["detail"]
+    assert "ref: main" in agent_yml.read_text()
+
+    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    rescued = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert rescued.status_code == 200, rescued.text
+    assert "ref: sales" in agent_yml.read_text()
+
+
+def refusing(gone: str, cube):
+    """`state.cube` as it answers once `gone` is deleted: 410 for it, the fake for anything else."""
+
+    async def accessor(_app, ref: str = ""):
+        if ref == gone:
+            raise HTTPException(410, f"unknown ref {gone!r}")
+        return cube
+
+    return accessor
+
+
+async def test_a_board_whose_ref_is_gone_opens_and_moves_with_its_tiles(api, monkeypatch, cube):
+    from praxis.api.support import state
+    from praxis.core import boards
+
+    board = await boards.create("Sales", "gone")
+    await boards.add_tile(board.id, "Total", {"measures": ["sales.total"]}, {"type": "table"})
+    monkeypatch.setattr(state, "cube", refusing("gone", cube))
+
+    opened = (await api.get(f"/api/dashboard/{board.id}")).json()
+    assert opened["ref_gone"] is True and opened["checks"]["available"] is False
+    assert len(opened["tiles"]) == 1
+
+    moved = await api.put(f"/api/dashboard/{board.id}/ref", json={"ref": "main"})
+    assert moved.status_code == 200, moved.text
+    assert (await boards.get(board.id)).ref == "main"
+    held = await api.put(f"/api/dashboard/{board.id}/ref", json={"ref": "other"})
+    assert held.status_code == 409, "on a ref that exists, a board with tiles stays put"
+
+
+async def test_a_chat_whose_ref_is_gone_moves_though_it_was_asked_things(api, monkeypatch, cube):
+    from praxis.api.support import state
+    from praxis.core import transcript
+    from praxis.core.events import Event
+
+    chat = await transcript.create("q", "question", "gone")
+    await transcript.append(chat.id, "t1", Event(type="done", data={}))
+    assert (await api.put(f"/api/chats/{chat.id}/ref", json={"ref": "main"})).status_code == 409
+
+    monkeypatch.setattr(state, "cube", refusing("gone", cube))
+    moved = await api.put(f"/api/chats/{chat.id}/ref", json={"ref": "main"})
+    assert moved.status_code == 200, moved.text
+    assert (await transcript.get(chat.id)).ref == "main"
+
+
+async def test_deleting_a_ref_a_build_is_writing_is_refused(api, ide):
+    from praxis.core import jobs
+
+    job = jobs.Job(id="j", steps=["cubes"], started_at=0.0, ref="edit")
+    server.app.state.jobs.job = job
+    try:
+        refused = await api.delete("/api/ide/refs/edit?confirm=true")
+    finally:
+        job.done = True
+    assert refused.status_code == 409 and "build" in refused.json()["detail"]
+
+
+async def test_a_deploy_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
+    await ide.put_model(
+        "edit", {"cubes/shop/shop_album.yml": ALBUM_YML, "views/v.yml": "views: []\n"}, if_rev=1
+    )
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
+    assert answered.status_code == 409
+    assert "changed since you opened it" in answered.json()["detail"]
+    listed = (await api.get("/api/ide/files?ref=edit")).json()
+    assert listed["stale"] is True and listed["dirty"] == ["cubes/shop/shop_album.yml"]
+
+
+async def test_a_draft_write_while_the_ref_is_deployed_is_busy_not_a_502(api, ide):
+    from praxis.modelstore.editing import refs
+
+    async with refs.held("edit"):
+        answered = await api.put(
+            "/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": ALBUM_YML}
+        )
+    assert answered.status_code == 409 and "busy" in answered.json()["detail"]
+
+
+async def test_a_deploy_cube_refuses_is_a_200_carrying_the_error(api, ide):
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
+    ide.refuse = "Compile errors: no"
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
+    assert answered.status_code == 200
+    body = answered.json()
+    assert (body["ok"], body["kind"], body["deployed"]) == (False, "rejected", False)
+    assert "no" in body["compile_error"]
+
+
+async def test_an_editor_chat_for_a_gone_ref_is_a_410(api, ide):
+    assert (await api.post("/api/ide/chats", json={"ref": "gone"})).status_code == 410
+    assert (await api.post("/api/ide/chats", json={"ref": "edit"})).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("GET", "/api/ide/model?ref=check-1a2b3c4d", None),
+        ("GET", "/api/ide/files?ref=probe-0a0b0c0d", None),
+        ("GET", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
+        ("PUT", "/api/ide/files/cubes/a.yml", {"ref": "check-1a2b3c4d", "text": "cubes: []"}),
+        ("DELETE", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
+        ("POST", "/api/ide/check", {"ref": "check-1a2b3c4d"}),
+        ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/deploy", {}),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/default", None),
+        ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
+        ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
+    ],
+)
+async def test_a_throwaway_ref_answers_as_if_absent(api, method, path, body):
+    """Nobody names one: praxis makes and sweeps them underneath whatever is being edited."""
+    answered = await api.request(method, path, json=body)
+    assert answered.status_code == 404, answered.text
+
+
+async def test_only_a_check_ref_has_a_rejected_model(api):
+    for ref in ("main", "edit", "probe-0a0b0c0d"):
+        assert (await api.get(f"/api/ide/refs/{ref}/rejected")).status_code == 404
 
 
 async def test_a_path_that_is_not_a_model_file_is_a_400(api):
     """Refused where the bytes arrive, so a path Cube would ignore never reaches a draft."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    await api.stores[2].patch(store_url=STORED.store_url, store_token=STORED.store_token)
+    await api.post("/api/onboarding/warehouses", json=CHINOOK)
+    await api.stores[2].patch(store_url=STORE_URL)
     answered = await api.put(
         "/api/ide/files/notes/escape.txt", json={"ref": "edit", "text": "views: []"}
     )
     assert answered.status_code == 400
 
 
-async def test_a_change_set_with_an_unknown_field_is_refused(api):
-    """`extra="forbid"` on `Draft`: a renamed field in the browser has to fail loudly rather
-    than act on the default ref."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    answered = await api.post("/api/ide/commit", json={"ref": "edit", "files": {}})
+async def test_a_body_with_an_unknown_field_is_refused(api):
+    """`extra="forbid"`: a renamed field in the browser has to fail loudly rather than act on a
+    ref nobody meant."""
+    await api.post("/api/onboarding/warehouses", json=CHINOOK)
+    answered = await api.post("/api/ide/check", json={"ref": "edit", "files": {}})
+    assert answered.status_code == 422
+    answered = await api.post("/api/ide/refs/edit/deploy", json={"message": "x"})
     assert answered.status_code == 422
 
 
@@ -721,28 +1203,32 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         for method in route.methods
     }
     called = {
-        ("GET", "/api/onboarding/connection"),
-        ("POST", "/api/onboarding/connection"),
-        ("PATCH", "/api/onboarding/connection"),
-        ("POST", "/api/onboarding/connection/probe"),
+        ("GET", "/api/onboarding/deployment"),
         ("PUT", "/api/onboarding/deployment"),
+        ("GET", "/api/onboarding/warehouses"),
+        ("POST", "/api/onboarding/warehouses"),
+        ("PATCH", "/api/onboarding/warehouses/{key}"),
+        ("POST", "/api/onboarding/warehouses/{key}/check"),
+        ("GET", "/api/onboarding/warehouses/{key}/tables"),
+        ("POST", "/api/onboarding/warehouses/{key}/closure"),
         ("GET", "/api/onboarding/deployment/{service}/compose"),
         ("GET", "/api/ide/model"),
         ("GET", "/api/ide/model/summary"),
         ("GET", "/api/ide/refs"),
         ("POST", "/api/ide/refs"),
         ("DELETE", "/api/ide/refs/{ref}"),
-        ("GET", "/api/ide/refs/{ref}/diff"),
-        ("POST", "/api/ide/refs/{ref}/merge"),
+        ("POST", "/api/ide/refs/{ref}/default"),
+        ("POST", "/api/ide/refs/{ref}/deploy"),
+        ("GET", "/api/ide/refs/{ref}/rejected"),
         ("GET", "/api/ide/files"),
         ("GET", "/api/ide/files/{path:path}"),
+        ("PUT", "/api/ide/files/{path:path}"),
+        ("DELETE", "/api/ide/files/{path:path}"),
+        ("POST", "/api/ide/discard"),
         ("POST", "/api/ide/check"),
-        ("POST", "/api/ide/commit"),
         ("POST", "/api/ide/chats"),
         ("POST", "/api/ide/chats/{chat_id}/messages"),
-        ("GET", "/api/onboarding/pipeline/tables"),
-        ("POST", "/api/onboarding/pipeline/tables/closure"),
-        ("POST", "/api/onboarding/pipeline/{stage}"),
+        ("POST", "/api/onboarding/pipeline/{key}/{stage}"),
         ("GET", "/api/onboarding/pipeline/job"),
         ("GET", "/api/onboarding/pipeline/job/stream"),
         ("DELETE", "/api/onboarding/pipeline/job"),
@@ -751,21 +1237,20 @@ async def test_every_path_the_browser_calls_is_a_real_route():
 
 
 async def test_a_stage_name_is_validated_rather_than_accepted(api):
-    """`POST /pipeline/{stage}` is as broad as a path parameter gets, so it has to refuse
-    anything that is not one of the four rather than start a job named after it."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    assert (await api.post("/api/onboarding/pipeline/nonsense", json={})).status_code == 404
+    """`POST /pipeline/{key}/{stage}` is as broad as two path parameters get, so it has to
+    refuse anything that is not one of the four, and a warehouse that does not exist, rather
+    than start a job named after it."""
+    await api.post("/api/onboarding/warehouses", json=CHINOOK)
+    assert (await api.post("/api/onboarding/pipeline/chinook/nonsense", json={})).status_code == 404
+    assert (await api.post("/api/onboarding/pipeline/nope/read", json={})).status_code == 404
 
 
 # --- the routes nothing else exercises ---------------------------------------
-# Written before `web/` is split into routes, controllers and DTOs (see mvc-migration.md, Phase
-# 0): these payloads become pydantic response models, and a shape nothing asserts is a shape the
-# split is free to change by accident. Each of these locks the keys the browser reads, not the
-# machinery underneath — that has its own suite.
+# A shape nothing asserts is a shape a refactor is free to change by accident. Each of these
+# locks the keys the browser reads, not the machinery underneath — that has its own suite.
 #
-# The monkeypatches target the *route module's* attribute rather than the defining module,
-# because the routes do `from ..modelstore import model_files`, which binds the name at import.
-# The same trap applies to the controllers this code is about to become.
+# The monkeypatches target the *importing* module's attribute rather than the defining module,
+# because `from x import name` binds the name at import.
 
 
 async def test_the_served_model_reports_entities_members_and_which_file_defined_each(
@@ -826,61 +1311,6 @@ async def test_the_served_model_still_answers_when_cube_is_down(api, monkeypatch
     assert body["unloaded"] == ["cubes/orders.yml"], "a readable file is not reported as lost"
 
 
-async def test_the_ref_diff_reports_what_would_break(
-    api, monkeypatch, model_store, opening, catalog
-):
-    """Drives the route rather than the workspace, because the two things it needs — the served
-    catalog and the saved queries — are read in the controller and nothing else covered that.
-
-    The regression this exists for: the helper was called `impact` and so shadowed the `impact`
-    module it calls, from inside its own body. Ruff cannot see it, the unit tests never called it,
-    and the route answered 500 for every branch anyone asked about.
-    """
-    from praxis.api.ide import controller
-
-    store = model_store(main={"cubes/orders.yml": "cubes: []"}, feature={})
-
-    async def diff(ref, base="main"):
-        return {"changed": [{"status": "A", "path": "views/revenue.yml"}], "patch": "diff --git…"}
-
-    async def served(ref="main", **kwargs):
-        return catalog
-
-    store.diff = diff
-    monkeypatch.setattr(controller, "open_store", opening(store))
-    monkeypatch.setattr(controller, "served_catalog", served)
-
-    answered = await api.get("/api/ide/refs/feature/diff")
-    assert answered.status_code == 200, answered.text
-    body = answered.json()
-    assert body["changed"] == [{"status": "A", "path": "views/revenue.yml"}]
-    assert body["impact"] == {"checked": 0, "broken": []}
-
-
-async def test_the_ref_list_counts_changed_files_and_never_counts_main(
-    api, monkeypatch, model_store, opening
-):
-    """Files changed and not commits: it is what a reviewer is about to read. Main has nothing to
-    compare against, so it is the one ref with no number."""
-    from praxis.api.ide import controller
-
-    store = model_store(main={"cubes/orders.yml": "cubes: []"}, feature={})
-
-    async def diff(ref):
-        return {"changed": ["cubes/orders.yml", "views/revenue.yml"], "patch": "diff --git…"}
-
-    async def refs():
-        return [Ref("main", "a", 1, False), Ref("feature", "b", 2, False)]
-
-    store.diff = diff
-    store.refs = refs
-    monkeypatch.setattr(controller, "open_store", opening(store))
-
-    body = (await api.get("/api/ide/refs")).json()
-    assert body["main"] == "main"
-    assert body["refs"] == [{"name": "main", "changed": 0}, {"name": "feature", "changed": 2}]
-
-
 async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
     api, monkeypatch, model_store, opening
 ):
@@ -889,7 +1319,7 @@ async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
     from praxis.api.ide import controller
     from praxis.modelstore.editing import workspace
 
-    async def verify(store, ref, *, saved):
+    async def validate(store, ref, *, saved):
         return workspace.Verdict(
             ok=False,
             kind="rejected",
@@ -901,7 +1331,7 @@ async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
         )
 
     monkeypatch.setattr(controller, "open_store", opening(model_store(edit={})))
-    monkeypatch.setattr(workspace, "verify", verify)
+    monkeypatch.setattr(workspace, "validate", validate)
 
     answered = await api.post("/api/ide/check", json={"ref": "edit"})
     assert answered.status_code == 200, "a model Cube refuses is not a bad request"
@@ -925,13 +1355,15 @@ async def test_a_rejected_change_set_is_a_200_carrying_its_reasons(
 async def test_the_table_picker_reads_what_the_read_stage_cached(api):
     """Never the warehouse: this fires on every checkbox tick. `read` is false before anything has
     been read, which is what the picker shows its empty state from."""
-    await api.post("/api/onboarding/connection", json=CHINOOK)
-    body = (await api.get("/api/onboarding/pipeline/tables")).json()
+    await api.post("/api/onboarding/warehouses", json=CHINOOK)
+    body = (await api.get("/api/onboarding/warehouses/chinook/tables")).json()
     assert body["read"] is False
     assert body["schemas"] == []
 
-    _, _, sources = api.stores
-    await sources.save_state(
+    from praxis.core import warehouses
+
+    await warehouses.save_state(
+        "chinook",
         {
             "introspection": {
                 "public": {
@@ -946,12 +1378,12 @@ async def test_the_table_picker_reads_what_the_read_stage_cached(api):
                     ]
                 }
             }
-        }
+        },
     )
-    body = (await api.get("/api/onboarding/pipeline/tables")).json()
+    body = (await api.get("/api/onboarding/warehouses/chinook/tables")).json()
     assert body["read"] is True
     assert [schema["schema"] for schema in body["schemas"]] == ["public"]
-    assert set(body) == {"read", "truncated", "notes", "selection", "schemas"}
+    assert set(body) == {"read", "read_at", "truncated", "notes", "selection", "schemas"}
 
 
 async def test_a_stored_result_pages_and_exports_with_labels(api):
@@ -999,14 +1431,15 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
     127.0.0.1, which is a config that cannot work from wherever the person actually is."""
     from praxis.core.access import Access
 
-    server.app.state.mcp = Access(enabled=True, token="tok-abc")
+    server.app.state.mcp = {"": Access(enabled=True, token="tok-abc")}
     server.app.state.mcp_max_rows = 100
 
     body = (await api.get("/api/mcp")).json()
-    assert body["enabled"] is True
+    assert body["enabled"] is True and body["ref"] == ""
     assert body["token"] == "tok-abc"
     assert body["url"] == "http://test/mcp"
     assert "tok-abc" in body["desktop"] and "tok-abc" in body["cli"]
+    assert body["connections"] == [{"ref": "", "enabled": True}]
     assert {tool["name"] for tool in body["tools"]} == {
         "search_model",
         "run_query",
@@ -1015,11 +1448,41 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
 
     off = await api.post("/api/mcp/enabled", json={"enabled": False})
     assert off.json() == {"enabled": False}
-    assert server.app.state.mcp.enabled is False
+    assert server.app.state.mcp[""].enabled is False
 
-    rotated = (await api.post("/api/mcp/rotate")).json()
+    rotated = (await api.post("/api/mcp/rotate", json={})).json()
     assert rotated["token"] != "tok-abc"
     assert rotated["token"] in rotated["desktop"], "a new token beside a stale config block"
+
+
+async def test_a_connection_per_ref_is_made_by_switching_it_on_and_names_its_ref(api, ide):
+    from praxis.core import access
+
+    server.app.state.mcp = {"": access.Access(enabled=True, token="tok-default")}
+    server.app.state.mcp_max_rows = 100
+    unknown = await api.post("/api/mcp/enabled", json={"ref": "nope", "enabled": True})
+    assert unknown.status_code == 404
+
+    none_yet = (await api.get("/api/mcp?ref=edit")).json()
+    assert none_yet["enabled"] is False and none_yet["token"] == ""
+    on = await api.post("/api/mcp/enabled", json={"ref": "edit", "enabled": True})
+    assert on.json() == {"enabled": True}
+    made = (await api.get("/api/mcp?ref=edit")).json()
+    assert made["token"] and "praxis-edit" in made["cli"]
+    assert [c["ref"] for c in made["connections"]] == ["", "edit"]
+
+    # Each token names its ref, and a disabled one names nothing.
+    connections = server.app.state.mcp
+    assert access.granted(connections, f"Bearer {made['token']}").ref == "edit"
+    assert access.granted(connections, "Bearer tok-default").ref == ""
+    assert access.granted(connections, "Bearer wrong") is None
+    connections[""].enabled = False
+    assert access.granted(connections, "Bearer tok-default") is None
+
+    # Deleting the ref revokes its connection at once.
+    assert (await api.delete("/api/ide/refs/edit?confirm=true")).status_code == 200
+    assert "edit" not in server.app.state.mcp
+    assert access.granted(server.app.state.mcp, f"Bearer {made['token']}") is None
 
 
 # --- agents -------------------------------------------------------------------
@@ -1082,12 +1545,10 @@ async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
 
 
 async def test_a_phase_that_does_not_parse_is_still_counted(api):
-    """The list said 2 phases beside a canvas drawing 3, because it counted only the parsed
-    ones. A broken phase is still one of the agent's phases; it is just one that cannot run."""
+    """The list counts every phase the canvas draws, parsed or not. A broken phase is still one
+    of the agent's phases; it is just one that cannot run."""
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
-    await api.put(
-        "/api/agents/weekly/files/phases/01_pull/phase.yml", json={"text": "kind: agent\n"}
-    )
+    await api.put("/api/agents/weekly/files/phases/01_pull/phase.yml", json={"text": "inputs: [\n"})
     listed = next(a for a in (await api.get("/api/agents")).json() if a["name"] == "weekly")
     assert listed["phases"] == ["01_pull"] and listed["ok"] is False
     graph = (await api.get("/api/agents/weekly")).json()["graph"]
@@ -1189,14 +1650,18 @@ async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
     assert [row["id"] for row in listed.json()] == [run_id]
 
 
-async def test_an_agent_chat_is_made_once_and_bound_to_its_agent(api):
-    """One chat per Agent for the life of the Agent, bound in the folder rather than on a column."""
+async def test_an_agent_chat_starts_fresh_and_replaces_the_one_before(api):
+    """The authoring chat keeps no history: each one is new, bound in the folder, and the chat
+    it replaces is gone."""
+    from praxis.core import transcript
+
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     first = await api.post("/api/agents/chats", json={"agent": "weekly"})
     assert first.status_code == 200
     again = await api.post("/api/agents/chats", json={"agent": "weekly"})
-    assert again.json()["chat_id"] == first.json()["chat_id"]
-    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == first.json()["chat_id"]
+    assert again.json()["chat_id"] != first.json()["chat_id"]
+    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == again.json()["chat_id"]
+    assert await transcript.get(first.json()["chat_id"]) is None
 
 
 async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):
@@ -1208,7 +1673,7 @@ async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):
 
 async def test_a_purpose_under_a_subheading_is_found_and_a_numbered_step_is_not(api):
     """`## Goal` with its paragraph on the next line is one block, and the paragraph is the
-    purpose. A sales digest once showed "2. Inspect the brief…" because the heading hid it."""
+    purpose, not the first numbered step under the heading."""
     await api.post("/api/agents", json={"name": "digest", "title": "Digest"})
     await api.put(
         "/api/agents/digest/files/phases/01_pull/phase.yml",
@@ -1298,3 +1763,23 @@ async def test_a_run_is_deleted_with_its_folder_but_not_while_it_is_going(api, m
     assert removed.json() == {"removed": True}
     assert not folder.exists()
     assert (await api.get("/api/agents/weekly/runs")).json() == []
+
+
+async def test_a_chat_and_a_board_choose_their_ref_only_while_empty(api):
+    from praxis.core import boards, transcript
+    from praxis.core.events import Event
+
+    chat = (await api.post("/api/chats", json={"ref": "sales"})).json()
+    assert chat["ref"] == "sales"
+    assert (await api.put(f"/api/chats/{chat['id']}/ref", json={"ref": ""})).status_code == 200
+    await transcript.append(chat["id"], "t1", Event(type="done", data={}))
+    refused = await api.put(f"/api/chats/{chat['id']}/ref", json={"ref": "sales"})
+    assert refused.status_code == 409 and (await transcript.get(chat["id"])).ref == ""
+
+    board = (await api.post("/api/dashboard", json={"title": "B", "ref": "sales"})).json()
+    assert board["ref"] == "sales"
+    assert (await api.put(f"/api/dashboard/{board['id']}/ref", json={"ref": ""})).status_code == 200
+    await boards.add_tile(board["id"], "T", {"measures": ["a.b"]}, {"type": "kpi"})
+    assert (
+        await api.put(f"/api/dashboard/{board['id']}/ref", json={"ref": "x"})
+    ).status_code == 409

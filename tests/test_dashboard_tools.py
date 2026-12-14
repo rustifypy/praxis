@@ -263,3 +263,59 @@ async def test_a_tool_works_when_it_is_driven_outside_a_graph(kit):
 
     assert "Added" in out
     assert len(await store.tiles(board.id)) == 1
+
+
+async def test_a_chat_makes_boards_on_its_ref_and_leaves_every_other_ref_alone(
+    tmp_path, catalog, events
+):
+    """A board on another ref is neither listed, read nor changed by any of the eight tools:
+    its stored queries name that ref's members, and a chat sees only its own ref's model."""
+    await db.create_tables()
+    tool = {
+        t.name: t
+        for t in tools.build_dashboard_tools(tools.DashboardContext(catalog=catalog, ref="sales"))
+    }
+    query = {"measures": ["orders.net_revenue"]}
+    chart = {"type": "kpi", "y": ["orders.net_revenue"]}
+
+    made = await tool["create_dashboard"].ainvoke({"title": "Sales"})
+    board = (await _dashboards.list_dashboards())[0]
+    assert board.ref == "sales" and "ref `sales`" in made
+
+    other = await _dashboards.create("Finance secrets", "finance")
+    tile = await _dashboards.add_tile(other.id, "Margin", {"measures": ["fin.margin"]}, chart)
+    spec = {"columns": 2, "items": [{"tile": tile.id, "span": 1}]}
+    version = await _dashboards.save_layout(other.id, spec, note="first")
+
+    listed = await tool["list_dashboards"].ainvoke({})
+    assert "Sales" in listed and "Finance secrets" not in listed
+    attempts = {
+        "read_dashboard": {"dashboard_id": other.id},
+        "add_tile": {"dashboard_id": other.id, "title": "x", "query": query, "chart": chart},
+        "update_tile": {"tile_id": tile.id, "title": "renamed"},
+        "remove_tile": {"tile_id": tile.id},
+        "set_layout": {"dashboard_id": other.id, "items": [], "note": "tidy", "columns": 1},
+        "revert_layout": {"dashboard_id": other.id, "version": version},
+    }
+    for name, args in attempts.items():
+        said = await tool[name].ainvoke(args)
+        assert "No " in said and "ref `sales`" in said, name
+        assert "fin.margin" not in said and "Finance secrets" not in said, name
+    kept = await _dashboards.tiles(other.id)
+    assert [t.title for t in kept] == ["Margin"]
+    assert (await _dashboards.layout(other.id))["version"] == version
+
+    added = await tool["add_tile"].ainvoke(
+        {"dashboard_id": board.id, "title": "Revenue", "query": query, "chart": chart}
+    )
+    assert "Added" in added
+
+
+async def test_saved_queries_filter_by_the_refs_a_board_is_bound_to(tmp_path):
+    await db.create_tables()
+    for title, ref in (("On default", ""), ("On sales", "sales")):
+        board = await _dashboards.create(title, ref)
+        await _dashboards.add_tile(board.id, title, {"measures": ["a.b"]}, {"type": "kpi"})
+    assert {q["where"] for q in await _dashboards.saved_queries()} == {"On default", "On sales"}
+    assert [q["where"] for q in await _dashboards.saved_queries(["sales"])] == ["On sales"]
+    assert [q["where"] for q in await _dashboards.saved_queries([""])] == ["On default"]

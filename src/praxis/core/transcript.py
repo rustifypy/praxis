@@ -1,7 +1,7 @@
 """The chats, their events and their results — the transcript, and the checkpointer beside it.
 
-Functions and not a store class: the only state such a class held was a path, every caller in
-the app used the default, and no test ever substituted a double for it. Which database this
+Functions and not a store class: the only state such a class would hold is a path, every caller
+uses the default, and nothing substitutes a double for it. Which database this
 talks to is `settings.db_path`, in one place.
 
 Storage only. Turning a transcript back into provenance is `llm_turn.session.replay`.
@@ -20,9 +20,9 @@ from . import db
 from .config import settings
 from .events import Event
 
-# TODO: this file does not survive the refactor. Not to the chat controller though —
+# In `core/` beside the other accessors over tables `core.db` owns, not beside the chat routes:
 # `llm_turn/turn.py` and the query and code tools all append here, and `llm_turn` sits below
-# `web`. It goes to `core/`, beside the other accessors over tables `core.db` already owns.
+# `api`.
 
 
 @dataclass
@@ -68,6 +68,21 @@ async def get(chat_id: str) -> Chat | None:
     return Chat(**row) if row else None
 
 
+async def rebind(chat_id: str, ref: str, *, asked: bool = False) -> bool:
+    """Move a question chat to another ref, only while nothing has been asked in it: one
+    statement, so a question arriving meanwhile cannot land on one ref and stay on another.
+    `asked` lifts that for a chat whose ref was deleted, which can ask nothing where it is.
+    False when the chat is gone, is an editor chat, or has events and not `asked`."""
+    empty = [] if asked else [~sa.exists().where(db.events.c.chat_id == chat_id)]
+    async with db.connect() as conn:
+        moved = await conn.execute(
+            sa.update(db.chats)
+            .where(db.chats.c.id == chat_id, db.chats.c.kind != "model", *empty)
+            .values(ref=ref, updated_at=time.time())
+        )
+    return moved.rowcount == 1
+
+
 async def rename(chat_id: str, title: str) -> None:
     async with db.connect() as conn:
         await conn.execute(
@@ -86,28 +101,63 @@ async def delete_chat(chat_id: str) -> None:
         await conn.execute(sa.delete(db.chats).where(db.chats.c.id == chat_id))
 
 
-async def append(chat_id: str, turn_id: str, event: Event) -> None:
+async def editor_chats(ref: str) -> list[str]:
+    """The editor chats pinned to a ref, which go when the ref does."""
     async with db.connect() as conn:
         found = await conn.execute(
-            sa.select(sa.func.coalesce(sa.func.max(db.events.c.seq), 0) + 1).where(
-                db.events.c.chat_id == chat_id
+            sa.select(db.chats.c.id).where(db.chats.c.kind == "model", db.chats.c.ref == ref)
+        )
+    return list(found.scalars())
+
+
+async def forget_checkpoints(chat_id: str) -> None:
+    """LangGraph's rows for a chat: its thread, and every thread a turn of it opened
+    (`<chat_id>@…`). Plain SQL because the saver has no delete of its own, and guarded on the
+    tables existing because the saver creates them on first use."""
+    async with db.connect() as conn:
+        present = set(
+            (
+                await conn.exec_driver_sql(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' "
+                    "AND name IN ('checkpoints', 'writes')"
+                )
+            ).scalars()
+        )
+        for table in sorted(present):
+            await conn.execute(
+                sa.text(f"DELETE FROM {table} WHERE thread_id = :id OR thread_id LIKE :turns"),
+                {"id": chat_id, "turns": f"{chat_id}@%"},
             )
-        )
-        await conn.execute(
-            sa.insert(db.events).values(
-                id=event.id,
-                chat_id=chat_id,
-                turn_id=turn_id,
-                seq=found.scalar_one(),
-                type=event.type,
-                data=event.data,
-                parent_id=event.parent_id,
-                depth=event.depth,
+
+
+async def append(chat_id: str, turn_id: str, event: Event) -> None:
+    """Add one event. Dropped, not raised, when the chat has gone: an editor chat is deleted with
+    its ref, and a turn that was still finishing must not fail on the foreign key."""
+    try:
+        async with db.connect() as conn:
+            found = await conn.execute(
+                sa.select(sa.func.coalesce(sa.func.max(db.events.c.seq), 0) + 1).where(
+                    db.events.c.chat_id == chat_id
+                )
             )
-        )
-        await conn.execute(
-            sa.update(db.chats).where(db.chats.c.id == chat_id).values(updated_at=time.time())
-        )
+            await conn.execute(
+                sa.insert(db.events).values(
+                    id=event.id,
+                    chat_id=chat_id,
+                    turn_id=turn_id,
+                    seq=found.scalar_one(),
+                    type=event.type,
+                    data=event.data,
+                    parent_id=event.parent_id,
+                    depth=event.depth,
+                )
+            )
+            await conn.execute(
+                sa.update(db.chats).where(db.chats.c.id == chat_id).values(updated_at=time.time())
+            )
+    except sa.exc.IntegrityError:
+        if await get(chat_id) is not None:
+            raise
 
 
 async def events(chat_id: str) -> list[dict]:

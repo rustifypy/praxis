@@ -23,7 +23,7 @@ PhaseStatus = Literal["pending", "running", "done", "failed", "stale"]
 RunStatus = Literal["running", "paused", "done", "failed"]
 # Why a paused Run is paused, and a **Gate** is the only answer that can be written down. An
 # approval pause is a queue inside a running Phase: nothing here can record it, and a restart
-# while a script waits fails that Phase rather than resuming it — `docs/adr/0006`. So "approval"
+# while a script waits fails that Phase rather than resuming it. So "approval"
 # is deliberately absent, because a state this file can never hold would be a lie to every reader
 # of it. A waiting approval is known from the live event stream and nowhere else.
 Waiting = Literal["", "gate"]
@@ -54,15 +54,17 @@ class RunState(BaseModel):
     started_at: float = 0.0
     ended_at: float = 0.0
     error: str = ""
+    # The ref from `agent.yml` when it began.
+    ref: str = ""
     phases: list[PhaseState] = []
 
     def phase(self, dir_name: str) -> PhaseState | None:
         return next((p for p in self.phases if p.dir_name == dir_name), None)
 
 
-def begin(run_id: str, agent: str, dir_names: list[str]) -> RunState:
+def begin(run_id: str, agent: str, dir_names: list[str], ref: str = "") -> RunState:
     """A Run at Phase one, with every Phase pending — and `paused`, because nothing runs until
-    someone advances it. `running` here was a Run nobody was running, listed as if it were.
+    someone advances it. `running` here would be a Run nobody is running, listed as if it were.
 
     The Phase list is fixed here, from the folders as they are *now*. An Agent edited mid-Run would
     otherwise change what the Run is, and "which Phases did this Run have" is a question its own
@@ -74,6 +76,7 @@ def begin(run_id: str, agent: str, dir_names: list[str]) -> RunState:
         status="paused",
         current=dir_names[0] if dir_names else "",
         started_at=time.time(),
+        ref=ref,
         phases=[PhaseState(dir_name=name) for name in dir_names],
     )
 
@@ -116,9 +119,9 @@ def write(run: Path, state: RunState) -> None:
 def read(run: Path) -> RunState | None:
     """The Run's state, or `None` if there is none to read.
 
-    A folder without a readable `run.json` is not an error here. It is either a Run from a build
-    that wrote a different shape or a directory somebody made by hand, and the Runs list has to
-    keep rendering either way — so the caller gets `None` and shows what it can.
+    A folder without a readable `run.json` is not an error here. It is a directory somebody made
+    or edited by hand, and the Runs list has to keep rendering either way — so the caller gets
+    `None` and shows what it can.
     """
     try:
         return RunState.model_validate_json((run / layout.RUN_JSON).read_text())

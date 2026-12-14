@@ -10,17 +10,17 @@ MODEL = {
 
 @pytest.fixture
 def draft():
-    drafts.sync("edit-sales", MODEL, rev=4, sha="abc123")
+    drafts.sync("edit-sales", MODEL, rev=4)
     return "edit-sales"
 
 
 def test_a_synced_draft_is_the_stores_content():
     assert drafts.exists("edit-sales") is False
-    drafts.sync("edit-sales", MODEL, rev=4, sha="abc123")
+    drafts.sync("edit-sales", MODEL, rev=4)
     assert drafts.files("edit-sales") == MODEL
     assert drafts.changes("edit-sales").dirty is False
     origin = drafts.origin_at("edit-sales")
-    assert (origin.ref, origin.rev, origin.sha) == ("edit-sales", 4, "abc123")
+    assert (origin.ref, origin.rev) == ("edit-sales", 4)
 
 
 def test_no_draft_answers_empty_rather_than_raising():
@@ -105,3 +105,17 @@ def test_a_dotted_file_in_the_draft_is_not_part_of_the_model(draft):
     (drafts._dir(draft) / "model" / "cubes" / ".orders.yml.swp").write_text("junk")
     assert drafts.files(draft) == MODEL
     assert drafts.changes(draft).dirty is False
+
+
+def test_adopting_a_save_moves_the_origin_and_keeps_an_edit_made_meanwhile(draft):
+    """After our own save the origin is what was sent, at the new rev. An edit typed while the
+    save compiled stays in the draft, as a change against the new origin."""
+    sent = {**MODEL, "views/sales.yml": "views:\n  - name: sales\n    title: Sales\n"}
+    drafts.save("edit-sales", "views/sales.yml", sent["views/sales.yml"])
+    drafts.save("edit-sales", "views/later.yml", "views:\n  - name: later\n")
+
+    drafts.adopt("edit-sales", sent, 5)
+
+    assert drafts.origin_at("edit-sales").rev == 5
+    assert drafts.origin_files("edit-sales") == sent
+    assert drafts.changes("edit-sales").write == {"views/later.yml": "views:\n  - name: later\n"}

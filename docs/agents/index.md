@@ -18,7 +18,7 @@ flowchart LR
     D -. change something .-> B
 ```
 
-1. **Agents** on the rail opens a card for each Agent. **New agent** makes one, and its card opens
+1. **Agents** on the rail opens a card for each Agent. **New agent** asks for a title and a ref, then makes one, and its card opens
    it over the full width; **←** goes back to the cards.
 2. On the **Build** tab, the [agent chat](authoring-chat.md) writes the folder for you from a
    description of the work: phases, instructions, and queries checked against your data model.
@@ -78,4 +78,4 @@ flowchart LR
 - [Example: weekly sales digest](example.md) — a complete three-Phase Agent, file by file.
 
 The design follows *Interpretable Context Methodology* (arXiv:2603.16021). Why an Agent is files
-and not rows is recorded in [decision 0006](../adr/0006-an-agent-keeps-its-state-in-its-folder.md).
+and not rows is recorded in [the Agent engine](../architecture/agent-engine.md#the-folder-is-the-state).

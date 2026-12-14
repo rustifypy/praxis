@@ -36,8 +36,8 @@ def use(monkeypatch, spec: str, setting: str = "query_model"):
     monkeypatch.setattr(settings, setting, spec)
 
 
-def test_an_existing_azure_env_builds_what_it_always_did(monkeypatch):
-    """The keyword arguments `build_model` passed before there was more than one provider."""
+def test_an_azure_env_builds_the_responses_api_with_reasoning_summaries(monkeypatch):
+    """The keyword arguments an Azure OpenAI model is built with."""
     assert llm.PROVIDERS["azure_openai"][1]("gpt-5.1") == {
         "azure_endpoint": "https://example.openai.azure.com",
         "api_version": "2025-04-01-preview",
@@ -182,7 +182,7 @@ def test_a_thread_is_answered_by_its_last_answer():
         HumanMessage("third"),
     ]
     assert llm.answered_by(history) == "anthropic"
-    # Nothing to say whose it is: an empty thread, or an answer written before tags existed.
+    # Nothing to say whose it is: an empty thread, or an answer with no provider tag.
     assert llm.answered_by([HumanMessage("first")]) is None
     assert llm.answered_by([AIMessage("old")]) is None
 

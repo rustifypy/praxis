@@ -27,10 +27,10 @@ async def test_a_job_publishes_start_and_end():
     runner = jobs.Runner()
 
     async def work(job):
-        runner.emit("step_start", step="connect")
-        runner.emit("step_end", step="connect", ok=True)
+        runner.emit("step_start", step="read")
+        runner.emit("step_end", step="read", ok=True)
 
-    job = await runner.start(["connect"], work)
+    job = await runner.start(["read"], work)
     await job.task
     assert [e.type for e in job.events] == ["job_start", "step_start", "step_end", "job_end"]
     assert job.done and not job.error
@@ -59,11 +59,11 @@ async def test_a_second_job_is_refused_while_one_runs():
 
     first = await runner.start(["describe"], work)
     with pytest.raises(jobs.Busy):
-        await runner.start(["connect"], work)
+        await runner.start(["read"], work)
     release.set()
     await first.task
     # Once it finishes the runner is free again.
-    await (await runner.start(["connect"], lambda job: asyncio.sleep(0))).task
+    await (await runner.start(["read"], lambda job: asyncio.sleep(0))).task
 
 
 async def test_the_lock_names_what_is_holding_it():
@@ -131,32 +131,32 @@ async def test_a_watcher_never_sees_the_same_event_twice():
 
 async def test_watching_a_finished_job_replays_it_and_stops():
     runner = jobs.Runner()
-    job = await runner.start(["connect"], lambda job: asyncio.sleep(0))
+    job = await runner.start(["read"], lambda job: asyncio.sleep(0))
     await job.task
     assert [e.type for e in await drain(runner)] == ["job_start", "job_end"]
 
 
 async def test_cancel_stops_the_next_step_not_the_one_in_flight():
-    """A step is a container restart or a model call; it finishes, then the job stops."""
+    """A step is a warehouse read or a model call; it finishes, then the job stops."""
     runner = jobs.Runner()
     seen = []
     in_first_step = asyncio.Event()
     release = asyncio.Event()
 
     async def work(job):
-        for step in ("connect", "cubes", "describe"):
+        for step in ("read", "cubes", "describe"):
             if job.cancel.is_set():
                 break
             seen.append(step)
             in_first_step.set()
             await release.wait()
 
-    job = await runner.start(["connect", "cubes", "describe"], work)
+    job = await runner.start(["read", "cubes", "describe"], work)
     await in_first_step.wait()
     assert runner.cancel()
     release.set()
     await job.task
-    assert seen == ["connect"]
+    assert seen == ["read"]
     assert job.events[-1].data["cancelled"] is True
 
 

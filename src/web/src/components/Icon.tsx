@@ -1,9 +1,9 @@
 /**
  * Every small glyph in the app, drawn as SVG on one 16-unit grid.
  *
- * Unicode glyphs (▸ ⋯ ⓘ ✕) were the icons once, and they render from whatever font the platform
- * picks for each code point: different weights, baselines and widths side by side, and some fall
- * back to a dot. A path is the same on every machine and takes `currentColor` like text does.
+ * Not Unicode glyphs (▸ ⋯ ⓘ ✕): those render from whatever font the platform picks for each
+ * code point, with different weights, baselines and widths side by side, and some fall back to a
+ * dot. A path is the same on every machine and takes `currentColor` like text does.
  * The rail's larger product icons stay in `Rail.tsx`; these are the ones a control carries.
  */
 const PATHS = {
@@ -26,6 +26,8 @@ const PATHS = {
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
   grip: "M6 3.5h.01M10 3.5h.01M6 8h.01M10 8h.01M6 12.5h.01M10 12.5h.01",
   external: "M9.5 2.5h4v4M13.5 2.5 7.5 8.5M11.5 9v4.5h-9v-9H7",
+  // A window with its right-hand pane marked: a docked chat.
+  "panel-right": "M2.5 3.5h11v9h-11zM10 3.5v9",
 } as const;
 
 export type IconName = keyof typeof PATHS;

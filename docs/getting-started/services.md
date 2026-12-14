@@ -15,8 +15,10 @@ you tell the portal the address. There are two services, and they share nothing:
 
 ## The semantic layer
 
-1. Click **Download docker-compose.yml**. The file contains your warehouse credentials — keep it
-   private, and do not commit it.
+1. Click **Download docker-compose.yml**. It holds your warehouse password and this
+   deployment's secrets — keep it private, and do not commit it. Praxis keeps no copy of the
+   password, so this is the one download that has it. Download it again later and the password
+   is `""  # fill in`.
 2. Put it in a folder of its own, and in that folder run:
 
     ```bash
@@ -38,7 +40,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 <li class="live"><span class="ui-n">2</span><div class="ui-body">
 <div class="ui-h2">The semantic layer</div>
 <p class="ui-muted">Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it.</p>
-<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds your warehouse password and this deployment's secrets.</span></div>
+<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds this deployment's own secrets, and names your warehouse password without holding it.</span></div>
 <p style="margin-top:10px">Save it anywhere, then in that directory — nothing else needs to be there:</p>
 <div class="ui-code">docker compose up -d</div>
 <label class="ui-field"><span>Its address, as this machine reaches it</span><span class="ui-input focus">http://localhost:8000</span></label>
@@ -48,7 +50,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 </ol>
 </div>
 </div>
-<p class="ui-caption">Setup step 2, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
+<p class="ui-caption">Step 2 of <b>Set up your data</b>, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
 
 !!! warning "Apple Silicon"
     If `docker compose up` fails with **no matching manifest**, the Cube Store line is for the

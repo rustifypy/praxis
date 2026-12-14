@@ -12,59 +12,84 @@ is, and whether access is *enabled* is a field on the answer rather than a statu
 import json
 import secrets
 
-from ...core.access import Access, save
-from .dto import AccessStatus, ClientConfig, Enabled, RotatedToken, ToolInfo
+from ...core import access
+from ...core.access import Access
+from .dto import AccessStatus, ClientConfig, Connection, Enabled, RotatedToken, ToolInfo
 
 
-def config_for(access: Access, base_url: str) -> ClientConfig:
+def config_for(found: Access, base_url: str) -> ClientConfig:
     """Where a client points, and the two ways of telling one so.
 
     `base_url` is the address this request arrived on and not `settings.web_host`: reached over a
     tunnel or a LAN address, the settings pair still says 127.0.0.1, which is a config that cannot
     work from wherever the person actually is.
 
+    One URL for every connection: the token says which ref. The server is named for the ref, so
+    two connections can sit side by side in one client.
+
     `mcp-remote` is the shim because Claude Desktop's own connectors expect OAuth while this takes
     a bearer token.
     """
     url = f"{base_url.rstrip('/')}/mcp"
-    header = f"Authorization: Bearer {access.token}"
+    name = f"praxis-{found.ref}" if found.ref else "praxis"
+    header = f"Authorization: Bearer {found.token}"
     desktop = {
         "mcpServers": {
-            "praxis": {"command": "npx", "args": ["-y", "mcp-remote", url, "--header", header]}
+            name: {"command": "npx", "args": ["-y", "mcp-remote", url, "--header", header]}
         }
     }
     return ClientConfig(
         url=url,
         desktop=json.dumps(desktop, indent=2),
-        cli=f'claude mcp add --transport http praxis {url} --header "{header}"',
+        cli=f'claude mcp add --transport http {name} {url} --header "{header}"',
     )
 
 
-async def panel(access: Access, server, base_url: str) -> AccessStatus:
-    """The whole panel. The tool list is read off the running server, never named again here."""
+async def panel(connections: dict[str, Access], ref: str, server, base_url: str) -> AccessStatus:
+    """The panel for one ref's connection. The tool list is read off the running server, never
+    named again here."""
     tools = await server.list_tools()
+    found = connections.get(ref) or Access(enabled=False, token="", ref=ref)
     return AccessStatus(
-        enabled=access.enabled,
-        token=access.token,
+        ref=ref,
+        enabled=found.enabled,
+        token=found.token,
         tools=[ToolInfo(name=tool.name, description=tool.description or "") for tool in tools],
-        **config_for(access, base_url).model_dump(),
+        connections=[
+            Connection(ref=c.ref, enabled=c.enabled)
+            for c in sorted(connections.values(), key=lambda c: c.ref)
+        ],
+        **config_for(found, base_url).model_dump(),
     )
 
 
-async def set_enabled(access: Access, enabled: bool) -> Enabled:
-    """Flip the switch and persist it. Off is the meaningful direction: on opens the warehouse to
-    whatever holds the token."""
-    access.enabled = enabled
-    await save(access)
-    return Enabled(enabled=access.enabled)
+async def set_enabled(connections: dict[str, Access], ref: str, enabled: bool) -> Enabled:
+    """Flip one connection and persist it; switching on a ref with none makes its connection.
+    Off is the meaningful direction: on opens that ref's warehouses to whatever holds the
+    token."""
+    found = connections.get(ref)
+    if found is None:
+        if not enabled:
+            return Enabled(enabled=False)
+        connections[ref] = await access.create(ref)
+        return Enabled(enabled=True)
+    found.enabled = enabled
+    await access.save(found)
+    return Enabled(enabled=found.enabled)
 
 
-async def rotate(access: Access, base_url: str) -> RotatedToken:
-    """Mint a new token and persist it.
+async def rotate(found: Access, base_url: str) -> RotatedToken:
+    """Mint a new token for one connection and persist it.
 
     **Invalidates every config already pasted anywhere**, which is the point — it is how access is
     taken back, and the panel says so before the button is pressed.
     """
-    access.token = secrets.token_urlsafe(24)
-    await save(access)
-    return RotatedToken(token=access.token, **config_for(access, base_url).model_dump())
+    found.token = secrets.token_urlsafe(24)
+    await access.save(found)
+    return RotatedToken(token=found.token, **config_for(found, base_url).model_dump())
+
+
+async def revoke(connections: dict[str, Access], ref: str) -> None:
+    """A deleted ref's connection goes from memory and the row; its token answers 401 at once."""
+    if ref and connections.pop(ref, None) is not None:
+        await access.delete(ref)

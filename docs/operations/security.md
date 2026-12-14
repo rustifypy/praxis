@@ -4,7 +4,7 @@
 
 | Secret | Lives in | Who uses it |
 |---|---|---|
-| Warehouse credentials | `praxis.db` (`deployment` row), and the semantic compose file | Cube only |
+| Warehouse passwords, tokens and keys | the semantic compose file you run — **not** `praxis.db` | Cube only |
 | `CUBEJS_API_SECRET` | `praxis.db`, and the semantic compose file | the model store, to sign Cube JWTs. Never leaves that compose file at run time |
 | Model store token | `praxis.db`, and the semantic compose file | the portal, to call the store |
 | Sandbox token | `praxis.db`, and the sandbox compose file | the portal, to call the sandbox |
@@ -14,14 +14,31 @@
 The three deployment secrets are minted with `secrets.token_urlsafe` when you first connect, and
 leave the portal only inside the compose files you download.
 
+## Warehouse secrets are not kept
+
+A warehouse's password, token or key is never stored by the portal. It is written once, into the
+answer to the request you typed it in, and the portal keeps only the variable's name:
+
+- **The first warehouse** comes with the whole semantic compose file, password written in. That
+  download is the only copy with it.
+- **A later warehouse, or a changed setting,** is shown as the lines to add or change in the
+  file already running, password written in.
+- **Downloading the file again** (for a lost one) gives every password as `""  # fill in`.
+  Everything else about a warehouse — host, port, database, user, a CA certificate — is stored,
+  so the rest of the file is complete.
+
+The value then lives in two places, both yours: the compose file, and the `cube-api` container's
+environment (visible to anyone who can run `docker inspect`). Keep the file private and out of
+version control.
+
 ## The database file
 
-`~/.praxis/praxis.db` holds the warehouse credentials **as plaintext JSON**. The portal sets
-it to mode `600` (readable only by you) every time it starts. Keep `DATA_DIR` on a disk you
-trust, and treat a copy of the file as a copy of the password.
+`~/.praxis/praxis.db` holds the deployment's own secrets and the MCP tokens, but no warehouse
+secret. The portal sets it to mode `600` (readable only by you) every time it starts. Keep
+`DATA_DIR` on a disk you trust.
 
-`GET /api/onboarding/deployment/{service}/compose` is the only route that returns credential
-values, and it answers as a download (`Content-Disposition: attachment`).
+`GET /api/onboarding/deployment/{service}/compose` is the only route that returns secret values
+— the deployment's own — and it answers as a download (`Content-Disposition: attachment`).
 
 ## What the agents cannot do
 
@@ -47,6 +64,6 @@ that the sandbox can reach the network, which is why its token is mandatory.
 ## MCP
 
 `/mcp` has its own Bearer token, separate from the portal token, and it survives restarts. When
-MCP is switched off, `/mcp` answers 404. **Rotate** on the MCP page mints a new token and
+MCP is switched off, `/mcp` answers 404. **Rotate** in **Setup → Access** mints a new token and
 breaks every pasted client configuration. MCP tools are read-only: search the model, describe
 it, and run a gated query capped at `MAX_ROWS`.

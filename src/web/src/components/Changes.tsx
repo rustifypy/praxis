@@ -2,8 +2,9 @@ import { Badge } from "./Badge";
 import { Button } from "./Button";
 
 /**
- * What has changed on this branch. Unsaved (solid) text is browser-only, so Revert is a local
- * undo; draft (hollow) changes live on the server, so Discard asks the store to restore the file.
+ * What has changed on this ref and is not saved. Text not yet in the draft (solid) is
+ * browser-only, so Revert is a local undo; draft (hollow) changes are on this machine's server,
+ * so Discard puts the file back to what was saved when the draft was opened.
  */
 export function Changes({
   unsaved,
@@ -32,7 +33,7 @@ export function Changes({
       </h4>
       {unsaved.size > 0 && (
         <p className="changes-warn">
-          {unsaved.size} not saved to the draft — a reload discards{" "}
+          {unsaved.size} not yet in the draft — a reload discards{" "}
           {unsaved.size === 1 ? "it" : "them"}.
         </p>
       )}

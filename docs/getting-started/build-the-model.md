@@ -62,18 +62,18 @@ ask the model editor's assistant for descriptions and views instead.
 | **Build views** | Builds **views**: clean, joined surfaces for questions, grouped into folders |
 
 The AI returns **decisions**, never files. The portal writes the files, and **Cube is the
-judge**: each build goes to a temporary branch first, and only if Cube compiles it does it
+judge**: each build goes to a throwaway ref first, and only if Cube compiles it does it
 replace what is served. If Cube refuses, the message says what failed and *nothing was replaced*.
 
 ## The words
 
 | Word | Means | Example |
 |---|---|---|
-| **Cube** | One business thing, from one table | `fact_daily_sales` |
+| **Cube** | One business thing, from one table | `retail_fact_daily_sales` |
 | **Measure** | A number you can add up or count | `total_revenue` |
 | **Dimension** | A value you group or filter by | `region`, `sale_date` |
 | **Join** | How two cubes relate | a sale belongs to a store |
-| **View** | A joined surface the agent asks questions against | `daily_sales` = sales + stores + items |
+| **View** | A joined surface the agent asks questions against | `retail_daily_sales` = sales + stores + items |
 | **Folder** | A group of members inside a view | "Store", "Money" |
 | **Segment** | A named, reusable filter | `orders.paid_only` |
 

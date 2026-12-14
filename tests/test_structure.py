@@ -14,7 +14,7 @@ from praxis.agents.structure import Restructure, apply, propose
 
 def folder(root: Path, files: dict[str, str]) -> Path:
     agent = root / "weekly"
-    for path, text in {"agent.yml": "title: Weekly\n", **files}.items():
+    for path, text in {"agent.yml": "title: Weekly\nref: main\n", **files}.items():
         target = agent / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(textwrap.dedent(text).lstrip())

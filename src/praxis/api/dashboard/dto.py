@@ -10,10 +10,16 @@ from pydantic import BaseModel
 
 class NewDashboard(BaseModel):
     title: str = "New dashboard"
+    # The ref its tiles are asked of; `''` is the default as it is now, stored by name.
+    ref: str = ""
 
 
 class Rename(BaseModel):
     title: str
+
+
+class Rebind(BaseModel):
+    ref: str
 
 
 class Layout(BaseModel):

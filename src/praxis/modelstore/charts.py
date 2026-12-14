@@ -1,6 +1,6 @@
 """What a chart may be, and whether a query's columns can carry one.
 
-Two halves that were two modules: the spec a chart is (`ChartSpec`, `chart_for`,
+Two halves: the spec a chart is (`ChartSpec`, `chart_for`,
 `validate_spec`) and the rules a saved tile is held to (`CHART_TYPES`, `validate`, `outgrown`).
 They are one subject — the second reads the first's limits — and `CHART_TYPES` is exactly what
 `ResultChart` draws, so widening the renderer comes before widening the tuple.

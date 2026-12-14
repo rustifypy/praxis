@@ -1,8 +1,7 @@
 """Assembling a board for the page, and the only Refresh.
 
-`refresh` was `dashboards/refresh.py` and is here now because refresh is the page's, not the
-agent's: a tile the agent just added has no data until someone presses the button. Everything
-else here is what `routes.py` used to do inline.
+`refresh` is here because refresh is the page's, not the agent's: a tile the agent just added has
+no data until someone presses the button.
 
 `checks` and `refresh` compile the same tiles through the same `_compile_all`, so the banner on
 arrival and the verdict on the button cannot disagree about what a legal tile is.
@@ -174,8 +173,10 @@ def _outcome(tile: Tile, checked: gate.GateResult) -> TileOutcome:
     )
 
 
-async def read(dashboard_id: str, cube: Bound) -> dict | None:
-    # None when there is no such board — which status code that is belongs to the route.
+async def read(dashboard_id: str, cube: Bound | None) -> dict | None:
+    # None when there is no such board — which status code that is belongs to the route. No
+    # `cube` is a board whose ref was deleted: it still opens, with its last rows, so someone
+    # can see what it was and choose another ref for it.
     board = await boards.get(dashboard_id)
     if board is None:
         return None
@@ -184,10 +185,10 @@ async def read(dashboard_id: str, cube: Bound) -> dict | None:
     current = await boards.layout(dashboard_id)
     spec = current["spec"] if current else boards.default_layout(tiles)
 
-    # The last two runs that produced data, in two queries rather than one per tile. Comparing
-    # ok-run to ok-run also fixes what per-tile history got wrong: a `failed` run stores the
-    # tiles that did execute, so its rows can sit on top of the run being rendered and the
-    # tile would diff against itself.
+    # The last two runs that produced data, in two queries rather than one per tile. Ok-run to
+    # ok-run rather than per-tile history, because a `failed` run stores the tiles that did
+    # execute, so its rows can sit on top of the run being rendered and the tile would diff
+    # against itself.
     recent = await boards.runs(dashboard_id, limit=2, status="ok")
     last = recent[0] if recent else None
     results: dict[str, dict] = {}
@@ -250,7 +251,12 @@ async def read(dashboard_id: str, cube: Bound) -> dict | None:
             }
         ),
         "results": results,
-        "checks": await checks(dashboard_id, cube),
+        "ref_gone": cube is None,
+        "checks": (
+            await checks(dashboard_id, cube)
+            if cube is not None
+            else {"available": False, "reason": f"{board.ref!r} was deleted", "broken": []}
+        ),
     }
 
 

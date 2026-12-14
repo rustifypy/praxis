@@ -5,8 +5,8 @@ from praxis.llm_turn.retrieval import LexicalRetriever
 
 
 def test_a_cube_no_view_covers_can_still_be_found(catalog):
-    """`customers` is a cube that no view re-exports. With a view present it used to be left out
-    of the pool entirely, so no question could ever reach it."""
+    """`customers` is a cube that no view re-exports. It stays in the pool when views are
+    present, or no question could reach it."""
     found = [entity.name for entity in LexicalRetriever(catalog).search("customers by country")]
     assert "customers" in found
 

@@ -93,8 +93,8 @@ async def test_a_streamed_output_event_reaches_the_browser_but_not_the_transcrip
 
 
 async def test_a_tool_end_that_lands_as_the_turn_is_stopped_is_still_recorded(store):
-    """A stopped script emits its own `tool_end`. Testing the flag before the event dropped it,
-    and the turn replayed as a step that never finished."""
+    """A stopped script emits its own `tool_end`. It is stored even though the stop flag is set,
+    or the turn would replay as a step that never finished."""
     cancel = asyncio.Event()
     chat = await store.create()
     build = scripted(

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
-import * as api from "../sources";
-import type { TableCache, Closure, SchemaInfo } from "../sources";
+import * as api from "../warehouses";
+import type { TableCache, Closure, SchemaInfo } from "../warehouses";
 import { Button } from "./Button";
 import { Empty } from "./Empty";
 
@@ -10,19 +10,19 @@ import { Empty } from "./Empty";
  * from the server, so the picker can't disagree with what the job builds.
  */
 export function TablePicker({
+  warehouse,
   catalog,
   busy,
   label,
-  confirm,
   extra,
   onRun,
   onReread,
 }: {
+  /** The warehouse's key: its tables, and the joins between them, are its own. */
+  warehouse: string;
   catalog: TableCache;
   busy: boolean;
   label: string;
-  /** Asked before the run, or "" for no question. */
-  confirm: string;
   extra?: React.ReactNode;
   onRun: (schema: string, tables: string[] | null) => void;
   onReread: () => void;
@@ -59,7 +59,7 @@ export function TablePicker({
     let live = true;
     const timer = window.setTimeout(() => {
       void api
-        .closure(schema, [...picked])
+        .closure(warehouse, schema, [...picked])
         .then((result) => live && setClosure(result))
         .catch(() => live && setClosure(null));
     }, 200);
@@ -67,7 +67,7 @@ export function TablePicker({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [schema, picked]);
+  }, [warehouse, schema, picked]);
 
   const shown = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -121,7 +121,7 @@ export function TablePicker({
           </Button>
         </span>
 
-        <Button variant="link" disabled={busy} onClick={onReread} title="Pick up a migration">
+        <Button variant="link" disabled={busy} onClick={onReread} title="Read the tables again, to pick up any added since">
           Re-read
         </Button>
       </div>
@@ -190,10 +190,7 @@ export function TablePicker({
         <Button
           variant="primary"
           disabled={busy || modelled === 0}
-          onClick={() => {
-            if (confirm && !window.confirm(confirm)) return;
-            onRun(schema, everything ? null : [...picked]);
-          }}
+          onClick={() => onRun(schema, everything ? null : [...picked])}
         >
           {label.replace("{n}", String(modelled))}
         </Button>

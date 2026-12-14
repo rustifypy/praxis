@@ -3,7 +3,7 @@
 **This is the one toolset not in `llm_turn/tools/`,** and the reason is a tier. Every tool here has
 to reach `contract` to say whether what it just wrote is an Agent that can run, and `contract` lives
 in this package — above `llm_turn/`. Moving it down would split `agents/` in two so that a
-tier-2 tool could name half of it, which is the arrangement `docs/adr/0007` rejected. So the
+tier-2 tool could name half of it, which is the cycle `test_layering` refuses. So the
 exception is deliberate and this docstring is where it is written down.
 
 The tools are file tools, not builders. There is no `create_phase(name, kind, tools)`: an Agent is
@@ -25,13 +25,14 @@ from pathlib import Path
 import httpx
 from langchain.tools import tool
 
+from ..core import refs
 from ..core.config import settings
 from ..llm_turn.retrieval import LexicalRetriever, render
 from ..llm_turn.tools.trace import end, start
 from ..modelstore import gate
 from ..modelstore.client import StoreError, open_store
 from ..modelstore.shape import columns_of
-from . import contract, layout, runner, state
+from . import contract, layout, revise, runner, state
 
 
 @dataclass
@@ -46,13 +47,16 @@ class AgentContext:
 
     root: Path
     name: str = ""
+    # The chat's ref, taken from its Agent when it opened: what the chat makes is made on it, as
+    # a question chat's boards are made on its own.
+    ref: str = ""
 
     @property
     def directory(self) -> Path:
         return layout.agent_dir(self.root, self.name)
 
 
-def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
+def scaffold(root: Path, name: str, title: str, ref: str, description: str = "") -> Path:
     """The folders and two files a new Agent starts as.
 
     One function for the tool and the route both, because what a new Agent *is* is one rule. The
@@ -60,13 +64,16 @@ def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
     `CONTEXT.md` opening line than the agent's did.
 
     No phases: an Agent with an invented `01_something` would be a guess at the work, and the whole
-    point of the authoring conversation is to ask instead.
+    point of the authoring conversation is to ask instead. `ref` is the one it was made on, by
+    name: never blank, so moving the default never moves it.
     """
     directory = layout.agent_dir(root, name)
     (directory / layout.PHASES).mkdir(parents=True)
     (directory / layout.CONFIG).mkdir(exist_ok=True)
     (directory / layout.AGENT_YML).write_text(
-        f"title: {title}\n" + (f"description: {description}\n" if description else "")
+        f"title: {title}\n"
+        + (f"description: {description}\n" if description else "")
+        + f"ref: {ref}\n"
     )
     opening = description or "What this agent is for, and how its phases fit."
     (directory / layout.CONTEXT_MD).write_text(f"# {title}\n\n{opening}\n")
@@ -76,8 +83,8 @@ def scaffold(root: Path, name: str, title: str, description: str = "") -> Path:
 def clock_relative(query: dict) -> list[str]:
     """A prepared query's date ranges that Cube resolves against the machine clock.
 
-    Seen on the first Agent written with prepared work: "last 14 days" on data ending a week
-    before today held eight days, so "last week" was one day and the digest reported a 650% rise.
+    "Last 14 days" on data ending a week before today holds eight days, so "last week" is one
+    day and a digest reports a 650% rise.
     A prepared query runs on every Run, months apart, and the clock moves while the data may not —
     so a window meant as "the latest N days in the data" belongs in the script, from the data's
     own latest date. A range of two fixed dates does not move, and is not flagged.
@@ -106,6 +113,12 @@ def build_agent_tools(context: AgentContext) -> list:
 
     def scoped() -> str:
         return "" if context.name else "This chat has no agent yet. Call `create_agent` first."
+
+    def model_ref() -> str:
+        """The ref this Agent's Runs read, so a query is written against the model it will meet.
+        The chat's own before there is an Agent or while its folder does not load."""
+        agent, _ = contract.load(context.directory) if context.name else (None, None)
+        return agent.spec.ref if agent else context.ref
 
     @tool
     def list_agents() -> str:
@@ -154,8 +167,23 @@ def build_agent_tools(context: AgentContext) -> list:
         end("list_agent_files", True, note=f"{len(found)} files")
         return "\n".join(f"- {path}" for path in found) or "(this agent has no files yet)"
 
+    async def leaves_ref(path: str, text: str) -> str:
+        """Why writing `text` to `path` would move this Agent off a ref that still exists, or ""."""
+        moved = revise.moved_ref(context.directory, text) if path == layout.AGENT_YML else None
+        if moved is None:
+            return ""
+        try:
+            async with await open_store() as store:
+                await store.rev(moved[0])
+        except StoreError as exc:
+            if exc.missing:
+                return ""
+        except httpx.RequestError:
+            pass
+        return revise.ref_refusal(moved)
+
     @tool
-    def write_agent_file(path: str, text: str) -> str:
+    async def write_agent_file(path: str, text: str) -> str:
         """Write one file of this agent, creating it if it is not there.
 
         The whole file, every time — there is no patching. After the write the agent is checked and
@@ -175,6 +203,9 @@ def build_agent_tools(context: AgentContext) -> list:
         if not layout.contained(context.directory, target):
             end("write_agent_file", False, errors=["outside the agent"])
             return f"{path} resolves outside the agent folder."
+        if refusal := await leaves_ref(path, text):
+            end("write_agent_file", False, errors=["another ref"])
+            return refusal
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
         _, report = contract.load(context.directory)
@@ -191,6 +222,10 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := layout.writable(path):
             end("delete_agent_file", False, errors=[refusal])
             return refusal
+        # Every Agent has one, and one rewritten from nothing would name any ref it liked.
+        if path == layout.AGENT_YML:
+            end("delete_agent_file", False, errors=["agent.yml"])
+            return f"{path} is what makes this an agent, so it is rewritten, never deleted."
         target = context.directory / path
         if not target.is_file():
             end("delete_agent_file", False, errors=["not there"])
@@ -205,7 +240,7 @@ def build_agent_tools(context: AgentContext) -> list:
         return f"Deleted {path}.\n\n{said(report)}"
 
     @tool
-    def create_agent(name: str, title: str, description: str = "") -> str:
+    async def create_agent(name: str, title: str, description: str = "") -> str:
         """Make a new agent folder and point this chat at it.
 
         `name` is the folder's name and the agent's identity: lower case, digits and hyphens.
@@ -220,11 +255,14 @@ def build_agent_tools(context: AgentContext) -> list:
         if directory.exists():
             end("create_agent", False, errors=["exists"])
             return f"{name} already exists. Read it with `list_agent_files` before changing it."
-        scaffold(context.root, name, title, description)
+        # On this chat's ref, written down by name: what a chat makes is on the chat's ref.
+        ref = context.ref or await refs.default()
+        scaffold(context.root, name, title, ref, description)
         context.name = name
         end("create_agent", True, note=name)
         return (
-            f"Created {name}. It has no phases yet, so it cannot run — add "
+            f"Created {name} on ref `{ref}`, this chat's. It has no phases yet, so it cannot "
+            "run — add "
             f"`{layout.PHASES}/01_<name>/{layout.PHASE_YML}` and its {layout.CONTEXT_MD}."
         )
 
@@ -235,7 +273,8 @@ def build_agent_tools(context: AgentContext) -> list:
         start("search_model", question)
         try:
             async with await open_store() as store:
-                hits = LexicalRetriever(await store.at().catalog()).search(question)
+                bound = store.at(await store.resolve(model_ref()))
+                hits = LexicalRetriever(await bound.catalog()).search(question)
         except (StoreError, httpx.RequestError) as exc:
             end("search_model", False, errors=[str(exc)])
             return f"The data model could not be read: {exc}"
@@ -250,7 +289,7 @@ def build_agent_tools(context: AgentContext) -> list:
         start("check_query", "")
         try:
             async with await open_store() as store:
-                bound = store.at()
+                bound = store.at(await store.resolve(model_ref()))
                 catalog = await bound.catalog()
                 checked = await gate.check(query, catalog, bound, settings.agent_page_rows)
         except (StoreError, httpx.RequestError) as exc:
@@ -276,10 +315,12 @@ def build_agent_tools(context: AgentContext) -> list:
         agent, report = contract.load(context.directory)
         # The half `contract.load` cannot do: whether a prepared query's members exist and Cube
         # compiles it. It needs the served model, so it is asked here and not on every write.
-        if agent is not None and report.ok and any(p.spec.queries for p in agent.phases):
+        # And whether the ref `agent.yml` names still exists: a deleted ref leaves the Agent
+        # naming it, listed when it went and refused here until it names another.
+        if agent is not None and report.ok:
             try:
                 async with await open_store() as store:
-                    bound = store.at()
+                    bound = store.at(await store.resolve(agent.spec.ref))
                     catalog = await bound.catalog()
                     for phase in agent.phases:
                         for name in phase.spec.queries:
@@ -296,7 +337,15 @@ def build_agent_tools(context: AgentContext) -> list:
                                 f"{phase.dir_name}: query {name} — {error}"
                                 for error in checked.errors
                             ]
-            except (StoreError, httpx.RequestError) as exc:
+            except StoreError as exc:
+                if exc.missing and agent.spec.ref:
+                    report.errors.append(
+                        f"agent.yml names the ref `{agent.spec.ref}`, which was deleted — the "
+                        "person chooses another on the agent's page"
+                    )
+                else:
+                    report.warnings.append(f"prepared queries were not checked — {exc}")
+            except httpx.RequestError as exc:
                 report.warnings.append(f"prepared queries were not checked — {exc}")
             report.ok = not report.errors
         end("validate_agent", report.ok, errors=report.errors)

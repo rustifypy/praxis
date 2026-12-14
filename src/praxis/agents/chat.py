@@ -4,11 +4,11 @@ Its own agent and not a mode of the query one, on the same argument `build_edito
 they share no tools. The query agent answers questions about a database; this one writes markdown
 and YAML into a folder. A single prompt covering both would be two prompts with a conditional.
 
-**The chat's scope lives in the folder,** as `agents/<agent>/chat.json`. Not a column on `chats`:
-there is no migration mechanism here, so a new column would cost every existing user their
-database to gain this feature — `docs/adr/0006`. The consequence is that finding which Agent a chat
-belongs to is a scan of the agent folders rather than a lookup. With the number of Agents one person
-keeps, that is cheaper than the migration would be.
+**The chat's scope lives in the folder,** as `agents/<agent>/chat.json`, not a column on `chats`:
+everything about an Agent is its folder (see "The folder is the state" in
+`docs/architecture/agent-engine.md`). The consequence is that finding which Agent a chat belongs to
+is a scan of the agent folders rather than a lookup — cheap at the number of Agents one person
+keeps.
 """
 
 import json
@@ -16,8 +16,10 @@ import json
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware
 
+from ..core import transcript
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog, CompactionNotice
+from ..llm_turn.prompts import warehouses_section
 from ..llm_turn.turn import run_turn, sink
 from . import contract, layout, runner
 from .authoring import AgentContext, build_agent_tools
@@ -31,7 +33,7 @@ that tell a model how to, one phase at a time.
 A folder. Nothing else describes it, and editing the files is how it changes.
 
 ```
-agent.yml           title, description
+agent.yml           title, description, ref — the model ref every run reads
 CONTEXT.md          what this agent is for, and how its phases fit
 _config/            reference material every run shares — voice, conventions, rules
 phases/
@@ -44,6 +46,10 @@ phases/
     CONTEXT.md
 ```
 
+**`ref:` in agent.yml is the ref this agent was made on.** Keep it whenever you rewrite \
+agent.yml; it is required. A write that changes it is refused while that ref exists, and \
+agent.yml cannot be deleted: choosing another ref is the person's, on the agent's page.
+
 **The number is the execution order.** Number phases consecutively — `01`, `02`, `03` — with no
 gaps, so the folder name says the step's position. To insert a step, rename the folders after it
 and update every `working:` path that names a renamed folder, then validate. To remove a step,
@@ -53,15 +59,14 @@ the removed folder or a renamed one — a phase still reading the removed one is
 
 ## phase.yml
 
-Every phase is one model turn on its `CONTEXT.md`. There is no `kind:` and no `script:` — writing
-either is refused.
+Every phase is one model turn on its `CONTEXT.md`.
 
 ```yaml
 review: required       # or: none — required is the default and usually right
 tools: [query, python] # omit if the phase only writes prose
 inputs:
   - reference: _config/voice.md              # from the agent, same every run
-  - working: 01_pull/output/revenue.csv      # from this run, made by an earlier phase
+  - working: 01_pull/output/totals.csv       # from this run, made by an earlier phase
 outputs:
   - summary.md
 ```
@@ -166,7 +171,7 @@ nothing more. The run page flags a run whose model ran something else.
    document.
 2. **Break where a person would want to look.** The gate exists so the run can be corrected at
    the point correction is cheapest. Put one there.
-3. **Name outputs for what they are** — `revenue-by-region.csv`, `structural-plan.md`. Someone
+3. **Name outputs for what they are** — `totals-by-month.csv`, `structural-plan.md`. Someone
    reads these in a file list months later.
 4. **Put stable rules in `_config/`, not in the phase's prose.** Prose is what this step does;
    reference material is what is always true. Rules in prose get copied into three phases and
@@ -186,13 +191,13 @@ nothing more. The run page flags a run whose model ran something else.
 """
 
 
-def build_authoring_agent(context: AgentContext, checkpointer=None):
+def build_authoring_agent(context: AgentContext, warehouses: str = "", checkpointer=None):
     model = build_model()
     scope = context.name or "no agent yet"
     return create_agent(
         model=model,
         tools=build_agent_tools(context),
-        system_prompt=f"{PROMPT}\n\n## This chat\n\nThis chat is about: **{scope}**.",
+        system_prompt=f"{PROMPT}{warehouses}\n\n## This chat\n\nThis chat is about: **{scope}**.",
         middleware=[
             AuditLog(),
             ModelCallLimitMiddleware(run_limit=25, exit_behavior="end"),
@@ -231,10 +236,15 @@ async def stream_agent_turn(chat_id: str, question: str, saver, cancel=None):
     — with no scope, so `create_agent` is the only thing that will work, which is the honest state
     to be in rather than an error page.
     """
-    context = AgentContext(root=runner.root(), name=agent_of(chat_id))
+    chat = await transcript.get(chat_id)
+    context = AgentContext(root=runner.root(), name=agent_of(chat_id), ref=chat.ref if chat else "")
 
     async def build(_turn_id: str):
-        return build_authoring_agent(context, checkpointer=saver)
+        # Every warehouse, not one ref's: the chat may be writing the Agent before it names a
+        # ref, and a deleted ref is what it may be asked to move away from.
+        return build_authoring_agent(
+            context, await warehouses_section(None, "author"), checkpointer=saver
+        )
 
     async for event in run_turn(build, sink(chat_id), chat_id, question, cancel):
         yield event
@@ -254,9 +264,11 @@ def summary(agent_name: str) -> dict:
         "name": agent_name,
         "title": agent.spec.title if agent else agent_name,
         "description": agent.spec.description if agent else "",
+        # The ref it was made on; the page checks it against the store's list to say when it
+        # was deleted, the one time it may be moved from there.
+        "ref": agent.spec.ref if agent else "",
         # Every phase folder, parsed or not: a phase whose phase.yml is broken is still one of
-        # this agent's phases, and counting only the parsed ones is how the list once said 2
-        # beside a canvas drawing 3.
+        # this agent's phases, and the list must count what the canvas draws.
         "phases": layout.phase_dirs(directory),
         "ok": report.ok,
         "errors": report.errors,

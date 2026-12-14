@@ -83,7 +83,12 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
       if (i === -1) return items;
       const tool = items[i] as Extract<Item, { kind: "tool" }>;
       const next = [...items];
-      next[i] = { ...tool, script: event.data.script ?? "", awaiting: true };
+      next[i] = {
+        ...tool,
+        script: event.data.script ?? "",
+        question: event.data.question ?? "",
+        awaiting: true,
+      };
       return next;
     }
 
@@ -170,12 +175,9 @@ export function buildTranscript(events: AgentEvent[]): Item[] {
 }
 
 /**
- * The step an event belongs to. Concurrent calls end in any order, so an event carrying `call`
- * finds the start that minted it; a transcript recorded before `call` existed has none, and
- * falls back to the latest open step, which is right whenever calls ran one at a time.
+ * The step an event belongs to. Concurrent calls end in any order, so an event's `call` finds
+ * the start that minted it.
  */
-function openStep(items: Item[], call?: string): number {
-  return items.findLastIndex(
-    (item) => item.kind === "tool" && !item.end && (!call || !item.call || item.call === call),
-  );
+function openStep(items: Item[], call: string): number {
+  return items.findLastIndex((item) => item.kind === "tool" && !item.end && item.call === call);
 }

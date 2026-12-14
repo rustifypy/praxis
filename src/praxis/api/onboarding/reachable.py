@@ -1,6 +1,6 @@
-# Two questions, not one probe — see docs/adr/0001-reachability-is-two-questions.md before
-# merging them. None of these catches a wrong warehouse password; the `read` stage is the first
-# thing that connects to the database.
+# Two questions, not one probe: the semantic layer and the sandbox fail differently, and one
+# answer for both would hide which. None of these catches a wrong warehouse password; the `read`
+# stage is the first thing that connects to the database.
 #
 # Here and not split across `modelstore/` and `sandbox/`, though it asks about both: it speaks
 # HTTP itself rather than borrowing either client, because it is asked about an address that is
@@ -12,12 +12,14 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from ...core import refs
 from ...core.deployment import CONTRACT, MAIN, Deployment
 
 # Cube has no address of its own and no health route through the store, so the cheapest thing
-# that proves the store took the token *and* Cube is behind it is asking for main's metadata.
-# Its compiled model is cached, so this is one round trip after the first.
-SERVING = f"/refs/{MAIN}/meta"
+# that proves the store took the token *and* Cube is behind it is asking for a ref's metadata.
+# Its compiled model is cached, so this is one round trip after the first. A new address is
+# asked about `main`, which every store has; what is *serving* is asked of the default ref.
+SERVING = "/refs/{ref}/meta"
 
 # A pasted address with someone watching, versus the recurring probe a page build waits on.
 CHECK_TIMEOUT_S = 10.0
@@ -55,8 +57,8 @@ def _failed(
 
 
 def _rejected(who: str, warnings: list[str] | None = None) -> Reached:
-    # One branch for all four callers: this used to be reported as a warehouse outage, blaming
-    # the database for a file rendered against another connection.
+    # One branch for all four callers, so a rejected token is never reported as a warehouse
+    # outage, blaming the database for a file rendered against another connection.
     return Reached(
         False,
         "rejected",
@@ -112,7 +114,7 @@ async def semantic(url: str, token: str) -> Reached:
     # none, so a version handshake would be inventing agreement rather than confirming it.
     root = url.rstrip("/")
     # Named before the try so the handler can say which leg failed.
-    cube = f"{root}{SERVING}"
+    cube = f"{root}{SERVING.format(ref=MAIN)}"
     try:
         async with httpx.AsyncClient(timeout=CHECK_TIMEOUT_S) as client:
             found, _ = await _identified(client, root, "model store", CHECK_TIMEOUT_S, "/healthz")
@@ -130,15 +132,15 @@ async def semantic(url: str, token: str) -> Reached:
 
 
 def _not_serving(answered: httpx.Response) -> str:
-    # 409 is the store refusing before Cube is involved — a ref with nothing published to it,
+    # 409 is the store refusing before Cube is involved — a ref with nothing saved to it,
     # which is a model that was never built rather than a Cube that is down. 502 and 504 are the
-    # store reporting on Cube. Blaming the warehouse for either is how this used to mislead.
+    # store reporting on Cube. Blaming the warehouse for either would mislead.
     said = _body(answered)
     reason = next(
         (str(said[key])[:200] for key in ("error", "message", "detail") if said.get(key)), ""
     )
     if answered.status_code == 409:
-        return reason or "the model store has nothing published to main yet"
+        return reason or "the model store has nothing saved to main yet"
     where = "Cube is not ready behind the store"
     return f"{where}: {reason}" if reason else where
 
@@ -171,16 +173,21 @@ async def sandbox(url: str, token: str) -> Reached:
 
 
 async def querying(deployment: Deployment) -> Reached:
-    # One leg: asking the store for main's metadata already proves the store is up, that it took
-    # the token, and that Cube is behind it compiling something.
+    # One leg: asking the store for the default ref's metadata already proves the store is up,
+    # that it took the token, and that Cube is behind it compiling something.
     if not deployment.store_url:
         return Reached(False, "unconfigured", "no semantic deployment has been set up")
-    where = f"{deployment.store_url.rstrip('/')}{SERVING}"
+    root, pointer = deployment.store_url.rstrip("/"), await refs.default()
+    where = f"{root}{SERVING.format(ref=pointer)}"
     try:
         async with httpx.AsyncClient(timeout=LIVE_TIMEOUT_S) as client:
-            answered = await client.get(
-                where, headers={"Authorization": f"Bearer {deployment.store_token}"}
-            )
+            auth = {"Authorization": f"Bearer {deployment.store_token}"}
+            answered = await client.get(where, headers=auth)
+            if answered.status_code == 404 and pointer != MAIN:
+                # The default names a ref the store no longer has, and `resolve` falls back to
+                # main for exactly that: so does what this reports.
+                where = f"{root}{SERVING.format(ref=MAIN)}"
+                answered = await client.get(where, headers=auth)
         if answered.status_code in (401, 403):
             return _rejected("store")
         if answered.status_code == 200:

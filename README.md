@@ -24,18 +24,18 @@ browser ─▶ Praxis portal ──Cube JSON──▶ model store + Cube ──S
 
 ## Quick start
 
-You need Python with [uv](https://docs.astral.sh/uv/), Node.js, Docker and an Azure OpenAI key.
+You need Python with [uv](https://docs.astral.sh/uv/), Node.js, Docker and a key for a supported model provider.
 
 ```bash
 git clone https://github.com/rustifypy/praxis.git
 cd praxis
-cp .env.example .env      # your Azure OpenAI key and endpoint
+cp .env.example .env      # set QUERY_MODEL and its provider's key
 make install
 make web                  # builds the web app and opens the portal
 ```
 
-Then **Data → Connect a database**, run the two `docker compose` files it gives you, paste their
-addresses back, and build the model. The [getting started guide](docs/getting-started/index.md)
+The first run walks you through connecting a warehouse: run the two `docker compose` files it
+gives you, paste their addresses back, and build the model. The [getting started guide](docs/getting-started/index.md)
 walks through it.
 
 ## Documentation
@@ -48,7 +48,7 @@ walks through it.
 | [User guide](docs/user-guide/index.md) | chat, dashboards, running Agents, editing the model, MCP |
 | [Agent authoring](docs/agents/index.md) | the folder layout, prepared work, every check that fails a Phase |
 | [Operating](docs/operations/index.md) | deployment, configuration, security, upgrading, troubleshooting |
-| [Architecture](docs/architecture/index.md) | layering, the query gate, events, storage, decisions |
+| [Architecture](docs/architecture/index.md) | layering, the query gate, events, storage, the Agent engine |
 | [API](docs/api/index.md) | HTTP routes and MCP tools |
 
 `make docs` serves the documentation locally at http://127.0.0.1:8001.

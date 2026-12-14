@@ -162,7 +162,7 @@ def _extract(
             or not (filename.endswith(".csv"))
         ):
             end("extract", False, errors=[f"{filename!r} is not a plain .csv filename"])
-            return f"{filename!r} is not a plain filename ending in .csv. Use one like orders.csv."
+            return f"{filename!r} is not a plain filename ending in .csv. Use one like totals.csv."
 
         # Read before `check`, which overwrites `limit` with its own page-sized cap. An absent
         # limit is "every row", and one past the ceiling is how the ceiling is noticed.
@@ -329,9 +329,8 @@ def _write_output(phase: Phase, output: Path, extracted: set[str], session: Sess
                 f"{filename} was written by extract and is already this Phase's output. Do not "
                 "call write_output for it."
             )
-        # Seen live: a prepared script wrote demand_forecast.csv, and the agent then printed the
-        # file and re-typed all of it here. The collected copy won, so the artifact was right —
-        # but the model had read every row, which a Phase must never do.
+        # A script's file is collected already. Re-typing it here means the model printed and read
+        # every row, which a Phase must never do.
         if filename in {path.rsplit("/", 1)[-1] for path in session.wrote}:
             end("write_output", False, errors=[f"{filename} was written by a script"])
             return (
@@ -339,9 +338,9 @@ def _write_output(phase: Phase, output: Path, extracted: set[str], session: Sess
                 "it is collected for you. Do not call write_output for it, and do not print it."
             )
         # An empty declared output is a Phase that produced nothing while looking like it
-        # succeeded. Seen live: told not to re-type a CSV that a tool had already made, the model
-        # called this with an empty string rather than not calling it — and only the sandbox's
-        # copy overwriting it kept the artifact correct. Refused here so that rescue is not what
+        # succeeded. Told not to re-type a CSV that a tool has already made, a model may call this
+        # with an empty string rather than not calling it — and only the sandbox's copy
+        # overwriting it would keep the artifact correct. Refused here so that rescue is not what
         # the design rests on.
         if not text.strip():
             end("write_output", False, errors=[f"{filename} would be empty"])

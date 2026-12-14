@@ -63,7 +63,10 @@ export function DashboardGrid({
                       : board.tile_titles.join(" · ")}
                   </span>
                   <span className="grid-card-foot">
-                    <span>{board.tiles === 1 ? "1 tile" : `${board.tiles} tiles`}</span>
+                    <span>
+                      {board.tiles === 1 ? "1 tile" : `${board.tiles} tiles`}
+                      {board.ref && ` · on ${board.ref}`}
+                    </span>
                     <span>
                       {board.refreshed_at
                         ? `Refreshed ${ago(board.refreshed_at)}`

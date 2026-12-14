@@ -1,6 +1,6 @@
 # The query gate
 
-The agent answers questions about the one connected database and **never writes SQL**. It emits
+The agent answers questions about the connected warehouses, one per query, and **never writes SQL**. It emits
 Cube JSON queries (`modelstore/schema.py` → `CubeQuery`, `extra="forbid"`), and every query passes
 a four-tier gate in `modelstore/gate.py`.
 
@@ -44,8 +44,8 @@ the gate.
 Only through the model store, at `/refs/{ref}/{query,sql,meta}`. The store mints the JWT for each
 ref and revision, so nothing on this side handles a Cube token. `deployment.store_url` is the only
 address; `ModelStore.for_deployment` builds the session; `store.at(ref)` returns a `Bound` — a
-store and one ref — which is what everything that queries takes. Chats, dashboards and Agent runs
-are pinned to `main`.
+store and one ref — which is what everything that queries takes. A chat, a dashboard and an Agent are each pinned to
+the ref they were made on; a Run records its Agent's ref when it begins.
 
 The established exception pair is `(StoreError, httpx.RequestError)`: httpx transport errors do
 not subclass `OSError`.

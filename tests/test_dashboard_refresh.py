@@ -1,7 +1,7 @@
 """`validate` and `refresh`, over a fake Cube session and a real store on a temp file.
 
-The atomic pass and the refused/failed split had no tests at all — the pure functions around
-them (`outgrown`, `deltas`, `layout.validate`) were covered and their only caller was not.
+The atomic pass and the refused/failed split, driven through the caller of the pure functions
+around them (`outgrown`, `deltas`, `layout.validate`), which have their own tests.
 """
 
 import pytest

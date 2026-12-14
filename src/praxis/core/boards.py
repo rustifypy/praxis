@@ -1,7 +1,7 @@
 """The dashboards, their tiles, their layout history, their runs — and the layout rules.
 
-Functions and not a store class: the only state one held was a path, every caller in the app
-used the default, and nothing ever substituted a double for it. Which database this talks to is
+Functions and not a store class: the only state one would hold is a path, every caller uses
+the default, and nothing substitutes a double for it. Which database this talks to is
 `settings.db_path`, in one place.
 """
 
@@ -25,6 +25,8 @@ class Dashboard:
     title: str
     created_at: float
     updated_at: float
+    # The ref every tile is asked of; `''` is the default.
+    ref: str = ""
 
 
 @dataclass
@@ -67,9 +69,9 @@ class TileResult:
 # --- dashboards --------------------------------------------------------------
 
 
-async def create(title: str) -> Dashboard:
+async def create(title: str, ref: str = "") -> Dashboard:
     now = time.time()
-    board = Dashboard(id=uuid.uuid4().hex, title=title, created_at=now, updated_at=now)
+    board = Dashboard(id=uuid.uuid4().hex, title=title, created_at=now, updated_at=now, ref=ref)
     async with db.connect() as conn:
         await conn.execute(sa.insert(db.dashboards).values(**board.__dict__))
     return board
@@ -91,6 +93,22 @@ async def get(dashboard_id: str) -> Dashboard | None:
         )
     row = found.mappings().first()
     return Dashboard(**row) if row else None
+
+
+async def rebind(dashboard_id: str, ref: str, *, tiled: bool = False) -> bool:
+    """Move a board to another ref, only while it has no tile, deleted ones included: a tile was
+    checked against its board's ref. One statement, so a tile added meanwhile is never on a ref
+    it was not checked against. `tiled` lifts that for a board whose ref was deleted; its next
+    refresh compiles every tile against the new one first. False when the board is gone or has
+    tiles and not `tiled`."""
+    empty = [] if tiled else [~sa.exists().where(db.tiles.c.dashboard_id == dashboard_id)]
+    async with db.connect() as conn:
+        moved = await conn.execute(
+            sa.update(db.dashboards)
+            .where(db.dashboards.c.id == dashboard_id, *empty)
+            .values(ref=ref, updated_at=time.time())
+        )
+    return moved.rowcount == 1
 
 
 async def rename(dashboard_id: str, title: str) -> None:
@@ -376,8 +394,9 @@ def _result(row) -> TileResult:
     return TileResult(**{k: v for k, v in row.items() if k != "data"}, rows=row["data"])
 
 
-async def saved_queries() -> list[dict]:
-    """Every stored query, with enough context to name the thing that would break.
+async def saved_queries(refs: list[str] | None = None) -> list[dict]:
+    """Every stored query, with enough context to name the thing that would break; with `refs`,
+    only boards made on one of those refs.
 
     `{kind, where, title, query}` and not a type of its own, because the only consumer is
     `modelstore.editing.impact`, which must not import from here — a model edit asking "what
@@ -387,6 +406,7 @@ async def saved_queries() -> list[dict]:
     return [
         {"kind": "tile", "where": board.title, "title": tile.title, "query": tile.query}
         for board in await list_dashboards()
+        if refs is None or board.ref in refs
         for tile in await tiles(board.id)
     ]
 

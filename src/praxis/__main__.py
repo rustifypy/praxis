@@ -12,6 +12,12 @@ def main() -> None:
         print("\nPraxis cannot start:", *(f"    {p}" for p in problems), sep="\n", flush=True)
         raise SystemExit(1)
 
+    from .core import db
+
+    if stale := db.refusal():
+        print("\nPraxis cannot start:", stale, sep="\n", flush=True)
+        raise SystemExit(1)
+
     import uvicorn
 
     from .api.server import TOKEN

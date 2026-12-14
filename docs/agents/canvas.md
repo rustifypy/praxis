@@ -45,18 +45,18 @@ Nothing on the canvas is stored anywhere else. Where a block sits comes from its
 there is no layout to save and none to fall out of step with the files. Every change below is a
 change to the files, and **Files** (beside **Canvas**) opens them, if you would rather edit by hand.
 
-## The block panel
+## The block card
 
-Click a block to see it in full in the panel on the right. The panel starts folded, so an Agent
-opens on its whole graph; clicking a block or **Show panel** unfolds it, and **›** at its top folds
-it again. For a Phase the panel has the same sections as the block, in full — **Inputs**,
+Click a block to see it in full on a card over the canvas's top right; **×** closes it. The agent
+chat stays docked on the right while you read it — **›** at the chat's top folds it away to give the
+canvas the width, and **Show the chat** brings it back. For a Phase the card has the same sections as the block, in full — **Inputs**,
 **Outputs** (with who reads each file), **Guidance** and **Prepared** — then **Settings**
 (review and tools) and **Files** (`phase.yml` and `CONTEXT.md`). As on the block, a section with
 nothing in it is left out. **Open** on a Reference or a prepared file opens it in **Files**.
 
-The panel shows; it does not edit. An Agent changes in two places:
+The card shows; it does not edit. An Agent changes in two places:
 
-- **Chat**, beside **Block**: ask for what you want — *pause for review after 02*, *let 03 read
+- **The chat** on the right: ask for what you want — *pause for review after 02*, *let 03 read
   the brief*, *03 should follow `_config/voice.md`*, *delete 04* — and the agent chat rewrites the
   files and tells you whether the Agent still runs.
 - **The canvas**: drag a connector to hand a file to a later Phase, drag a block to move it, and

@@ -17,7 +17,9 @@ import pytest
 from praxis.agents import contract, layout, state
 
 
-def build(root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly", **files) -> Path:
+def build(
+    root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly\nref: main", **files
+) -> Path:
     """An agent folder on disk. `phases` maps `NN_name` to its `phase.yml` body; `files` maps any
     other path in the agent to its contents, so a test names only what it is about."""
     agent = root / "weekly"
@@ -172,18 +174,6 @@ def test_an_input_names_exactly_one_root(tmp_path):
     _, report = contract.load(agent)
     assert not report.ok
     assert any("exactly one" in line for line in report.errors), report.errors
-
-
-@pytest.mark.parametrize("body", ["kind: model\n", "kind: script\nscript: fetch.py\n"])
-def test_a_phase_that_names_a_kind_is_told_what_to_write_instead(tmp_path, body):
-    """Every Phase is a model turn. A folder written when there were two kinds is refused in
-    words that say what to change, not pydantic's "extra inputs are not permitted"."""
-    agent = build(tmp_path, {"01_fetch": body}, **{"phases__01_fetch__CONTEXT.md": "Fetch."})
-    _, report = contract.load(agent)
-    assert not report.ok
-    assert any("Delete 'kind:'" in line and "'scripts:'" in line for line in report.errors), (
-        report.errors
-    )
 
 
 def test_a_model_phase_needs_prose_to_run_on(tmp_path):
@@ -385,7 +375,7 @@ def phase_of(dir_name: str, spec: str, prose: str) -> contract.Phase:
 
 def agent_of() -> contract.Agent:
     return contract.Agent(
-        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly"), "Revenue, weekly."
+        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly", ref="main"), "Revenue, weekly."
     )
 
 
@@ -607,8 +597,8 @@ def test_editing_an_artifact_is_refused_unless_the_run_is_paused_at_that_phase(t
 
     for path, expected in [
         # Two different mistakes, so two different refusals — a later phase has not run, an
-        # earlier one has already been read. The first live test of this said "already been read"
-        # about a phase that had not run yet, which sends a person looking in the wrong place.
+        # earlier one has already been read. Saying the wrong one sends a person looking in the
+        # wrong place.
         ("02_write/output/a.md", "has not run yet"),
         ("01_pull/scratch/chart.png", "not a phase's output"),
         ("../../etc/passwd", "outside the run folder"),
@@ -670,9 +660,9 @@ def test_a_phase_that_cannot_run_code_is_not_told_to_read_the_file():
 
 async def test_write_output_refuses_an_empty_declared_output(tmp_path):
     """A Phase that writes an empty declared output looks like it succeeded and produced nothing.
-    Seen live: told not to re-type a CSV a tool had already made, the model called `write_output`
-    with an empty string instead of not calling it — and only the sandbox's copy overwriting the
-    file kept the artifact correct. Refused here so that rescue is not what the design rests on.
+    A model told not to re-type a CSV a tool already made may call `write_output` with an empty
+    string instead of not calling it. Refused here, so the artifact's correctness does not rest
+    on the sandbox's copy overwriting the file.
     """
     from praxis.agents import tools
     from praxis.llm_turn.session import Session
@@ -960,8 +950,8 @@ async def _ignore(turn_id, event):
 
 
 async def test_a_declared_csv_with_only_a_header_fails_the_phase(tmp_path, monkeypatch):
-    """Seen live: an agent that could not find the routes wrote a header-only `routes.csv`, the
-    Phase passed, and the next Phase would have read it as "there are no routes"."""
+    """An agent that cannot find its data may write a header-only `routes.csv`; passing it would
+    let the next Phase read it as "there are no routes"."""
     from praxis.agents import runner
 
     with_sandbox(monkeypatch, runner, None)
@@ -1138,8 +1128,8 @@ async def test_extract_prepared_runs_the_stored_query_into_its_named_file(
 async def test_a_prepared_script_runs_without_asking_and_an_edited_one_asks(
     catalog, cube, tmp_path, monkeypatch
 ):
-    """Reviewed when it was saved into the Agent, like a `kind: script` Phase. Matched on the whole
-    text, so the agent changing one character makes it a new script that asks like any other."""
+    """Reviewed when it was saved into the Agent. Matched on the whole text, so the agent
+    changing one character makes it a new script that asks like any other."""
     from praxis.agents import prompt, tools
     from praxis.llm_turn.session import Session
     from praxis.llm_turn.tools import code, trace
@@ -1191,7 +1181,11 @@ async def test_check_query_returns_the_header_a_prepared_script_reads(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))
@@ -1211,7 +1205,11 @@ async def test_validate_agent_checks_prepared_queries_against_the_model(
     from praxis.agents import authoring
 
     class Store:
-        def at(self, ref="main"):
+        async def resolve(self, name):
+            return name or "main"
+
+        def at(self, ref):
+            assert ref == "main", "bound to the default ref, resolved"
             return cube
 
     monkeypatch.setattr(authoring, "open_store", opening(Store()))
@@ -1229,8 +1227,8 @@ async def test_validate_agent_checks_prepared_queries_against_the_model(
 async def test_write_output_refuses_a_file_a_script_already_wrote(
     catalog, cube, tmp_path, monkeypatch
 ):
-    """Seen live: a prepared script wrote demand_forecast.csv, and the agent printed it and
-    re-typed it with write_output — reading every row to do so. The script's file is the output."""
+    """A prepared script's declared file is the output, so the agent need not print it and
+    re-type it with write_output — reading every row to do so."""
     from praxis.agents import prompt, tools
     from praxis.llm_turn.session import Session
     from praxis.llm_turn.tools import code
@@ -1292,3 +1290,118 @@ def test_prepared_work_that_cannot_see_the_brief_is_warned_about(tmp_path):
     (tmp_path / "weekly" / "phases" / "01_pull" / "phase.yml").write_text(reads)
     _, report = contract.load(tmp_path / "weekly")
     assert not any("does not read brief.md" in line for line in report.warnings)
+
+
+def test_prepared_queries_carry_and_filter_by_the_ref_an_agent_names(tmp_path, monkeypatch):
+    from praxis.agents import runner
+
+    build(
+        tmp_path,
+        {"01_pull": PREPARED},
+        agent_yml="title: Weekly\nref: sales",
+        **{
+            "phases__01_pull__CONTEXT.md": "Pull orders by status.",
+            "phases__01_pull__queries__by_status.json": BY_STATUS_JSON,
+            "phases__01_pull__shape.py": "print('shaped')\n",
+        },
+    )
+    monkeypatch.setattr(runner, "root", lambda: tmp_path)
+    assert [q["ref"] for q in runner.prepared_queries()] == ["sales"]
+    assert runner.prepared_queries(["sales"]) and not runner.prepared_queries([""])
+
+
+def test_a_run_records_the_ref_it_began_on():
+    from praxis.agents import state
+
+    assert state.begin("r1", "weekly", ["01_pull"], "sales").ref == "sales"
+    assert state.begin("r1", "weekly", ["01_pull"]).ref == ""
+
+
+async def test_validate_agent_refuses_a_ref_that_no_longer_exists(tmp_path, monkeypatch, opening):
+    from praxis.agents import authoring
+    from praxis.modelstore.client import StoreError
+
+    class Store:
+        async def resolve(self, name):
+            raise StoreError(f"unknown ref {name!r}", status=404)
+
+        def at(self, ref):
+            raise AssertionError("never bound: the ref is gone")
+
+    monkeypatch.setattr(authoring, "open_store", opening(Store()))
+    agent = build(
+        tmp_path,
+        {"01_pull": PREPARED},
+        agent_yml="title: Weekly\nref: gone",
+        **{
+            "phases__01_pull__CONTEXT.md": "Pull orders by status.",
+            "phases__01_pull__queries__by_status.json": BY_STATUS_JSON,
+            "phases__01_pull__shape.py": "print('shaped')\n",
+        },
+    )
+    context = authoring.AgentContext(root=tmp_path, name=agent.name)
+    said = await {t.name: t for t in authoring.build_agent_tools(context)}[
+        "validate_agent"
+    ].ainvoke({})
+    assert "will not run" in said and "names the ref `gone`" in said
+
+
+async def test_an_agent_made_in_a_chat_is_made_on_the_chats_ref(tmp_path, monkeypatch):
+    """What a chat makes is on the chat's ref — the default is only a fallback for a chat that
+    names none."""
+    from praxis.agents import authoring
+    from praxis.core import refs
+
+    async def default():
+        return "main"
+
+    monkeypatch.setattr(refs, "default", default)
+    context = authoring.AgentContext(root=tmp_path, ref="ex-vat")
+    built = {t.name: t for t in authoring.build_agent_tools(context)}
+
+    said = await built["create_agent"].ainvoke({"name": "weekly", "title": "Weekly"})
+    assert "ref `ex-vat`" in said
+    assert "ref: ex-vat" in (tmp_path / "weekly" / "agent.yml").read_text()
+
+
+async def test_the_agent_chat_cannot_move_its_agent_off_a_ref_that_exists(tmp_path, monkeypatch):
+    """`write_agent_file` asks the same rule as the file editor, failing closed when the store
+    cannot say; and `agent.yml` cannot be deleted to be rewritten naming another ref."""
+    from praxis.agents import authoring
+    from praxis.modelstore.client import StoreError
+
+    exists = {"main": True}
+
+    class Store:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def rev(self, ref):
+            if not exists.get(ref):
+                raise StoreError("unknown ref", status=404)
+            return 1
+
+    async def opening():
+        return Store()
+
+    monkeypatch.setattr(authoring, "open_store", opening)
+    authoring.scaffold(tmp_path, "weekly", "Weekly", "main")
+    context = authoring.AgentContext(root=tmp_path, name="weekly", ref="main")
+    built = {t.name: t for t in authoring.build_agent_tools(context)}
+    agent_yml = tmp_path / "weekly" / "agent.yml"
+
+    said = await built["write_agent_file"].ainvoke(
+        {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
+    )
+    assert "stays on the ref it was made on" in said and "ref: main" in agent_yml.read_text()
+    said = await built["delete_agent_file"].ainvoke({"path": "agent.yml"})
+    assert "never deleted" in said and agent_yml.exists()
+
+    exists["main"] = False
+    said = await built["write_agent_file"].ainvoke(
+        {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
+    )
+    assert said.startswith("Wrote agent.yml") and "ref: finance" in agent_yml.read_text()

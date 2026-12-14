@@ -1,17 +1,15 @@
 """The HTTP surface as a snapshot, so a restructure cannot move it by accident.
 
-This exists for one job: `web/` is being split into routes, controllers and DTOs, and roughly half
-of its routes have no test that calls them. A refactor that silently renames a path or drops a
+Many routes have no test that calls them. A refactor that silently renames a path or drops a
 route would otherwise be found in the browser, days later, by someone clicking.
 
 Two snapshots, both in `tests/surface.json`:
 
 - **the route table** — every method and path the app serves, with its handler's name. This is what
   catches a route that moved, vanished or gained a path parameter.
-- **the response schema of each route**, from the app's own OpenAPI document. Most routes answer a
-  bare `dict` today and so have no schema, which is exactly what the migration is fixing — so this
-  snapshot's *diff* is the record of which payloads became typed, and the only reliable check that
-  adding `response_model=` did not change a shape while it was at it.
+- **the response schema of each route**, from the app's own OpenAPI document. A route answering
+  a bare `dict` has no schema; one with a `response_model=` has one, and this snapshot's *diff* is
+  what shows a declared shape changing.
 
 Regenerate deliberately, never incidentally: `UPDATE_SURFACE=1 uv run pytest tests/test_surface.py`,
 then read the diff before committing it. That diff is the changelog of the wire format.

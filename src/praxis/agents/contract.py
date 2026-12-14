@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..modelstore.schema import CubeQuery
 from . import layout
@@ -106,19 +106,6 @@ class PhaseSpec(BaseModel):
     queries: list[str] = []
     scripts: list[str] = []
 
-    @model_validator(mode="before")
-    @classmethod
-    def _no_kind(cls, data):
-        # Named rather than left to `extra="forbid"`, whose "extra inputs are not permitted" says
-        # nothing about what to write instead to a folder written before Phases lost their kind.
-        if isinstance(data, dict) and ("kind" in data or "script" in data):
-            raise ValueError(
-                "a Phase has no 'kind:' or 'script:' any more — every Phase is a model turn. "
-                "Delete 'kind:'; a script it should run goes under 'scripts:', with python in "
-                "'tools:', and its CONTEXT.md says to run it"
-            )
-        return data
-
     @model_validator(mode="after")
     def _prepared_has_its_bundle(self):
         # A prepared query is run by the `query` Bundle and a prepared script by `python`; a Phase
@@ -153,6 +140,10 @@ class AgentSpec(BaseModel):
 
     title: str
     description: str = ""
+    # The ref every Run reads and every prepared query is checked against, chosen when the Agent
+    # is made and never the default by implication: moving the default moves no Agent. A Run
+    # records it when it begins, so a Phase never reads another ref than the first.
+    ref: str = Field(min_length=1)
 
 
 @dataclass

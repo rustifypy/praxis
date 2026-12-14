@@ -1,4 +1,5 @@
-"""Connecting a file to a Phase — the canvas's drawn connector — with `phase.yml`'s comments kept.
+"""Connecting a file to a Phase — the canvas's drawn connector — and choosing the ref an Agent
+runs on, with the comments in `phase.yml` and `agent.yml` kept.
 
 A person who wrote a comment in `phase.yml` meant it to stay, so the file is edited round-trip
 with `ruamel.yaml` rather than parsed and dumped: the new input is appended and every other line,
@@ -19,6 +20,64 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 from . import contract, layout
+
+
+def pin_ref(directory: Path, ref: str) -> None:
+    """Write `ref:` into `agent.yml`, every other line as it was. What choosing another ref for an
+    Agent whose ref was deleted does, and what startup does for one written before every Agent
+    named its ref. A file that does not parse as a mapping is left alone for its author."""
+    path = directory / layout.AGENT_YML
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    # No re-wrapping: a long description stays the one line its author wrote.
+    yaml.width = 1_000_000
+    try:
+        data = yaml.load(path.read_text())
+    except (OSError, YAMLError):
+        return
+    if not isinstance(data, CommentedMap):
+        return
+    data["ref"] = ref
+    buffer = StringIO()
+    yaml.dump(data, buffer)
+    path.write_text(buffer.getvalue())
+
+
+def unpinned(directory: Path) -> bool:
+    """An `agent.yml` that parses and names no ref: one written while blank meant the default."""
+    try:
+        data = YAML(typ="safe").load((directory / layout.AGENT_YML).read_text())
+    except (OSError, YAMLError):
+        return False
+    return isinstance(data, dict) and not data.get("ref")
+
+
+def moved_ref(directory: Path, text: str) -> tuple[str, str] | None:
+    """`(from, to)` when `text`, written as this Agent's `agent.yml`, names another ref than the
+    one it is on, or None. The one rule both writers of `agent.yml` ask — the agent chat and the
+    file editor — so an Agent leaves its ref only once that ref was deleted, the same as choosing
+    another on its page. A file that does not parse, before or after, is `contract.load`'s to
+    refuse, not this."""
+    safe = YAML(typ="safe")
+    try:
+        before = safe.load((directory / layout.AGENT_YML).read_text())
+        after = safe.load(text)
+    except (OSError, YAMLError):
+        return None
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return None
+    was, now = str(before.get("ref") or ""), str(after.get("ref") or "")
+    return (was, now) if was and now != was else None
+
+
+def ref_refusal(moved: tuple[str, str]) -> str:
+    """Why a write moving an Agent off its ref was refused, in one wording for both writers."""
+    was, now = moved
+    return (
+        f"agent.yml names the ref `{was}`, and an Agent stays on the ref it was made on; "
+        f"`{now or 'no ref'}` was not written. Choose another ref on the agent's page only "
+        f"once `{was}` is deleted."
+    )
 
 
 class Change(BaseModel):

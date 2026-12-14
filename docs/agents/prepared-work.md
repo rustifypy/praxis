@@ -56,8 +56,8 @@ step that was not the prepared one, so a reviewer sees the departure.
 !!! warning "Do not put a relative `dateRange` in a prepared query"
     Cube resolves `"last 14 days"` against **today's clock** every time the query runs. A
     prepared query runs on every run, months apart, while the data may stop days before today.
-    The first Agent written this way held eight days of data in a "last 14 days" window, so "last
-    week" was one day and the digest reported a 650% rise.
+    With eight days of data in a "last 14 days" window, "last week" is one day, and a
+    week-over-week change reads as a 650% rise.
 
     Leave `dateRange` out (or use a wide fixed range like `["2026-01-01", "2026-12-31"]`) and cut
     the window in the script from the data's own latest date. `check_query` and `validate_agent`

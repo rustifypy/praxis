@@ -553,9 +553,7 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       steps.push(step);
       open.push(step);
     } else if (event.type === "tool_end" && data.tool !== "search_model") {
-      const at = data.call
-        ? open.findIndex((step) => step.call === data.call)
-        : open.findIndex((step) => step.tool === data.tool);
+      const at = open.findIndex((step) => step.call === data.call);
       if (at === -1) continue;
       const [step] = open.splice(at, 1);
       step.ok = Boolean(data.ok);

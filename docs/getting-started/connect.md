@@ -1,17 +1,17 @@
 # 2. Connect your warehouse
 
-Step 2 of 5 — setup step 1, **Your database or warehouse**. At the end of it, the portal has
-your connection settings stored. Nothing has contacted the warehouse yet.
+Step 2 of 5 — setup step 1, **Your warehouse**. At the end of it, the portal has your
+warehouse's settings stored under a key. Nothing has contacted the warehouse yet.
 { .ax-step }
 
-The form says: *"Stored in praxis.db, which is owner-readable only, and written into the file you run
-the deployment with. Nothing is contacted yet."*
+The form says: *"Its settings are kept in praxis.db, owner-readable only; passwords and keys are
+written once into the file you run the deployment with and never kept. Nothing is contacted yet."*
 
 
 <div class="ui">
 --8<-- "docs/.snippets/ui-setup.html"
 <div class="ui-main narrow">
-<div class="ui-h2">Your database or warehouse</div>
+<div class="ui-h2">Your warehouse</div>
 <div class="ui-chips"><span class="ui-chip on">PostgreSQL</span><span class="ui-chip">MySQL</span><span class="ui-chip">SQL Server</span><span class="ui-chip">Snowflake</span><span class="ui-chip">BigQuery</span><span class="ui-chip">Databricks</span><span class="ui-chip">…</span></div>
 <div class="ui-grid2">
 <label class="ui-field"><span>Host <b>*</b></span><span class="ui-input">host.docker.internal</span></label>
@@ -19,14 +19,26 @@ the deployment with. Nothing is contacted yet."*
 <label class="ui-field"><span>Database <b>*</b></span><span class="ui-input focus">retail</span></label>
 <label class="ui-field"><span>User <b>*</b></span><span class="ui-input">praxis</span></label>
 <label class="ui-field"><span>Password</span><span class="ui-input">••••••••••</span></label>
+<label class="ui-field"><span>Label · optional</span><span class="ui-input">Retail</span></label>
+<label class="ui-field"><span>Key</span><span class="ui-input">retail</span></label>
 <label class="ui-field"><span>Description · optional</span><span class="ui-input">Store sales and stock, daily</span></label>
 </div>
 <p class="ui-faint">▸ More settings</p>
 <p class="ui-faint">Stored in praxis.db, which is owner-readable only, and written into the file you run the deployment with. Nothing is contacted yet.</p>
-<span class="ui-btn primary">Store the connection</span>
+<span class="ui-btn primary">Store the warehouse</span>
 </div>
 </div>
 <p class="ui-caption">A Postgres database on this machine, as Docker reaches it: <code>host.docker.internal</code>, not <code>localhost</code>.</p>
+
+## Name it
+
+- **Label** — what the warehouse is called on every page. Change it whenever you like.
+- **Key** — short and permanent: a lowercase letter, then up to nine letters or digits. It is
+  suggested from the label. The warehouse's model lives in `cubes/<key>/` and `views/<key>/`,
+  and every cube and view in it is named `<key>_…` — `retail_fact_daily_sales` — so it cannot
+  change once stored. `default` is reserved.
+
+The first run adds the first warehouse; more are added from **Setup → Warehouses**, up to eight.
 
 ## Pick the type
 
@@ -42,7 +54,7 @@ the deployment with. Nothing is contacted yet."*
 ## Fields
 
 Required fields are marked; optional ones say **optional**. Less common settings are under
-**More settings**. Every type also has an optional **Description**, shown on the Data page and not
+**More settings**. Every type also has an optional **Description**, shown on the Warehouses page and not
 read by the agent.
 
 === "Postgres / MySQL / SQL Server / Redshift"
@@ -90,16 +102,37 @@ read by the agent.
 **Other settings** takes any extra `CUBEJS_DB_*` / `CUBEJS_AWS_*` setting by name, for a
 warehouse option the form does not list.
 
-Click **Store the connection**. If something required is blank, the form says
+Click **Store the warehouse**. If something required is blank, the form says
 *Still needed: …*. When it is stored, setup step 2 opens.
 
 **Next:** [3. Start the services](services.md)
 
 ## Changing it later
 
-**Data → … → Edit connection** opens the same form. Leave a box empty to keep what is stored.
-After changing credentials, download the semantic layer's compose file again and run
-`docker compose up -d` with it — the running services still have the old values.
+**Setup → Warehouses →** a warehouse **→ … → Edit the warehouse** opens the same form, with the
+key and type fixed. Leave a box empty to keep what is stored. After changing a setting the
+warehouse is marked pending, because the running services still have the old values: **Apply the
+change…** lists the lines to change in the semantic layer's compose file, a new password written
+in, then run `docker compose up -d` beside it and press **Check it now**.
 
-**Test connection** on the Data page checks that both services answer. It does not prove the
-warehouse password: the first thing that connects to the warehouse is reading its tables.
+**Test connection** on a warehouse's page asks the running Cube to query the warehouse, so it does
+prove the password. A test that passes settles a pending warehouse.
+
+## More warehouses, and removing one
+
+**Setup → Warehouses → Add warehouse** opens the same form. Each warehouse is a row; open one to
+see its settings and the tables its last build read, and to test it, edit it, re-read
+its tables and add what is new, or remove it. A warehouse added here is built from its own page. After adding, editing or removing one, **Apply the
+change…** opens the steps: the lines to add, change or delete in the semantic layer's compose file
+you already have, `docker compose up -d` beside it, then **Check it now**. Praxis keeps no
+password, so it cannot hand over a new file; the lines carry a password only in the page where it
+was typed.
+
+A question reads one warehouse at a time: a query naming two is refused, and the agent answers
+by querying each and combining the results in Python.
+
+**Remove the warehouse** first lists what it affects: every ref holding its cubes and views,
+refs that would be left empty, dashboard tiles that name it (deleted with it), Agents' prepared
+queries that name it (left as they are, and they will fail), and unsaved edits to its files.
+Type its key to confirm. If the removal stops part way, the card says **Removal incomplete**
+and **Retry the removal** finishes it.

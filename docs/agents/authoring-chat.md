@@ -1,8 +1,11 @@
 # The agent chat
 
-You do not have to write an Agent by hand. Open **Agents**, click an Agent's card or **New agent**, and open
-**Chat** in the panel beside the canvas on the **Build** tab (**Show panel** if it is folded). It is its own agent — separate from the question-answering chat — and its
+You do not have to write an Agent by hand. Open **Agents**, click an Agent's card or **New agent**, and the chat
+is docked beside the canvas on the **Build** tab (**Show the chat** if it is folded). It is its own agent — separate from the question-answering chat — and its
 only job is writing the Agent's folder. It does not run the analysis itself.
+
+It keeps no history: it starts empty each time the Agent is opened, and **New chat** starts over.
+What it wrote is in the files, which is what the next conversation reads.
 
 ## What to tell it
 
@@ -48,4 +51,4 @@ it to git. Note that the repository's `.gitignore` ignores `/agents/*`, so keep 
 versioned in their own repository, or point `AGENTS_DIR` at one.
 
 The question-answering chat **cannot** start a run; see
-[decision 0007](../adr/0007-the-analytics-agent-cannot-run-an-agent.md).
+[the Agent engine](../architecture/agent-engine.md#no-tool-starts-a-run).

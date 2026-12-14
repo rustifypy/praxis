@@ -1,51 +1,52 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as api from "./api";
-import { Button } from "./components/Button";
 import { ChatHeader } from "./components/ChatHeader";
 import { ChatNav } from "./components/ChatNav";
-import { Composer } from "./components/Composer";
+import { ChatPanel, useTurn } from "./components/ChatPanel";
 import type { ComposerHandle } from "./components/Composer";
 import { DashboardGrid } from "./components/DashboardGrid";
 import { NameDialog } from "./components/NameDialog";
+import { NewChatDialog } from "./components/NewChatDialog";
 import { AgentGrid, folderName } from "./components/AgentGrid";
 import { Rail } from "./components/Rail";
 import type { Mode } from "./components/Rail";
-import { Transcript } from "./components/Transcript";
-import { Welcome } from "./components/Welcome";
-import { applyEvent, buildTranscript } from "./events";
+import { SetupNav, owed, setupHash, setupRoute } from "./components/SetupNav";
+import type { Section } from "./components/SetupNav";
+import { questionsFor } from "./components/Welcome";
+import { buildTranscript } from "./events";
 import { useHash } from "./hooks";
-import * as sourcesApi from "./sources";
-import type { JobState, SourceRow } from "./sources";
-import type { Chat, DashboardRow, AgentSummary, Item } from "./types";
+import * as warehousesApi from "./warehouses";
+import * as deploymentApi from "./deployment";
+import type { DeploymentRow } from "./deployment";
+import type { JobState } from "./warehouses";
+import type { Chat, DashboardRow, AgentSummary } from "./types";
 import { lazyPart } from "./components/Stale";
 
+/** Where the folded Setup column is remembered, as the theme is. */
+const SETUP_FOLDED = "praxis.setup-folded";
+
 // Chat is the landing page and ships in the entry chunk; every other page loads on first visit.
-const AddSource = lazyPart(() => import("./components/AddSource").then((m) => m.AddSource));
+const WarehouseDrawer = lazyPart(() =>
+  import("./components/WarehouseForm").then((m) => m.WarehouseDrawer),
+);
 const Dashboard = lazyPart(() => import("./components/Dashboard").then((m) => m.Dashboard));
 const AgentPage = lazyPart(() => import("./components/AgentPage").then((m) => m.AgentPage));
 const McpPage = lazyPart(() => import("./components/McpPage").then((m) => m.McpPage));
-const Setup = lazyPart(() => import("./components/Setup").then((m) => m.Setup));
-const SourceDetail = lazyPart(() =>
-  import("./components/SourceDetail").then((m) => m.SourceDetail),
+const Onboarding = lazyPart(() =>
+  import("./components/Onboarding").then((m) => m.Onboarding),
 );
-
-/** What the agent is doing right now, read off the tail of the transcript. */
-function statusOf(items: Item[], busy: boolean): string {
-  if (!busy) return "";
-  const last = items[items.length - 1];
-  if (last?.kind === "tool" && !last.end) return last.label || last.tool;
-  if (last?.kind === "thinking" && last.live) return "Thinking";
-  if (last?.kind === "answer" && last.live) return "Writing the answer";
-  return "Working";
-}
+const Warehouses = lazyPart(() => import("./components/Warehouses").then((m) => m.Warehouses));
+const ModelPage = lazyPart(() => import("./components/ModelPage").then((m) => m.ModelPage));
+const DeploymentPage = lazyPart(() =>
+  import("./components/DeploymentPage").then((m) => m.DeploymentPage),
+);
 
 export default function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [turnStart, setTurnStart] = useState<number | undefined>();
+  // The ref a chat not made yet will be made on; `""` until chosen, which is the default.
+  const [newRef, setNewRef] = useState("");
   const [cubeUrl, setCubeUrl] = useState("");
   const [entities, setEntities] = useState<
     { name: string; view: boolean; members: number }[]
@@ -56,15 +57,19 @@ export default function App() {
 
   // The hash is the only state: a mirrored React copy disagrees with it after a back button.
   const hash = useHash();
-  const view: Mode = hash.startsWith("#data")
-    ? "data"
-    : hash.startsWith("#mcp")
-      ? "mcp"
-      : hash.startsWith("#agents")
-        ? "agents"
-        : hash.startsWith("#boards")
-          ? "dashboards"
-          : "chat";
+  const view: Mode = hash.startsWith("#setup")
+    ? "setup"
+    : hash.startsWith("#agents")
+      ? "agents"
+      : hash.startsWith("#boards")
+        ? "dashboards"
+        : "chat";
+  const setup = setupRoute(hash);
+  // The pages these were before Setup, so a bookmark still lands where it meant.
+  useEffect(() => {
+    if (hash.startsWith("#data")) window.location.replace(setupHash("warehouses"));
+    else if (hash.startsWith("#mcp")) window.location.replace(setupHash("access"));
+  }, [hash]);
   const openBoard = hash.startsWith("#boards/")
     ? decodeURIComponent(hash.slice("#boards/".length))
     : null;
@@ -73,34 +78,47 @@ export default function App() {
     : null;
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [dashboards, setDashboards] = useState<DashboardRow[]>([]);
-  const [source, setSource] = useState<SourceRow | null>(null);
+  const [source, setSource] = useState<DeploymentRow | null>(null);
   const [job, setJob] = useState<JobState | null>(null);
   // Reported by `BuildModel`: the gap between stages is invisible from here.
   const [building, setBuilding] = useState(false);
-  const [drawer, setDrawer] = useState<"new" | "edit" | null>(null);
+  // A key: that warehouse is being edited. "": one is being added.
+  const [drawer, setDrawer] = useState<string | null>(null);
+  // Remembered like the theme: whoever folds it wants the room on every visit.
+  const [setupFolded, setSetupFolded] = useState(() => localStorage.getItem(SETUP_FOLDED) === "1");
+  const editing = drawer ? source?.warehouses.find((w) => w.key === drawer) : undefined;
 
-  const abort = useRef<AbortController | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
-  // A ref so scrolling doesn't re-render the transcript; `tailing` mirrors it for drawing.
-  const pinned = useRef(true);
-  const [tailing, setTailing] = useState(true);
 
-  const follow = useCallback(() => {
-    pinned.current = true;
-    setTailing(true);
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, []);
+  /** A chat row is made on the first thing that needs one — a question, a file, a ref — so an
+   *  empty "New chat" never lands in the list. */
+  const ensure = async () => {
+    if (activeId) return activeId;
+    const chat = await api.createChat(newRef);
+    setChats((prev) => [chat, ...prev]);
+    setActiveId(chat.id);
+    return chat.id;
+  };
 
-  const open = useCallback(async (id: string) => {
-    abort.current?.abort();
-    setActiveId(id);
-    setBusy(false);
-    pinned.current = true;
-    setTailing(true);
-    setItems(buildTranscript(await api.chatEvents(id)));
-  }, []);
+  const turn = useTurn({
+    async *stream(question, files, signal) {
+      yield* api.sendMessage(await ensure(), question, files, signal);
+    },
+    stop: () => (activeId ? api.stopChat(activeId) : Promise.resolve()),
+    // The list shows a chat's title, which its first turn writes.
+    onDone: () => void api.listChats().then(setChats),
+  });
+  const { reset } = turn;
+  const suggestions = useMemo(() => questionsFor(entities), [entities]);
+
+  const open = useCallback(
+    async (id: string) => {
+      setActiveId(id);
+      reset();
+      reset(buildTranscript(await api.chatEvents(id)));
+    },
+    [reset],
+  );
 
   // Why a list could not be read, so an empty list is never shown as "none yet".
   const [unlisted, setUnlisted] = useState<{ boards?: string; agents?: string }>({});
@@ -140,22 +158,21 @@ export default function App() {
     [refreshAgents],
   );
 
-  // A failure is shown on the page rather than in a browser alert, which blocks every tab.
-  const [boardError, setBoardError] = useState("");
-  const createBoard = useCallback(async () => {
-    setBoardError("");
-    try {
-      const made = await api.createDashboard("New dashboard");
+  // Named, and put on a ref, in the app's own sheet, which also shows a failure to make it.
+  const [namingBoard, setNamingBoard] = useState(false);
+  const createBoard = useCallback(
+    async (title: string, ref: string) => {
+      const made = await api.createDashboard(title, ref);
+      setNamingBoard(false);
       await refreshDashboards();
       showBoards(made.id);
-    } catch (err) {
-      setBoardError(`Could not create a dashboard: ${err instanceof Error ? err.message : err}`);
-    }
-  }, [refreshDashboards, showBoards]);
+    },
+    [refreshDashboards, showBoards],
+  );
 
   const createAgent = useCallback(
-    async (name: string, title: string) => {
-      await api.createAgent(name, title);
+    async (name: string, title: string, ref: string) => {
+      await api.createAgent(name, title, ref);
       await refreshAgents();
       showAgents(name);
     },
@@ -165,8 +182,8 @@ export default function App() {
 
   const refreshSource = useCallback(async () => {
     const [connected, current] = await Promise.all([
-      sourcesApi.connection(),
-      sourcesApi.job(),
+      deploymentApi.deployment(),
+      warehousesApi.job(),
     ]);
     setSource(connected);
     // The stream carries events; this only refreshes the header, keeping events received.
@@ -219,7 +236,7 @@ export default function App() {
 
   useEffect(() => {
     if (!job || job.done) return;
-    return sourcesApi.watchJob((event) => {
+    return warehousesApi.watchJob((event) => {
       setJob((prev) => {
         if (!prev) return prev;
         // The buffer replay can repeat an event the snapshot already carried.
@@ -236,70 +253,40 @@ export default function App() {
     });
   }, [job?.id, job?.done, refreshSource]);
 
-  const showData = useCallback(() => {
-    window.location.hash = "#data";
-    void refreshSource();
-  }, [refreshSource]);
+  const showSetup = useCallback(
+    (section: Section = "warehouses", rest = "") => {
+      window.location.hash = setupHash(section, rest);
+      void refreshSource();
+    },
+    [refreshSource],
+  );
+  const owes = owed(source, job);
 
-  // Not scrollIntoView: a smooth scroll retriggered on every token judders.
-  useEffect(() => {
-    const el = scroller.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [items]);
-
-  const create = useCallback(async () => {
-    const chat = await api.createChat();
-    setChats((prev) => [chat, ...prev]);
-    setActiveId(chat.id);
-    setItems([]);
-    window.location.hash = "";
-  }, []);
+  // New chat asks which ref first, showing what each holds; the chat is made on its first
+  // question, on the ref chosen here.
+  const [startingChat, setStartingChat] = useState(false);
+  const create = useCallback(() => setStartingChat(true), []);
+  const start = useCallback(
+    (ref: string) => {
+      setStartingChat(false);
+      setNewRef(ref);
+      setActiveId(null);
+      reset();
+      window.location.hash = "";
+    },
+    [reset],
+  );
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        void create();
+        create();
       }
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [create]);
-
-  const send = async (question: string, files: string[]) => {
-    if (!activeId) return;
-    const controller = new AbortController();
-    abort.current = controller;
-    setBusy(true);
-    setTurnStart(Date.now());
-    follow();
-
-    try {
-      for await (const event of api.sendMessage(
-        activeId,
-        question,
-        files,
-        controller.signal,
-      )) {
-        setItems((prev) => applyEvent(prev, event));
-      }
-    } catch (err) {
-      // An aborted fetch is the stop button working, not a failure.
-      if (!controller.signal.aborted) {
-        setItems((prev) => [...prev, { kind: "error", message: String(err) }]);
-      }
-    } finally {
-      setBusy(false);
-      setTurnStart(undefined);
-      setChats(await api.listChats());
-    }
-  };
-
-  const stop = async () => {
-    if (activeId) await api.stopChat(activeId);
-    abort.current?.abort();
-    setBusy(false);
-  };
 
   const remove = async (id: string) => {
     await api.deleteChat(id);
@@ -307,7 +294,7 @@ export default function App() {
     setChats(remaining);
     if (id === activeId) {
       setActiveId(null);
-      setItems([]);
+      reset();
       if (remaining.length) await open(remaining[0].id);
     }
   };
@@ -334,7 +321,7 @@ export default function App() {
   if (booted && (!source?.onboarded || building)) {
     return (
       <Suspense fallback={null}>
-        <Setup
+        <Onboarding
           source={source}
           job={job}
           onJob={setJob}
@@ -352,17 +339,18 @@ export default function App() {
       // Only Chat has a list column. Boards and Agents open on a grid of cards, and a board or
       // an agent opens over the full width: tiles and a canvas need the room more than switching
       // needs a list beside them.
-      className={`app ${view === "chat" ? "" : "no-nav"}`}
+      className={`app ${
+        view === "chat" || view === "setup" ? "" : "no-nav"
+      } ${view === "setup" && setupFolded ? "nav-folded" : ""}`}
     >
       <Rail
         view={view}
-        jobRunning={Boolean(job && !job.done)}
+        attention={owes.warehouses || owes.deployment || ""}
         onSelect={(next) => {
           if (next === "chat") window.location.hash = "";
           else if (next === "dashboards") showBoards();
           else if (next === "agents") showAgents();
-          else if (next === "mcp") window.location.hash = "#mcp";
-          else showData();
+          else showSetup(view === "setup" ? setup.section : "warehouses");
         }}
       />
 
@@ -371,25 +359,41 @@ export default function App() {
           chats={chats}
           activeId={activeId}
           onSelect={(id) => void open(id)}
-          onCreate={() => void create()}
+          onCreate={create}
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
         />
+      ) : view === "setup" ? (
+        <SetupNav
+          section={setup.section}
+          owes={owes}
+          folded={setupFolded}
+          onFold={(next) => {
+            setSetupFolded(next);
+            if (next) localStorage.setItem(SETUP_FOLDED, "1");
+            else localStorage.removeItem(SETUP_FOLDED);
+          }}
+          onSelect={(next) => showSetup(next)}
+        />
       ) : null}
 
+      {startingChat && (
+        <NewChatDialog onCancel={() => setStartingChat(false)} onStart={start} />
+      )}
+
       <Suspense fallback={null}>
-        {drawer && (
-          <AddSource
-            editing={drawer === "edit" && source ? source : undefined}
+        {drawer !== null && (
+          <WarehouseDrawer
+            editing={editing}
             onCancel={() => setDrawer(null)}
             onConnect={async (body) => {
-              await sourcesApi.connect(body);
+              const added = await warehousesApi.addWarehouse(body);
               setDrawer(null);
-              showData();
+              showSetup("warehouses", added.warehouses.at(-1)?.key ?? "");
               await refreshSource();
             }}
             onSave={async (body) => {
-              await sourcesApi.edit(body);
+              if (editing) await warehousesApi.editWarehouse(editing.key, body);
               setDrawer(null);
               await refreshSource();
             }}
@@ -400,7 +404,6 @@ export default function App() {
       <Suspense fallback={<main className="main" />}>
         {view === "dashboards" ? (
           <main className="main">
-            {boardError && <p className="banner bad">{boardError}</p>}
             {openBoard ? (
               <Dashboard
                 key={openBoard}
@@ -417,8 +420,18 @@ export default function App() {
                 dashboards={dashboards}
                 error={unlisted.boards}
                 onOpen={(id) => showBoards(id)}
-                onCreate={() => void createBoard()}
+                onCreate={() => setNamingBoard(true)}
                 onRetry={() => void refreshDashboards()}
+              />
+            )}
+            {namingBoard && (
+              <NameDialog
+                title="New dashboard"
+                initial=""
+                confirmLabel="Create"
+                withRef
+                onCancel={() => setNamingBoard(false)}
+                onSave={createBoard}
               />
             )}
           </main>
@@ -445,93 +458,72 @@ export default function App() {
               <NameDialog
                 title="New agent"
                 confirmLabel="Create"
+                withRef
                 onCancel={() => setNamingAgent(false)}
-                onSave={async (title) => {
-                  await createAgent(folderName(title), title);
+                onSave={async (title, ref) => {
+                  await createAgent(folderName(title), title, ref);
                   setNamingAgent(false);
                 }}
               />
             )}
           </main>
-        ) : view === "mcp" ? (
+        ) : view === "setup" ? (
+          // Non-null here: onboarding owns the screen until a warehouse is modelled.
           <main className="main">
-            <McpPage />
-          </main>
-        ) : view === "data" ? (
-          // `source` is non-null here: setup owns the screen until a connection exists.
-          <main className="main">
-            {source && (
-              <SourceDetail
+            {source && setup.section === "warehouses" && (
+              <Warehouses
                 source={source}
                 job={job}
+                open={setup.rest}
+                onOpen={(key) => showSetup("warehouses", key)}
                 onJob={setJob}
                 onRefresh={() => void refreshSource()}
-                onEdit={() => setDrawer("edit")}
+                onAdd={() => setDrawer("")}
+                onEdit={(key) => setDrawer(key)}
               />
+            )}
+            {source && setup.section === "model" && (
+              <ModelPage
+                source={source}
+                job={job}
+                onRefresh={() => void refreshSource()}
+              />
+            )}
+            {setup.section === "access" && <McpPage />}
+            {source && setup.section === "deployment" && (
+              <DeploymentPage source={source} onRefresh={() => void refreshSource()} />
             )}
           </main>
         ) : (
-          <main className="main chat-main">
+          <main className="main">
             <ChatHeader
               source={source}
               reading={!booted}
               cubeUrl={cubeUrl}
-              onShowData={showData}
+              onShowData={() => showSetup()}
+              chatRef={activeId ? (chats.find((c) => c.id === activeId)?.ref ?? null) : newRef}
+              asked={turn.items.length > 0}
+              onRebind={async (ref) => {
+                // A chat not made yet is made on its first question, on the ref chosen here.
+                if (!activeId) {
+                  setNewRef(ref);
+                  return;
+                }
+                await api.rebindChat(activeId, ref);
+                setChats((prev) => prev.map((c) => (c.id === activeId ? { ...c, ref } : c)));
+              }}
             />
 
-            <div
-              className="transcript"
-              ref={scroller}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                const near =
-                  el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-                if (near !== pinned.current) {
-                  pinned.current = near;
-                  setTailing(near);
-                }
-              }}
-            >
-              {items.length === 0 && (
-                <Welcome
-                  entities={entities}
-                  onPick={(q) => {
-                    if (!activeId)
-                      void create().then(() => composer.current?.fill(q));
-                    else composer.current?.fill(q);
-                  }}
-                />
-              )}
-
-              <Transcript
-                items={items}
-                chatId={activeId ?? ""}
-                onRetry={
-                  busy
-                    ? undefined
-                    : () => {
-                        const asked = items.findLast((item) => item.kind === "user");
-                        if (asked?.kind === "user") void send(asked.text, asked.files);
-                      }
-                }
-              />
-            </div>
-
-            {!tailing && items.length > 0 && (
-              <Button className="jump" onClick={follow}>
-                ↓ {busy ? "Jump to what it is writing" : "Jump to the end"}
-              </Button>
-            )}
-
-            <Composer
+            <ChatPanel
               ref={composer}
+              turn={turn}
               chatId={activeId}
-              busy={busy}
-              disabled={!activeId}
-              startedAt={turnStart}
-              status={statusOf(items, busy)}
-              onSend={(q, files) => void send(q, files)}
-              onStop={() => void stop()}
+              attach
+              ensure={ensure}
+              placeholder="Ask about your data…"
+              title="Ask about your data"
+              intro="Questions become governed Cube queries — never raw SQL. Every step shows up below, including the ones the gate rejects."
+              suggestions={suggestions}
             />
           </main>
         )}
