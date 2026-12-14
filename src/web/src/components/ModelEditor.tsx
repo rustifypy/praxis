@@ -3,8 +3,9 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { HttpError } from "../api";
 import * as api from "../refs";
-import type { CheckResult, ModelFiles, Refs, SaveResult, ServedModel } from "../refs";
-import { Button } from "./Button";
+import type { CheckResult, ModelFiles, Refs, DeployResult, ServedModel } from "../refs";
+import { countsNote } from "../refs";
+import { Button, IconButton } from "./Button";
 import { Changes } from "./Changes";
 import { Ask } from "./Confirm";
 import { Empty } from "./Empty";
@@ -15,8 +16,8 @@ import { Info } from "./Info";
 import { Kit } from "./Kit";
 import { Problems } from "./Problems";
 import { labelOf, RefPicker } from "./RefPicker";
-import { DefaultSheet, DeleteRefSheet, NewRefDialog, RejectedSheet } from "./RefSheets";
-import { ServedModel as ModelList } from "./ServedModel";
+import { DefaultSheet, DeleteRefSheet, MadeOn, NewRefDialog, RejectedSheet } from "./RefSheets";
+import { PageHeader } from "./PageHeader";
 import { lazyPart } from "./Stale";
 
 /** Loaded when a file is first opened: CodeMirror is a quarter of the bundle. */
@@ -25,8 +26,12 @@ const CodeEditor = lazyPart(() => import("./CodeEditor").then((m) => m.default))
 /** `saved` is the server draft's text ("" if not on the ref yet); `text` is the editor's,
  *  or null for a pending deletion. */
 interface Buffered {
+  /** What the draft holds: Ctrl-S writes `text` here. */
   saved: string;
   text: string | null;
+  /** What the ref served when the draft was opened, which the editor shows changes against.
+   *  Null for a file the draft added. */
+  origin: string | null;
 }
 
 const typed = (entry: Buffered) => entry.text !== entry.saved;
@@ -46,25 +51,27 @@ const newView = (name: string) => `views:
  * Both write what was typed into the draft first.
  */
 export function ModelEditor({
+  meta,
   deployed,
-  warehouse,
+  warehouses,
   settled = "",
   onChanged,
 }: {
+  /** What the header says before the chosen ref's model is read: the deployment's own note. */
+  meta: string;
   /** Whether a semantic deployment is configured at all. */
   deployed: boolean;
-  /** The key a new view is made for. */
-  warehouse: string;
+  /** The warehouses' keys, each one a folder a new view can be made in. */
+  warehouses: string[];
   /** The last job that finished. A build or a removal saves a ref behind this editor's back,
    *  so a new one re-reads the ref shown. */
   settled?: string;
-  /** The page's header shows the model's size, which a save changes. */
+  /** The page's header shows the model's size, which a deploy changes. */
   onChanged: () => void;
 }) {
   const [refs, setRefs] = useState<Refs | null>(null);
   // Blank until the list arrives, then the default: that is what a chat would be reading.
   const [on, setOn] = useState("");
-  const [tab, setTab] = useState<"files" | "model">("files");
 
   const [listing, setListing] = useState<ModelFiles | null>(null);
   const [buffer, setBuffer] = useState<Record<string, Buffered>>({});
@@ -74,10 +81,14 @@ export function ModelEditor({
   // The text a proposal is diffed against; non-null puts the editor in review mode.
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
+  /** Files someone has said they mean to edit on this ref, this visit. Every other file asks on
+   *  its first keystroke, so a stray key in a file that is only being read changes nothing. */
+  const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
+  const [starting, setStarting] = useState<{ path: string; apply: () => void } | null>(null);
+  const unlock = (path: string) => setUnlocked((prev) => new Set(prev).add(path));
 
   const [model, setModel] = useState<ServedModel | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [check, setCheck] = useState<CheckResult | SaveResult | null>(null);
+  const [check, setCheck] = useState<CheckResult | DeployResult | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "bad"; lines: string[] } | null>(null);
   const [busy, setBusy] = useState("");
   const [naming, setNaming] = useState(false);
@@ -91,6 +102,9 @@ export function ModelEditor({
   const [chatOpen, setChatOpen] = useState(true);
 
   const info = refs?.refs.find((r) => r.name === on);
+  // Deploying a ref dashboards or agents were made on names them first; a warning, not a stop.
+  const [warning, setWarning] = useState(false);
+  const madeOn = info ? info.uses.boards.length + info.uses.agents.length : 0;
   const label = labelOf(info, on);
   const editable = listing?.editable ?? true;
   const files = listing?.files ?? [];
@@ -134,7 +148,6 @@ export function ModelEditor({
   // On failure, re-read the ref list: the likeliest cause is a ref deleted elsewhere.
   const loadRef = useCallback(
     async (ref: string) => {
-      setLoading(true);
       try {
         setListing(await api.modelFiles(ref));
       } catch (e) {
@@ -148,7 +161,6 @@ export function ModelEditor({
       } catch (err) {
         setModel({ serving: false, error: String(err), entities: [], unloaded: [] });
       }
-      setLoading(false);
     },
     [loadRefs],
   );
@@ -161,12 +173,13 @@ export function ModelEditor({
     if (deployed && on) void loadRef(on);
   }, [deployed, on, settled, loadRef]);
 
-  /** Read a file into the buffer if it is not there, and return what the draft holds. */
-  const load = async (path: string): Promise<string> => {
-    if (buffer[path]) return buffer[path].saved;
+  /** Read a file into the buffer if it is not there, and return it as the draft holds it. */
+  const load = async (path: string): Promise<Buffered> => {
+    if (buffer[path]) return buffer[path];
     const body = await api.modelFile(path, on);
-    setBuffer((prev) => ({ ...prev, [path]: { saved: body.text, text: body.text } }));
-    return body.text;
+    const entry = { saved: body.text, text: body.text, origin: body.origin };
+    setBuffer((prev) => ({ ...prev, [path]: entry }));
+    return entry;
   };
 
   const focus = (path: string) => {
@@ -207,13 +220,14 @@ export function ModelEditor({
       const base = await load(path);
       setBuffer((prev) => ({
         ...prev,
-        [path]: { saved: prev[path]?.saved ?? base, text },
+        [path]: { saved: prev[path]?.saved ?? base.saved, text, origin: base.origin },
       }));
       focus(path);
       // A proposed deletion has no diff; the pane says what will happen instead.
-      setReviewing(text === null ? null : base);
+      setReviewing(text === null ? null : base.saved);
       setReviewed((prev) => new Set(prev).add(path));
-      setTab("files");
+      // Accepting or rejecting a proposal is the editing it asked for.
+      unlock(path);
     });
 
   const edit = (text: string) =>
@@ -230,7 +244,7 @@ export function ModelEditor({
       const body = await api.modelFile(path, on).catch(() => null);
       setBuffer((prev) => {
         const next = { ...prev };
-        if (body) next[path] = { saved: body.text, text: body.text };
+        if (body) next[path] = { saved: body.text, text: body.text, origin: body.origin };
         else delete next[path];
         return next;
       });
@@ -242,7 +256,7 @@ export function ModelEditor({
       setCheck(null);
     });
 
-  const create = () => {
+  const create = (warehouse: string) => {
     // A name nothing has taken, so creating two in a row does not silently reopen the first.
     // The file is named after its entity, so the name moves with the number.
     let name = `${warehouse}_new_view`;
@@ -251,10 +265,10 @@ export function ModelEditor({
     }
     const path = `views/${warehouse}/${name}.yml`;
     // `saved: ""` means the file is not in the draft yet, so it reads as unsaved at once.
-    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name) } }));
+    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name), origin: null } }));
+    unlock(path);
     focus(path);
     setReviewing(null);
-    setTab("files");
   };
 
   /** Write everything typed into the ref's draft. Compiles nothing and saves nothing: Ctrl-S,
@@ -272,7 +286,7 @@ export function ModelEditor({
       for (const path of unsaved) {
         const entry = next[path];
         if (entry.text === null) delete next[path];
-        else next[path] = { saved: entry.text, text: entry.text };
+        else next[path] = { ...entry, saved: entry.text };
       }
       return next;
     });
@@ -294,24 +308,30 @@ export function ModelEditor({
       setCheck(result);
       // Failures are rendered once, by `Problems`.
       if (!result.ok || result.impact?.broken.length) return;
-      setNote({ tone: "ok", lines: ["Cube compiled it. Nothing is saved yet.", ...result.warnings] });
+      setNote({ tone: "ok", lines: ["Cube compiled it. Nothing is deployed yet.", ...result.warnings] });
     });
 
-  /** Save: the whole draft as the ref's next revision. This is the deploy. */
-  const save = (force = false) =>
-    void guard("save", async () => {
+  /** Deploy: the whole draft as the ref's next revision, served from the next query. */
+  const deploy = (force = false) =>
+    void guard("deploy", async () => {
       await write();
-      const result = await api.saveRef(on, force);
-      if (!result.saved) {
-        // Rejected or breaking: `Problems` says why, and a breaking save offers the override.
+      const result = await api.deployRef(on, force);
+      if (!result.deployed) {
+        // Rejected or breaking: `Problems` says why, and a breaking deploy offers the override.
         setCheck(result);
         return;
       }
       setCheck(null);
+      // The whole draft is what the ref serves now, so nothing on screen is a change any more.
+      setBuffer((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).map(([path, entry]) => [path, { ...entry, origin: entry.saved }]),
+        ),
+      );
       setNote({
         tone: "ok",
         lines: [
-          `Saved ${label} — revision ${result.rev}. Cube is serving it within seconds.`,
+          `Deployed ${label} — revision ${result.rev}. Cube is serving it within seconds.`,
           ...result.warnings,
         ],
       });
@@ -340,6 +360,7 @@ export function ModelEditor({
     setOpenPath("");
     setReviewing(null);
     setReviewed(new Set());
+    setUnlocked(new Set());
     setCheck(null);
     setNote(null);
   };
@@ -375,83 +396,81 @@ export function ModelEditor({
   return (
     <Kit>
       <div className="editor">
-        <div className="editor-bar">
-          <RefPicker
-            refs={refs}
-            on={on}
-            busy={Boolean(busy)}
-            onSwitch={switchTo}
-            onCreate={() => setNaming(true)}
-            onDelete={setDeleting}
-            onMakeDefault={setDefaulting}
-            onRejected={setRejected}
-          />
-
-          <Info label="About the model">
-            Everything the agent brings to a question, and where you change it. The file tree is what
-            the model store holds for the ref you are on; the Served model tab is read live from
-            Cube and parsed by the same code the agent queries through, so it is what a question can
-            actually reach rather than what the YAML says. Every ref is a whole copy of the model,
-            edited and saved on its own; Cube serves each at once, so a save is live on that ref
-            within seconds. Chats, dashboards and builds that name no ref use the default.
-          </Info>
-
-          <div className="segmented" role="group" aria-label="What to show">
-            <button className={tab === "files" ? "on" : ""} onClick={() => setTab("files")}>
-              Files
-            </button>
-            <button className={tab === "model" ? "on" : ""} onClick={() => setTab("model")}>
-              Served model
-            </button>
-          </div>
-
-          <span className="editor-spacer" />
-
-          {editable && (
+        <PageHeader
+          title="Model"
+          // The chosen ref's own counts once its model is read, so the header and the picker
+          // beside the title never describe two refs.
+          meta={model?.counts ? countsNote(model.counts) : meta}
+          status={
+            <span className="model-ref">
+              <RefPicker
+                refs={refs}
+                on={on}
+                busy={Boolean(busy)}
+                onSwitch={switchTo}
+                onCreate={() => setNaming(true)}
+                onDelete={setDeleting}
+                onMakeDefault={setDefaulting}
+                onRejected={setRejected}
+              />
+              <Info label="About the model">
+                Everything the agent brings to a question, and where you change it. These files are
+                the model the ref you are on serves; anything you change shows against what it
+                serves, line by line, until you deploy. Ctrl-S keeps your edits in this machine's
+                draft; Deploy compiles the whole draft and the ref serves it within seconds. Every
+                ref is a whole copy of the model; each chat, dashboard and Agent stays on the ref
+                it was made on, and the default is what a new one starts on.
+              </Info>
+            </span>
+          }
+          actions={
             <>
-              <Button disabled={Boolean(busy) || !on} onClick={validate}>
-                {busy === "validate" ? "Compiling…" : "Validate"}
-              </Button>
-              {breaking ? (
-                <Button variant="danger" disabled={Boolean(busy)} onClick={() => save(true)}>
-                  {busy === "save" ? "Saving…" : `Save anyway, breaking ${breaking}`}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
-                  title={
-                    listing?.stale
-                      ? `${label} was saved elsewhere since you opened it`
-                      : pending === 0
-                        ? "Nothing to save"
-                        : `Compile and save to ${label}`
-                  }
-                  onClick={() => save()}
-                >
-                  {busy === "save" ? "Saving…" : `Save${pending ? ` ${pending}` : ""}`}
-                </Button>
+              {editable && (
+                <>
+                  <Button disabled={Boolean(busy) || !on} onClick={validate}>
+                    {busy === "validate" ? "Compiling…" : "Validate"}
+                  </Button>
+                  {breaking ? (
+                    <Button variant="danger" disabled={Boolean(busy)} onClick={() => deploy(true)}>
+                      {busy === "deploy" ? "Deploying…" : `Deploy anyway, breaking ${breaking}`}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      disabled={Boolean(busy) || pending === 0 || Boolean(listing?.stale)}
+                      title={
+                        listing?.stale
+                          ? `${label} was deployed elsewhere since you opened it`
+                          : pending === 0
+                            ? "Nothing to deploy"
+                            : `Compile and deploy to ${label}`
+                      }
+                      onClick={() => (madeOn ? setWarning(true) : deploy())}
+                    >
+                      {busy === "deploy" ? "Deploying…" : `Deploy${pending ? ` ${pending}` : ""}`}
+                    </Button>
+                  )}
+                </>
+              )}
+              {editable && (
+                <IconButton
+                  className="chat-toggle"
+                  name="panel-right"
+                  label={chatOpen ? "Hide the chat" : "Show the chat"}
+                  aria-pressed={chatOpen}
+                  onClick={() => setChatOpen(!chatOpen)}
+                />
               )}
             </>
-          )}
-
-          {tab === "files" && (
-            <Button
-              onClick={() => setChatOpen((open) => !open)}
-              aria-pressed={chatOpen}
-              title="Show or hide the assistant"
-            >
-              {chatOpen ? "Hide assistant" : "Assistant"}
-            </Button>
-          )}
-        </div>
+          }
+        />
 
         {listing?.stale && (
           <div className="editor-note bad">
             <p>
-              {label} was saved elsewhere after you opened it — by someone else, or by a build. Saving
-              now would overwrite that, so Save is off. Your edits are still here: copy what you need,
-              then discard the draft to take the saved version.
+              {label} was deployed elsewhere after you opened it — by someone else, or by a build.
+              Deploying now would overwrite that, so Deploy is off. Your edits are still here: copy
+              what you need, then discard the draft to take the deployed version.
             </p>
             <p>
               <Button size="sm" disabled={Boolean(busy)} onClick={() =>
@@ -483,9 +502,20 @@ export function ModelEditor({
           </div>
         )}
 
-        {tab === "files" ? (
-          /* Pane sizes persist per pane; `contentPadding="0"` because both bring their own. */
-          <Layout doNotOverflow hasTransition className="editor-panes">
+        {model && model.unloaded.length > 0 && (
+          <p className="editor-notice">
+            In the model but not being served:{" "}
+            {model.unloaded.map((f) => (
+              <Button key={f} variant="link" onClick={() => open(f)}>
+                {f}
+              </Button>
+            ))}{" "}
+            — usually a file Cube could not compile. Validate says why.
+          </p>
+        )}
+
+        {/* Pane sizes persist per pane; `contentPadding="0"` because both bring their own. */}
+        <Layout doNotOverflow hasTransition className="editor-panes">
             <Layout.Panel
               side="left"
               isResizable
@@ -506,11 +536,13 @@ export function ModelEditor({
                   onDiscard={discard}
                 />
                 <FileTree
-                  files={files.concat(Object.keys(buffer).filter((path) => !files.includes(path)))}
+                  files={files
+                    .concat(Object.keys(buffer).filter((path) => !files.includes(path)))}
                   open={openPath}
                   unsaved={unsaved}
                   dirty={dirty}
                   onOpen={open}
+                  warehouses={warehouses}
                   onNew={create}
                   editable={editable}
                 />
@@ -589,7 +621,7 @@ export function ModelEditor({
 
                   {current.text === null ? (
                     <p className="editor-blank banner warn">
-                      <code>{openPath}</code> will be deleted when you save. Revert to keep it.
+                      <code>{openPath}</code> will be deleted when you deploy. Revert to keep it.
                     </p>
                   ) : (
                     <Suspense fallback={<p className="muted editor-blank">Loading the editor…</p>}>
@@ -597,12 +629,20 @@ export function ModelEditor({
                         path={openPath}
                         value={current.text}
                         original={reviewing}
+                        served={current.origin}
                         readOnly={!editable}
                         onChange={edit}
                         onReviewed={() => setReviewing(null)}
                         onSave={() => {
                           if (unsaved.size && !busy) void guard("write", write);
                         }}
+                        onLockedEdit={
+                          unlocked.has(openPath)
+                            ? undefined
+                            : (apply) =>
+                                // The first held key opens the question; the rest go to it.
+                                setStarting((prev) => prev ?? { path: openPath, apply })
+                        }
                       />
                     </Suspense>
                   )}
@@ -633,32 +673,44 @@ export function ModelEditor({
               </Layout.Panel>
             )}
           </Layout>
-        ) : (
-          /* Scrolls itself: the page does not scroll. */
-          <div className="editor-served">
-            {model && model.unloaded.length > 0 && (
-              <p className="editor-notice">
-                In the model but not being served:{" "}
-                {model.unloaded.map((f) => (
-                  <Button key={f} variant="link" onClick={() => open(f)}>
-                    {f}
-                  </Button>
-                ))}{" "}
-                — usually a file Cube could not compile. Save says why.
-              </p>
-            )}
-            <ModelList
-              model={model}
-              loading={loading}
-              onRefresh={() => void loadRef(on)}
-              unavailable={
-                deployed
-                  ? undefined
-                  : "No semantic deployment is configured, so nothing can say what it would serve."
-              }
-              onEdit={editable ? open : undefined}
-            />
-          </div>
+
+        {warning && info && (
+          <Ask
+            title={`Deploy to ${label}?`}
+            confirmLabel="Deploy"
+            primary
+            onCancel={() => setWarning(false)}
+            onConfirm={() => {
+              setWarning(false);
+              deploy();
+            }}
+          >
+            <p>
+              These were made on {label} and read its model from the next query. Validate first if
+              you are not sure they still work.
+            </p>
+            <MadeOn uses={info.uses} />
+          </Ask>
+        )}
+
+        {starting && (
+          <Ask
+            title="Start editing this file?"
+            confirmLabel="Start editing"
+            primary
+            onCancel={() => setStarting(null)}
+            onConfirm={() => {
+              const { path, apply } = starting;
+              setStarting(null);
+              unlock(path);
+              apply();
+            }}
+          >
+            <p>
+              <code>{starting.path}</code> is what {label} serves. Edits show against it and stay
+              on this machine until you deploy.
+            </p>
+          </Ask>
         )}
 
         {discarding && (
@@ -707,7 +759,6 @@ export function ModelEditor({
         {deleting && refs && (
           <DeleteRefSheet
             target={refs.refs.find((r) => r.name === deleting)!}
-            fallback={labelOf(refs.refs.find((r) => r.default), refs.default)}
             onCancel={() => setDeleting("")}
             onConfirm={() => {
               const ref = deleting;

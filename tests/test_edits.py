@@ -259,13 +259,13 @@ def test_a_member_the_draft_added_is_not_frozen():
     assert check(base(), with_cube(deepcopy(ALBUM))).ok
 
 
-def test_an_unparseable_saved_model_warns_rather_than_blocking():
+def test_an_unparseable_deployed_model_warns_rather_than_blocking():
     """Nothing guarantees a saved ref parses — it may have been written outside praxis — so this
     is a real state."""
     broken = {**base(), CUBE: "cubes:\n- name: [\n"}
     result = check(broken, base())
     assert result.ok
-    assert "the saved model does not fully parse" in result.warnings[0]
+    assert "the deployed model does not fully parse" in result.warnings[0]
 
 
 # --- the ambiguous-sql warning ------------------------------------------------
@@ -280,6 +280,14 @@ def test_unqualified_columns():
     assert edits.unqualified_columns("SUM(a) / SUM(b)") == {"a", "b"}
     assert edits.unqualified_columns("CASE WHEN status IS NULL THEN 0 ELSE 1 END") == {"status"}
     assert edits.unqualified_columns("CONCAT('x', {CUBE}.title)") == set()
+
+
+def test_a_member_reference_is_not_a_column():
+    """`{name}` is Cube's reference to another member, which Cube qualifies itself: a measure
+    built from two others has no column in it to qualify."""
+    assert edits.unqualified_columns("{total_revenue} / NULLIF({total_units_sold}, 0)") == set()
+    assert edits.unqualified_columns("{orders.count} * qty") == {"qty"}
+    assert edits.unqualified_columns("{customers}.country || code") == {"code"}
 
 
 def test_an_added_measure_with_unqualified_sql_warns_but_passes():

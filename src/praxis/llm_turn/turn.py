@@ -16,7 +16,7 @@ from .build import (
     build_agent,
     build_editor_agent,
 )
-from .session import Session, replay
+from .session import Session, matched_pairs, replay
 from .tools.dashboards import DashboardContext
 from .tools.editor import EditContext
 
@@ -127,6 +127,7 @@ async def stream_turn(
     cancel: asyncio.Event | None = None,
     files: list[str] | None = None,
     approvals: asyncio.Queue | None = None,
+    ask_scripts: bool = True,
 ) -> AsyncIterator[Event]:
     # `cube` is the app's session: borrowed, never closed here.
 
@@ -141,14 +142,21 @@ async def stream_turn(
             turn_id=turn_id,
             cancel=cancel,
             approvals=approvals,
+            ask_scripts=ask_scripts,
         )
         # Seeded from the log, so "show me the SQL for that" still answers on turn three.
-        session.executed, session.rejected = replay(await transcript.events(chat_id))
+        logged = await transcript.events(chat_id)
+        session.executed, session.rejected = replay(logged)
+        session.matched = matched_pairs(logged)
 
         return await build_agent(
             session,
             checkpointer=saver,
-            dashboards=DashboardContext(catalog=session.catalog, ref=chat.ref if chat else ""),
+            dashboards=DashboardContext(
+                catalog=session.catalog,
+                ref=chat.ref if chat else "",
+                executed=session.executed,
+            ),
         )
 
     async for event in run_turn(build, sink(chat_id), chat_id, question, cancel, files):

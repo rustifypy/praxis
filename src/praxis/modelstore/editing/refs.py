@@ -1,10 +1,10 @@
-"""The one save, and the one lock per ref.
+"""The one deploy, and the one lock per ref.
 
-A ref is an independent model, saved whole. The same save replaces it whether a person saved an
-edit, a build installed a model, or a new ref was made from another; there is no branch, no merge
-and no history (docs/adr/0011).
+A ref is an independent model, deployed whole. The same deploy replaces it whether a person
+deployed an edit, a build installed a model, or a new ref was made from another; there is no
+branch, no merge and no history.
 
-`save` is five steps, always in this order:
+`deploy` is five steps, always in this order:
 
 1. `PUT check-<hex>/model` with the files, creating that throwaway ref. Nobody binds a throwaway,
    so nothing serves it.
@@ -20,8 +20,8 @@ and no history (docs/adr/0011).
 Step 1 exists only so a model Cube refuses never reaches a served ref.
 
 **The lock is held for step 4 alone**, plus the draft routes while they write a draft and a ref
-being deleted. Steps 1-3 can take a minute and hold nothing: `if_rev` catches any save that lands
-meanwhile. Nothing holds the lock around `save`, so it is never taken twice. A route that finds it
+being deleted. Steps 1-3 can take a minute and hold nothing: `if_rev` catches any deploy that lands
+meanwhile. Nothing holds the lock around `deploy`, so it is never taken twice. A route that finds it
 held answers `RefBusy`; a job waits. Reads never wait.
 """
 
@@ -87,8 +87,8 @@ async def compiles(store: ModelStore, ref: str) -> Validation:
 
 
 @dataclass
-class Saved:
-    """What a save or a validate came to.
+class Landed:
+    """What a deploy or a validate came to.
 
     `kind` is why it did not land -- `rejected` (Cube refused it), `broken` (it newly breaks saved
     queries), `changed` (the ref moved since it was read) -- and empty when it did. A store that
@@ -101,7 +101,7 @@ class Saved:
     validation: Validation = field(default_factory=Validation)
     # None when nothing was checked: no `saved` given, or the model did not compile.
     broken: impact.Impact | None = None
-    # The ref's rev after the save, and whether the store made a new one.
+    # The ref's rev after the deploy, and whether the store made a new one.
     rev: int = 0
     changed: bool = False
 
@@ -114,13 +114,13 @@ async def _trial(
     check: Check | None,
     saved: list[dict] | None,
     force: bool,
-) -> tuple[str, Saved]:
+) -> tuple[str, Landed]:
     # Steps 1-3. The check ref is returned for the caller to delete or keep.
     checked = throwaway("check")
     await store.put_model(checked, files, if_rev=0)
     validation = await (check or compiles)(store, checked)
     if not validation.compiled:
-        return checked, Saved(
+        return checked, Landed(
             False, "rejected", f"Cube refused it: {validation.compile_error}", validation
         )
     broken = None
@@ -133,8 +133,8 @@ async def _trial(
             before = None
         broken = impact.check(await store.catalog(checked, refresh=True), saved, before)
         if not broken.ok and not force:
-            return checked, Saved(False, "broken", broken.as_message(), validation, broken)
-    return checked, Saved(True, validation=validation, broken=broken)
+            return checked, Landed(False, "broken", broken.as_message(), validation, broken)
+    return checked, Landed(True, validation=validation, broken=broken)
 
 
 async def validate(
@@ -144,9 +144,10 @@ async def validate(
     *,
     check: Check | None = None,
     saved: list[dict] | None = None,
-) -> Saved:
+) -> Landed:
     """Steps 1-3 and 5: would this model compile, and what would it newly break. Writes nothing
-    served and leaves no check ref. Breakage is reported, never refused: nothing is being saved."""
+    served and leaves no check ref. Breakage is reported, never refused: nothing is being
+    deployed."""
     checked = ""
     try:
         checked, verdict = await _trial(store, ref, files, check=check, saved=saved, force=True)
@@ -157,7 +158,7 @@ async def validate(
                 await store.delete_ref(checked)
 
 
-async def save(
+async def deploy(
     store: ModelStore,
     ref: str,
     files: dict[str, str],
@@ -169,13 +170,13 @@ async def save(
     keep_rejected: bool = False,
     after: Callable[[int], object] | None = None,
     wait: bool = False,
-) -> Saved:
+) -> Landed:
     """Replace `ref`'s whole model with `files`, if Cube compiles them. See the module docstring
     for the five steps.
 
     `if_rev` is the rev the caller read (0: the ref must not exist yet; None: no check, for a
     build that replaces whatever is there). `after` runs under the ref's lock with the new rev,
-    so no other save can land between the store write and, say, a draft re-sync.
+    so no other deploy can land between the store write and, say, a draft re-sync.
     """
     checked, keep = "", False
     try:
@@ -191,7 +192,7 @@ async def save(
             except StoreError as exc:
                 if exc.status != 409:
                     raise
-                return Saved(
+                return Landed(
                     False,
                     "changed",
                     f"{ref!r} changed since you opened it"

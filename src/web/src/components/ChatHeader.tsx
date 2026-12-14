@@ -1,8 +1,12 @@
 import type { DeploymentRow } from "../deployment";
 import { deploymentName, healthOf, servingNote } from "../deployment";
+import { useRefFacts } from "../hooks";
+import { countsNote } from "../refs";
 import { RefChoice } from "./RefChoice";
 
-/** What this conversation is querying, in one line; the chip links to the data page. */
+/** What this conversation is querying, in one line; the chip links to Setup's Warehouses.
+ *  Its counts are the chat's own ref's, not the deployment's: a chat on a ref holding one
+ *  warehouse says one warehouse. */
 export function ChatHeader({
   source,
   reading,
@@ -23,6 +27,7 @@ export function ChatHeader({
   cubeUrl: string;
   onShowData: () => void;
 }) {
+  const facts = useRefFacts(chatRef);
   if (!source && reading) {
     return (
       <header className="chat-head">
@@ -50,13 +55,25 @@ export function ChatHeader({
   }
 
   const health = healthOf(source);
+  // The chat's ref, once it is read; a deleted ref has no facts and falls back to the deployment.
+  const keys = facts.info?.warehouses;
+  const onRef =
+    keys && facts.counts
+      ? {
+          name:
+            keys.length === 1
+              ? (source.warehouses.find((w) => w.key === keys[0])?.label ?? keys[0])
+              : `${keys.length} warehouses`,
+          meta: countsNote(facts.counts),
+        }
+      : null;
 
   return (
     <header className="chat-head">
       <button className="src-chip" onClick={onShowData} title="Manage the data">
         <span className={`health-dot ${health.tone}`} />
-        <span className="src-chip-name">{deploymentName(source)}</span>
-        <span className="src-chip-meta">{servingNote(source)}</span>
+        <span className="src-chip-name">{onRef ? onRef.name : deploymentName(source)}</span>
+        <span className="src-chip-meta">{onRef ? onRef.meta : servingNote(source)}</span>
       </button>
       {chatRef !== null && <RefChoice value={chatRef} locked={asked} onChange={onRebind} />}
     </header>

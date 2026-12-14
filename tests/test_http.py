@@ -877,16 +877,37 @@ async def ide(api, monkeypatch, model_store, opening):
     return store
 
 
-async def test_main_is_edited_and_saved_like_any_ref(api, ide):
+async def test_main_is_edited_and_deployed_like_any_ref(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     put = await api.put(
         "/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "main", "text": added}
     )
     assert put.status_code == 200, put.text
-    saved = await api.post("/api/ide/refs/main/save", json={})
+    saved = await api.post("/api/ide/refs/main/deploy", json={})
     assert saved.status_code == 200, saved.text
-    assert saved.json()["saved"] is True and saved.json()["rev"] == 2
+    assert saved.json()["deployed"] is True and saved.json()["rev"] == 2
     assert "total" in ide.refs["main"]["cubes/shop/shop_album.yml"]
+
+
+async def test_a_file_reads_with_its_origin_until_it_is_deployed(api, ide):
+    """The editor shows each edit against what the ref served when the draft was opened, so the
+    route answers both; a file the draft added has no origin."""
+    path = "/api/ide/files/cubes/shop/shop_album.yml"
+    added = ALBUM_YML + "      - name: total\n        type: count\n"
+    await api.put(path, json={"ref": "edit", "text": added})
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert (body["text"], body["origin"]) == (added, ALBUM_YML)
+
+    await api.put(
+        "/api/ide/files/views/shop/shop_new.yml", json={"ref": "edit", "text": "views: []\n"}
+    )
+    fresh = (await api.get("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})).json()
+    assert fresh["origin"] is None
+
+    await api.delete("/api/ide/files/views/shop/shop_new.yml", params={"ref": "edit"})
+    assert (await api.post("/api/ide/refs/edit/deploy", json={})).json()["deployed"]
+    body = (await api.get(path, params={"ref": "edit"})).json()
+    assert body["origin"] == body["text"] == added
 
 
 async def test_a_new_ref_is_a_copy_of_the_ref_asked_for_with_its_label(api, ide):
@@ -937,31 +958,19 @@ async def test_the_refs_list_leaves_throwaways_out_and_lists_a_rejected_build_ap
     assert {r["name"]: r["label"] for r in body["refs"]} == {"main": "main", "edit": "edit"}
 
 
-async def test_moving_the_default_answers_what_it_would_break_first(api, ide):
-    from praxis.core import boards
-    from praxis.modelstore.catalog import Catalog
+async def test_moving_the_default_moves_nothing_already_made(api, ide):
+    made = (await api.post("/api/dashboard", json={"title": "Board"})).json()
+    assert made["ref"] == "main", "a board is made on the default, by name"
 
-    board = await boards.create("Board")
-    await boards.add_tile(board.id, "Total", {"measures": ["shop_album.total"]}, {"type": "table"})
-    has_total = Catalog.from_meta(
-        {
-            "cubes": [
-                {"name": "shop_album", "type": "cube", "measures": [{"name": "shop_album.total"}]}
-            ]
-        }
-    )
-    ide.served = lambda files: has_total if files is ide.refs["main"] else Catalog([])
-
-    asked = (await api.post("/api/ide/refs/edit/default")).json()
-    assert asked["moved"] is False and asked["impact"]["broken"][0]["title"] == "Total"
-    assert (await api.get("/api/ide/refs")).json()["default"] == "main"
-
-    forced = (await api.post("/api/ide/refs/edit/default?force=true")).json()
-    assert forced["moved"] is True
-    assert (await api.get("/api/ide/refs")).json()["default"] == "edit"
+    moved = (await api.post("/api/ide/refs/edit/default")).json()
+    assert moved == {"moved": True, "default": "edit"}
+    listed = (await api.get("/api/dashboard")).json()
+    assert [b["ref"] for b in listed if b["id"] == made["id"]] == ["main"]
+    later = (await api.post("/api/chats", json={})).json()
+    assert later["ref"] == "edit", "what is made next starts on the new default"
 
 
-async def test_with_nothing_broken_the_default_just_moves(api, ide):
+async def test_the_default_just_moves(api, ide):
     moved = (await api.post("/api/ide/refs/edit/default")).json()
     assert moved["moved"] is True and moved["default"] == "edit"
 
@@ -973,22 +982,112 @@ async def test_the_default_and_main_cannot_be_deleted(api, ide):
     assert refused.status_code == 409 and "default" in refused.json()["detail"]
 
 
-async def test_deleting_a_ref_says_what_uses_it_then_moves_its_chats(api, ide):
-    from praxis.core import transcript
+async def test_deleting_a_ref_names_what_uses_it_and_moves_none_of_it(api, ide):
+    from praxis.core import boards, transcript
 
     on = await transcript.create("q", "question", "edit")
     editor = await transcript.create("Editing edit", "model", "edit")
+    await boards.create("Sales", "edit")
 
     asked = (await api.delete("/api/ide/refs/edit")).json()
     assert asked["deleted"] is False
-    assert asked["uses"] == {"chats": 1, "boards": 0, "agents": [], "editor_chats": 1}
+    assert asked["uses"] == {"chats": 1, "boards": ["Sales"], "agents": [], "editor_chats": 1}
     assert "edit" in ide.refs
 
     done = (await api.delete("/api/ide/refs/edit?confirm=true")).json()
     assert done["deleted"] is True
     assert "edit" not in ide.refs
-    assert (await transcript.get(on.id)).ref == "", "moved to the default"
+    assert (await transcript.get(on.id)).ref == "edit", "it asks for another ref when opened"
     assert await transcript.get(editor.id) is None, "editor chats go with their ref"
+
+
+async def test_an_agent_moves_only_once_its_ref_is_gone(api, monkeypatch, cube):
+    from praxis.agents import runner
+    from praxis.api.support import state
+
+    made = await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    assert made.status_code == 200, made.text
+    agent_yml = runner.root() / "weekly" / "agent.yml"
+    assert "ref: main" in agent_yml.read_text(), "made on the default, by name"
+    held = await api.put("/api/agents/weekly/ref", json={"ref": "sales"})
+    assert held.status_code == 409
+
+    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    moved = await api.put("/api/agents/weekly/ref", json={"ref": "sales"})
+    assert moved.status_code == 200, moved.text
+    assert "ref: sales" in agent_yml.read_text()
+
+
+async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(api, monkeypatch, cube):
+    """Writing agent.yml is refused by the rule the move route keeps: a new description goes
+    through, a new `ref:` only once the old ref is deleted."""
+    from praxis.agents import runner
+    from praxis.api.support import state
+
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    agent_yml = runner.root() / "weekly" / "agent.yml"
+    described = await api.put(
+        "/api/agents/weekly/files/agent.yml",
+        json={"text": "title: Weekly\ndescription: Every Monday\nref: main\n"},
+    )
+    assert described.status_code == 200, described.text
+    moved = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert moved.status_code == 409 and "`main`" in moved.json()["detail"]
+    assert "ref: main" in agent_yml.read_text()
+
+    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    rescued = await api.put(
+        "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
+    )
+    assert rescued.status_code == 200, rescued.text
+    assert "ref: sales" in agent_yml.read_text()
+
+
+def refusing(gone: str, cube):
+    """`state.cube` as it answers once `gone` is deleted: 410 for it, the fake for anything else."""
+
+    async def accessor(_app, ref: str = ""):
+        if ref == gone:
+            raise HTTPException(410, f"unknown ref {gone!r}")
+        return cube
+
+    return accessor
+
+
+async def test_a_board_whose_ref_is_gone_opens_and_moves_with_its_tiles(api, monkeypatch, cube):
+    from praxis.api.support import state
+    from praxis.core import boards
+
+    board = await boards.create("Sales", "gone")
+    await boards.add_tile(board.id, "Total", {"measures": ["sales.total"]}, {"type": "table"})
+    monkeypatch.setattr(state, "cube", refusing("gone", cube))
+
+    opened = (await api.get(f"/api/dashboard/{board.id}")).json()
+    assert opened["ref_gone"] is True and opened["checks"]["available"] is False
+    assert len(opened["tiles"]) == 1
+
+    moved = await api.put(f"/api/dashboard/{board.id}/ref", json={"ref": "main"})
+    assert moved.status_code == 200, moved.text
+    assert (await boards.get(board.id)).ref == "main"
+    held = await api.put(f"/api/dashboard/{board.id}/ref", json={"ref": "other"})
+    assert held.status_code == 409, "on a ref that exists, a board with tiles stays put"
+
+
+async def test_a_chat_whose_ref_is_gone_moves_though_it_was_asked_things(api, monkeypatch, cube):
+    from praxis.api.support import state
+    from praxis.core import transcript
+    from praxis.core.events import Event
+
+    chat = await transcript.create("q", "question", "gone")
+    await transcript.append(chat.id, "t1", Event(type="done", data={}))
+    assert (await api.put(f"/api/chats/{chat.id}/ref", json={"ref": "main"})).status_code == 409
+
+    monkeypatch.setattr(state, "cube", refusing("gone", cube))
+    moved = await api.put(f"/api/chats/{chat.id}/ref", json={"ref": "main"})
+    assert moved.status_code == 200, moved.text
+    assert (await transcript.get(chat.id)).ref == "main"
 
 
 async def test_deleting_a_ref_a_build_is_writing_is_refused(api, ide):
@@ -1003,20 +1102,20 @@ async def test_deleting_a_ref_a_build_is_writing_is_refused(api, ide):
     assert refused.status_code == 409 and "build" in refused.json()["detail"]
 
 
-async def test_a_save_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
+async def test_a_deploy_over_a_moved_ref_is_a_409_and_keeps_the_edit(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
     await ide.put_model(
         "edit", {"cubes/shop/shop_album.yml": ALBUM_YML, "views/v.yml": "views: []\n"}, if_rev=1
     )
-    answered = await api.post("/api/ide/refs/edit/save", json={})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
     assert answered.status_code == 409
     assert "changed since you opened it" in answered.json()["detail"]
     listed = (await api.get("/api/ide/files?ref=edit")).json()
     assert listed["stale"] is True and listed["dirty"] == ["cubes/shop/shop_album.yml"]
 
 
-async def test_a_draft_write_while_the_ref_is_saved_is_busy_not_a_502(api, ide):
+async def test_a_draft_write_while_the_ref_is_deployed_is_busy_not_a_502(api, ide):
     from praxis.modelstore.editing import refs
 
     async with refs.held("edit"):
@@ -1026,14 +1125,14 @@ async def test_a_draft_write_while_the_ref_is_saved_is_busy_not_a_502(api, ide):
     assert answered.status_code == 409 and "busy" in answered.json()["detail"]
 
 
-async def test_a_save_cube_refuses_is_a_200_carrying_the_error(api, ide):
+async def test_a_deploy_cube_refuses_is_a_200_carrying_the_error(api, ide):
     added = ALBUM_YML + "      - name: total\n        type: count\n"
     await api.put("/api/ide/files/cubes/shop/shop_album.yml", json={"ref": "edit", "text": added})
     ide.refuse = "Compile errors: no"
-    answered = await api.post("/api/ide/refs/edit/save", json={})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={})
     assert answered.status_code == 200
     body = answered.json()
-    assert (body["ok"], body["kind"], body["saved"]) == (False, "rejected", False)
+    assert (body["ok"], body["kind"], body["deployed"]) == (False, "rejected", False)
     assert "no" in body["compile_error"]
 
 
@@ -1052,7 +1151,7 @@ async def test_an_editor_chat_for_a_gone_ref_is_a_410(api, ide):
         ("DELETE", "/api/ide/files/cubes/a.yml?ref=check-1a2b3c4d", None),
         ("POST", "/api/ide/check", {"ref": "check-1a2b3c4d"}),
         ("POST", "/api/ide/discard", {"ref": "check-1a2b3c4d"}),
-        ("POST", "/api/ide/refs/check-1a2b3c4d/save", {}),
+        ("POST", "/api/ide/refs/check-1a2b3c4d/deploy", {}),
         ("POST", "/api/ide/refs/check-1a2b3c4d/default", None),
         ("DELETE", "/api/ide/refs/probe-db1-0a0b0c0d", None),
         ("POST", "/api/ide/chats", {"ref": "check-1a2b3c4d"}),
@@ -1085,7 +1184,7 @@ async def test_a_body_with_an_unknown_field_is_refused(api):
     await api.post("/api/onboarding/warehouses", json=CHINOOK)
     answered = await api.post("/api/ide/check", json={"ref": "edit", "files": {}})
     assert answered.status_code == 422
-    answered = await api.post("/api/ide/refs/edit/save", json={"message": "x"})
+    answered = await api.post("/api/ide/refs/edit/deploy", json={"message": "x"})
     assert answered.status_code == 422
 
 
@@ -1119,7 +1218,7 @@ async def test_every_path_the_browser_calls_is_a_real_route():
         ("POST", "/api/ide/refs"),
         ("DELETE", "/api/ide/refs/{ref}"),
         ("POST", "/api/ide/refs/{ref}/default"),
-        ("POST", "/api/ide/refs/{ref}/save"),
+        ("POST", "/api/ide/refs/{ref}/deploy"),
         ("GET", "/api/ide/refs/{ref}/rejected"),
         ("GET", "/api/ide/files"),
         ("GET", "/api/ide/files/{path:path}"),
@@ -1284,7 +1383,7 @@ async def test_the_table_picker_reads_what_the_read_stage_cached(api):
     body = (await api.get("/api/onboarding/warehouses/chinook/tables")).json()
     assert body["read"] is True
     assert [schema["schema"] for schema in body["schemas"]] == ["public"]
-    assert set(body) == {"read", "truncated", "notes", "selection", "schemas"}
+    assert set(body) == {"read", "read_at", "truncated", "notes", "selection", "schemas"}
 
 
 async def test_a_stored_result_pages_and_exports_with_labels(api):
@@ -1551,14 +1650,18 @@ async def test_a_run_starts_at_phase_one_and_keeps_its_brief(api):
     assert [row["id"] for row in listed.json()] == [run_id]
 
 
-async def test_an_agent_chat_is_made_once_and_bound_to_its_agent(api):
-    """One chat per Agent for the life of the Agent, bound in the folder rather than on a column."""
+async def test_an_agent_chat_starts_fresh_and_replaces_the_one_before(api):
+    """The authoring chat keeps no history: each one is new, bound in the folder, and the chat
+    it replaces is gone."""
+    from praxis.core import transcript
+
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     first = await api.post("/api/agents/chats", json={"agent": "weekly"})
     assert first.status_code == 200
     again = await api.post("/api/agents/chats", json={"agent": "weekly"})
-    assert again.json()["chat_id"] == first.json()["chat_id"]
-    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == first.json()["chat_id"]
+    assert again.json()["chat_id"] != first.json()["chat_id"]
+    assert (await api.get("/api/agents/weekly")).json()["chat_id"] == again.json()["chat_id"]
+    assert await transcript.get(first.json()["chat_id"]) is None
 
 
 async def test_a_missing_agent_or_run_is_a_404_not_a_traceback(api):

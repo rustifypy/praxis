@@ -4,8 +4,8 @@ Step 2 of 5 — setup step 1, **Your warehouse**. At the end of it, the portal h
 warehouse's settings stored under a key. Nothing has contacted the warehouse yet.
 { .ax-step }
 
-The form says: *"Stored in praxis.db, which is owner-readable only, and written into the file you run
-the deployment with. Nothing is contacted yet."*
+The form says: *"Its settings are kept in praxis.db, owner-readable only; passwords and keys are
+written once into the file you run the deployment with and never kept. Nothing is contacted yet."*
 
 
 <div class="ui">
@@ -38,7 +38,7 @@ the deployment with. Nothing is contacted yet."*
   and every cube and view in it is named `<key>_…` — `retail_fact_daily_sales` — so it cannot
   change once stored. `default` is reserved.
 
-Setup adds the first warehouse; more are added from the Data page, up to eight.
+The first run adds the first warehouse; more are added from **Setup → Warehouses**, up to eight.
 
 ## Pick the type
 
@@ -54,7 +54,7 @@ Setup adds the first warehouse; more are added from the Data page, up to eight.
 ## Fields
 
 Required fields are marked; optional ones say **optional**. Less common settings are under
-**More settings**. Every type also has an optional **Description**, shown on the Data page and not
+**More settings**. Every type also has an optional **Description**, shown on the Warehouses page and not
 read by the agent.
 
 === "Postgres / MySQL / SQL Server / Redshift"
@@ -109,20 +109,24 @@ Click **Store the warehouse**. If something required is blank, the form says
 
 ## Changing it later
 
-**Data → … → Edit the warehouse** opens the same form, with the key and type fixed. Leave a box
-empty to keep what is stored. After changing a setting the warehouse is marked pending: download
-the semantic layer's compose file again and run `docker compose up -d` with it — the running
-services still have the old values.
+**Setup → Warehouses →** a warehouse **→ … → Edit the warehouse** opens the same form, with the
+key and type fixed. Leave a box empty to keep what is stored. After changing a setting the
+warehouse is marked pending, because the running services still have the old values: **Apply the
+change…** lists the lines to change in the semantic layer's compose file, a new password written
+in, then run `docker compose up -d` beside it and press **Check it now**.
 
-**Test connection** on the Data page asks the running Cube to query the warehouse, so it does
+**Test connection** on a warehouse's page asks the running Cube to query the warehouse, so it does
 prove the password. A test that passes settles a pending warehouse.
 
 ## More warehouses, and removing one
 
-**Data → Add warehouse** opens the same form. Each warehouse is a card on the Data page; pick one
-to test it, edit it, rebuild its model on a ref you choose, or remove it. After adding, editing
-or removing one, the page asks you to download the semantic layer's file again and run
-`docker compose up -d` beside it, then press **I've applied it**.
+**Setup → Warehouses → Add warehouse** opens the same form. Each warehouse is a row; open one to
+see its settings and the tables its last build read, and to test it, edit it, re-read
+its tables and add what is new, or remove it. A warehouse added here is built from its own page. After adding, editing or removing one, **Apply the
+change…** opens the steps: the lines to add, change or delete in the semantic layer's compose file
+you already have, `docker compose up -d` beside it, then **Check it now**. Praxis keeps no
+password, so it cannot hand over a new file; the lines carry a password only in the page where it
+was typed.
 
 A question reads one warehouse at a time: a query naming two is refused, and the agent answers
 by querying each and combining the results in Python.

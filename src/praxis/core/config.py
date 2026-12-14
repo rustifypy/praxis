@@ -47,12 +47,16 @@ class Settings(BaseSettings):
     # refusal — past it, `extract` writes nothing rather than a file that looks finished.
     agent_page_rows: int = 50_000
     agent_max_rows: int = 5_000_000
+    # How many distinct values a chat's lookup carries from one result into the next query's
+    # filter (`modelstore.lookup`): an `IN` list past this is slow everywhere and refused by some
+    # warehouses, and narrowing the first query is the answer.
+    lookup_max_values: int = 5_000
 
     data_dir: str = "~/.praxis"
     # Relative on purpose, and deliberately not under `data_dir`: an Agent beside the code is an
     # Agent in git, which is what makes the prose deciding a model's behaviour diffable. The cost
     # is that Agents are found relative to where `praxis` was launched — set an absolute path here
-    # to pin them. See `docs/adr/0006`.
+    # to pin them.
     agents_dir: str = "agents"
 
     web_host: str = "127.0.0.1"

@@ -1,6 +1,6 @@
 """Inserting and moving a Phase: renaming folders, which is how an Agent is reordered.
 
-The numbering of `phases/NN_name/` *is* the execution order (`docs/adr/0006`), so every one of
+The numbering of `phases/NN_name/` *is* the execution order, so every one of
 these is a set of folder renames, and a rename is only half of it: a `working:` path names the
 folder, and so does the prose — a `CONTEXT.md` that says "read `02_stockouts/output/spells.csv`"
 is an instruction the model follows. So a rename rewrites every mention of the old folder name in

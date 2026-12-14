@@ -2,7 +2,7 @@
 
 import contextlib
 
-from ...core import transcript
+from ...core import refs, transcript
 from ...core.transcript import Chat
 from ...sandbox import SandboxError, open_sandbox
 
@@ -12,7 +12,8 @@ async def listed() -> list[Chat]:
 
 
 async def create(title: str, ref: str = "") -> Chat:
-    return await transcript.create(title, ref=ref)
+    """`ref` blank is the default as it is now, stored by name: a chat never follows it."""
+    return await transcript.create(title, ref=await refs.pinned(ref))
 
 
 async def rename(chat_id: str, title: str) -> None:

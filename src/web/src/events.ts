@@ -83,7 +83,12 @@ export function applyEvent(items: Item[], event: AgentEvent): Item[] {
       if (i === -1) return items;
       const tool = items[i] as Extract<Item, { kind: "tool" }>;
       const next = [...items];
-      next[i] = { ...tool, script: event.data.script ?? "", awaiting: true };
+      next[i] = {
+        ...tool,
+        script: event.data.script ?? "",
+        question: event.data.question ?? "",
+        awaiting: true,
+      };
       return next;
     }
 

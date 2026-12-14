@@ -15,9 +15,10 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from ...agents import authoring, layout, revise, runner, state, structure
+from ...agents import authoring, contract, layout, revise, runner, state, structure
 from ...agents import chat as agent_chat
-from ...core import transcript
+from ...core import refs, transcript
+from ..support import state as app_state
 from ..support.preview import FilePreview
 from ..support.stream import turn_stream
 from . import controller, dto
@@ -50,8 +51,23 @@ async def create_agent(body: dto.NewAgent) -> dict:
         raise HTTPException(409, f"{body.name} already exists")
     # Scaffolded through `authoring`, which is where what a new Agent *is* lives. The route had
     # its own copy for an hour and the two already disagreed about the opening line of CONTEXT.md.
-    authoring.scaffold(runner.root(), body.name, body.title, body.description)
+    authoring.scaffold(
+        runner.root(), body.name, body.title, await refs.pinned(body.ref), body.description
+    )
     return agent_chat.summary(body.name)
+
+
+@router.put("/{agent}/ref")
+async def move_agent(agent: str, body: dto.AgentRef, request: Request) -> dict:
+    """Choose another ref for an Agent whose ref was deleted, written into `agent.yml` with its
+    comments kept. Refused while its ref still exists: what a Run reads is the Agent's own
+    choice, made when it was made, and the agent chat is where its files change."""
+    directory = controller.agent_or_404(agent)
+    loaded, _ = contract.load(directory)
+    if loaded is not None and not await app_state.gone(request.app, loaded.spec.ref):
+        raise HTTPException(409, f"{agent} runs on {loaded.spec.ref!r}, which still exists")
+    revise.pin_ref(directory, body.ref)
+    return controller.agent_detail(agent)
 
 
 @router.get("/{agent}")
@@ -76,8 +92,13 @@ async def read_file(agent: str, path: str) -> str:
 
 
 @router.put("/{agent}/files/{path:path}", response_model=dto.Written)
-async def write_file(agent: str, path: str, body: dto.FileBody) -> dict:
-    return controller.write_file(controller.agent_or_404(agent), path, body.text)
+async def write_file(agent: str, path: str, body: dto.FileBody, request: Request) -> dict:
+    directory = controller.agent_or_404(agent)
+    # The rule the agent chat is refused by: an Agent leaves its ref only once that is deleted.
+    moved = revise.moved_ref(directory, body.text) if path == layout.AGENT_YML else None
+    if moved is not None and not await app_state.gone(request.app, moved[0]):
+        raise HTTPException(409, revise.ref_refusal(moved))
+    return controller.write_file(directory, path, body.text)
 
 
 @router.patch("/{agent}/phases/{dir_name}", response_model=dto.Written)
@@ -166,7 +187,7 @@ async def approve_script(agent: str, run_id: str, body: dict, request: Request) 
     """Answer the approval a Phase's script is waiting on.
 
     The Run blocks until this arrives — the queue is in memory inside the Phase, so an answer that
-    never comes costs that Phase and not the Run's record. See `docs/adr/0006`.
+    never comes costs that Phase and not the Run's record.
     """
     queue = request.app.state.approvals.get(f"{agent}/{run_id}")
     if queue is None:
@@ -253,28 +274,29 @@ async def delete_run(agent: str, run_id: str, request: Request) -> dict:
 
 
 @chats.post("")
-async def open_chat(body: dict) -> dict:
-    """The Agent's chat, made on first ask and the same one afterwards.
+async def open_chat(body: dict, request: Request) -> dict:
+    """A new chat for the Agent, replacing the one before it.
 
-    One chat per Agent, bound in `agents/<agent>/chat.json`. An Agent's authoring conversation is
-    about that Agent for its whole life, on the argument an edit chat is about one ref.
+    The authoring chat keeps no history, like the model editor's: each conversation starts empty.
+    It is still bound in `agents/<agent>/chat.json`, because that binding is how a turn finds which
+    Agent it is writing. The chat it replaces is deleted with its checkpoints, unless a turn is
+    still running on it, which another tab may be watching.
     """
     agent = str(body.get("agent", ""))
     if agent:
         controller.agent_or_404(agent)
-        if existing := agent_chat.chat_of(agent):
-            found = await transcript.get(existing)
-            if found is not None:
-                return {"chat_id": found.id, "agent": agent, "title": found.title}
-    made = await transcript.create(title=agent or "New agent", kind="agent")
+    # On the Agent's ref, so whatever the chat makes is on it too; the default when its folder
+    # does not load, the one case where it names none.
+    loaded = contract.load(layout.agent_dir(runner.root(), agent))[0] if agent else None
+    ref = loaded.spec.ref if loaded else await refs.default()
+    made = await transcript.create(title=agent or "New agent", kind="agent", ref=ref)
     if agent:
+        before = agent_chat.chat_of(agent)
         agent_chat.bind_chat(agent, made.id)
+        if before and before not in request.app.state.cancels:
+            await transcript.delete_chat(before)
+            await transcript.forget_checkpoints(before)
     return {"chat_id": made.id, "agent": agent, "title": made.title}
-
-
-@chats.get("/{chat_id}/events")
-async def read_chat_events(chat_id: str) -> list[dict]:
-    return await transcript.events(chat_id)
 
 
 @chats.post("/{chat_id}/messages")

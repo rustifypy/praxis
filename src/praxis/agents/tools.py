@@ -162,7 +162,7 @@ def _extract(
             or not (filename.endswith(".csv"))
         ):
             end("extract", False, errors=[f"{filename!r} is not a plain .csv filename"])
-            return f"{filename!r} is not a plain filename ending in .csv. Use one like orders.csv."
+            return f"{filename!r} is not a plain filename ending in .csv. Use one like totals.csv."
 
         # Read before `check`, which overwrites `limit` with its own page-sized cap. An absent
         # limit is "every row", and one past the ceiling is how the ceiling is noticed.

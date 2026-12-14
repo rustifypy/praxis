@@ -31,7 +31,7 @@ Two consequences worth knowing:
 
 - `core/boards.py` holds dashboard rows at tier 0, because the agent (tier 2) creates boards.
 - There is no `run_agent` tool: a tool in `llm_turn/` cannot import `agents/`. See
-  [decision 0007](../adr/0007-the-analytics-agent-cannot-run-an-agent.md).
+  [the Agent engine](agent-engine.md#no-tool-starts-a-run).
 
 ## The top of `modelstore/`
 

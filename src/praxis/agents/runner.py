@@ -112,7 +112,7 @@ def prepared_queries(refs: list[str] | None = None) -> list[dict]:
     Read off the folders each time: an Agent is files, and a query edited a moment ago is the one
     a Run will send. An Agent that does not load lists what parses; a query that is not JSON is
     the contract's refusal to make, not this one's. With `refs`, only Agents whose `agent.yml`
-    names one of them (`''` following the default); each entry carries its `ref`.
+    names one of them; each entry carries its `ref`.
     """
     found = []
     for name in agents():

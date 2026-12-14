@@ -13,7 +13,7 @@ from praxis.agents.revise import Change, Refused, revise
 
 def folder(root: Path, files: dict[str, str]) -> Path:
     agent = root / "weekly"
-    for path, text in {"agent.yml": "title: Weekly\n", **files}.items():
+    for path, text in {"agent.yml": "title: Weekly\nref: main\n", **files}.items():
         target = agent / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(textwrap.dedent(text).lstrip())
@@ -136,3 +136,38 @@ def test_only_connect_is_a_change(tmp_path):
     """Every other field of a Phase changes in the agent chat."""
     with pytest.raises(ValueError):
         Change.model_validate({"review": "none"})
+
+
+def test_choosing_a_ref_writes_it_into_agent_yml_and_keeps_the_comments(tmp_path):
+    from praxis.agents.revise import pin_ref, unpinned
+
+    agent = folder(
+        tmp_path, {"agent.yml": "# the Monday digest\ntitle: Weekly  # shown on the card\n"}
+    )
+    assert unpinned(agent)
+    pin_ref(agent, "sales")
+    text = (agent / "agent.yml").read_text()
+    assert "# the Monday digest" in text and "# shown on the card" in text
+    assert yaml.safe_load(text) == {"title": "Weekly", "ref": "sales"}
+    assert not unpinned(agent)
+
+
+def test_choosing_a_ref_leaves_a_long_description_on_its_one_line(tmp_path):
+    from praxis.agents.revise import pin_ref
+
+    long = "Pulls the week, " * 12
+    agent = folder(tmp_path, {"agent.yml": f"title: Weekly\ndescription: {long.strip()}\n"})
+    pin_ref(agent, "main")
+    assert (agent / "agent.yml").read_text().splitlines()[1] == f"description: {long.strip()}"
+
+
+def test_an_agent_yml_naming_another_ref_is_a_move_and_a_new_description_is_not(tmp_path):
+    """The rule both writers of agent.yml ask: only a changed `ref:` moves an Agent."""
+    from praxis.agents.revise import moved_ref, ref_refusal
+
+    agent = folder(tmp_path, {"agent.yml": "title: Weekly\ndescription: a\nref: main\n"})
+    assert moved_ref(agent, "title: Weekly\ndescription: b\nref: main\n") is None
+    assert moved_ref(agent, "title: Weekly\nref: finance\n") == ("main", "finance")
+    assert moved_ref(agent, "title: Weekly\n") == ("main", "")
+    assert moved_ref(agent, "not: [valid") is None
+    assert "`main`" in ref_refusal(("main", "finance"))

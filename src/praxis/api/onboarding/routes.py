@@ -28,6 +28,7 @@ from ..support.stream import sse
 from . import controller, reachable, removal
 from .controller import COMPOSE_FILE, SERVICES
 from .dto import (
+    Additions,
     Addresses,
     Cancelled,
     Closure,
@@ -309,6 +310,21 @@ async def read_tables(key: str) -> TableCatalog:
     """The warehouse's tables as the `read` stage cached them, one row per table for the picker.
     Never opens the database: this is answered on every page build and on every checkbox tick."""
     return await controller.cached_tables(key)
+
+
+@router.get("/warehouses/{key}/drift")
+async def read_drift(key: str, ref: str = "") -> dict:
+    """What the warehouse has that the model on `ref` (blank: the default) does not, and what
+    the model reads that the warehouse no longer has, with everything that names it. Compared
+    against the tables last read — `POST /pipeline/{key}/read` reads them again."""
+    return await controller.drifted(key, ref)
+
+
+@router.post("/warehouses/{key}/drift")
+async def add_drift(key: str, body: Additions) -> dict:
+    """Add new tables and columns to `ref`'s draft as cubes and dimensions. Deploys nothing; the
+    Model editor shows the changes and deploys them. 409 while the ref is being deployed."""
+    return await controller.add_new(key, body.ref, body.tables, body.columns)
 
 
 @router.post("/warehouses/{key}/closure", response_model=Closure)

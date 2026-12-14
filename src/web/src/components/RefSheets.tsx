@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useDismiss } from "../hooks";
 import * as api from "../refs";
-import type { DefaultMove, NewRef, RefInfo, Refs, Selectable, Selection } from "../refs";
-import { BrokenList } from "./Breakage";
+import type { DefaultMove, NewRef, RefInfo, RefUses, Refs, Selectable, Selection } from "../refs";
 import { Button } from "./Button";
 import { Confirm } from "./Confirm";
 import { labelOf } from "./RefPicker";
@@ -102,8 +101,8 @@ export function NewRefDialog({
         <h2>New ref</h2>
         <div className="modal-body">
           <p>
-            A copy of another ref's model that you edit and save on its own. Saving it changes
-            no other ref: to make chats and dashboards use it, make it the default.
+            A copy of another ref's model that you edit and deploy on its own. Deploying it
+            changes no other ref. New chats, dashboards and agents can be made on it.
           </p>
         </div>
         <label>
@@ -226,10 +225,7 @@ export function NewRefDialog({
   );
 }
 
-/**
- * Moving the default. Asked first because every chat, dashboard, build and Agent Run that names
- * no ref follows it; refused with what it would break, which the override names.
- */
+/** Moving the default: what new chats, dashboards and agents start on. Nothing made moves. */
 export function DefaultSheet({
   target,
   current,
@@ -241,19 +237,15 @@ export function DefaultSheet({
   onCancel: () => void;
   onMoved: (move: DefaultMove) => void;
 }) {
-  const [refused, setRefused] = useState<DefaultMove | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sheet = useDismiss<HTMLDivElement>(!busy, onCancel);
-  const broken = refused?.impact?.broken.length ?? 0;
 
-  const move = async (force: boolean) => {
+  const move = async () => {
     setBusy(true);
     setError("");
     try {
-      const answer = await api.makeDefault(target.name, force);
-      if (answer.moved) onMoved(answer);
-      else setRefused(answer);
+      onMoved(await api.makeDefault(target.name));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -269,33 +261,19 @@ export function DefaultSheet({
         </h2>
         <div className="modal-body">
           <p>
-            Chats, dashboards, model builds and Agent Runs that name no ref use the default — now{" "}
-            <code>{labelOf(current, current?.name ?? "main")}</code>. They read{" "}
-            <code>{labelOf(target, target.name)}</code> from the next question on. Chats already
-            pinned to a ref stay on it.
+            New chats, dashboards and agents start on the default — now{" "}
+            <code>{labelOf(current, current?.name ?? "main")}</code> — and so do model builds and
+            MCP connections that name no ref. Everything already made stays on the ref it was made
+            on.
           </p>
-          {refused?.impact && broken > 0 && (
-            <div className="editor-note bad">
-              <p>
-                {broken} of {refused.impact.checked} saved{" "}
-                {refused.impact.checked === 1 ? "query" : "queries"} would break, because{" "}
-                <code>{labelOf(target, target.name)}</code> does not serve what they read:
-              </p>
-              <BrokenList impact={refused.impact} />
-            </div>
-          )}
           {error && <p className="banner bad">{error}</p>}
         </div>
         <footer>
           <Button onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            variant={broken ? "danger" : "primary"}
-            disabled={busy}
-            onClick={() => void move(broken > 0)}
-          >
-            {busy ? "Checking…" : broken ? `Make default anyway, breaking ${broken}` : "Make default"}
+          <Button variant="primary" disabled={busy} onClick={() => void move()}>
+            {busy ? "Checking…" : "Make default"}
           </Button>
         </footer>
       </div>
@@ -303,22 +281,37 @@ export function DefaultSheet({
   );
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** What was made on a ref, by name: what deleting it or deploying to it warns about. */
+export function MadeOn({ uses }: { uses: RefUses }) {
+  return (
+    <>
+      {uses.boards.length > 0 && (
+        <p>
+          {uses.boards.length === 1 ? "Dashboard" : "Dashboards"}: {uses.boards.join(", ")}.
+        </p>
+      )}
+      {uses.agents.length > 0 && (
+        <p>
+          {uses.agents.length === 1 ? "Agent" : "Agents"}: {uses.agents.join(", ")}.
+        </p>
+      )}
+    </>
+  );
+}
 
-/** Deleting a ref: what uses it is said first, then the name is typed. */
+/** Deleting a ref: what was made on it is named first, then the name is typed. A warning, not a
+ *  refusal — nothing made on it moves, and each asks for another ref when next opened. */
 export function DeleteRefSheet({
   target,
-  fallback,
   onCancel,
   onConfirm,
 }: {
   target: RefInfo;
-  /** The default, where its chats move. */
-  fallback: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const { chats, boards, editor_chats, agents } = target.uses;
+  const { boards, agents, editor_chats } = target.uses;
+  const made = boards.length + agents.length > 0;
   return (
     <Confirm
       word={target.name}
@@ -330,29 +323,18 @@ export function DeleteRefSheet({
       <p>
         The ref, its model and this machine's draft of it all go, and Cube stops serving it. There
         is no history to restore it from.
+        {editor_chats > 0 &&
+          ` Its ${editor_chats === 1 ? "editor chat is" : `${editor_chats} editor chats are`} deleted with it.`}
       </p>
-      {chats + boards + editor_chats > 0 ? (
-        <p>
-          {[
-            chats ? `${count(chats, "chat", "chats")} move to ${fallback}` : "",
-            boards ? `${count(boards, "dashboard moves", "dashboards move")} to ${fallback}` : "",
-            editor_chats
-              ? `${count(editor_chats, "editor chat is", "editor chats are")} deleted with it`
-              : "",
-          ]
-            .filter(Boolean)
-            .join("; ")}
-          .
-        </p>
+      {made ? (
+        <div className="editor-note warn">
+          <p>These were made on it, and will not work until each is moved to another ref:</p>
+          <MadeOn uses={target.uses} />
+        </div>
       ) : (
-        agents.length === 0 && <p>Nothing uses it: no chat, dashboard or editor chat.</p>
+        <p>No dashboard or agent was made on it.</p>
       )}
-      {agents.length > 0 && (
-        <p>
-          Named in agent.yml by {agents.join(", ")}. Agents are left as they are, and will not run
-          until they name another ref.
-        </p>
-      )}
+      <p>Chats made on it stay too, and ask for another ref when opened.</p>
     </Confirm>
   );
 }

@@ -36,6 +36,35 @@ a table. You can ask for a different chart ("show that as a stacked bar").
 Sorting a result sorts the rows loaded, not every row: the note says *Sorted over the N rows
 loaded, not all M* when it matters.
 
+## Questions across two warehouses
+
+One query reads one warehouse: Cube cannot join two databases. A question that needs both is
+answered in steps, and the agent chooses which kind:
+
+- **One narrows the other** — *"invoices for the stores that sold over 1,000 units"*. The agent
+  asks the first warehouse for the stores, then asks the second for invoices of exactly those
+  stores. The store ids are carried across by the portal, never retyped by the model.
+- **Two totals compared** — *"revenue by region in each"*. One query per warehouse, joined in
+  Python.
+
+The first time a chat carries values from one warehouse to the other, it asks whether the two
+columns are the same key:
+
+<div class="ui-ask"><span>Is retail_stores.store_id (retail) the same key as finance_invoices.store_ref (finance)? 42 values would be looked up.</span><span class="ui-btn primary">Yes, same key</span><span class="ui-btn">No</span></div>
+
+Nothing in the model says two warehouses number their stores the same way, so this is yours to
+answer. **No** sends the agent back to ask which column matches. Each pair is asked once per
+chat. The query's step then says *filtered by N values from an earlier result*.
+
+A lookup is refused, with the reason, when:
+
+- the first result reached the 5,000-row cap, since it may be missing keys;
+- it has more than 5,000 distinct values (`LOOKUP_MAX_VALUES`);
+- the two columns cannot be one key: a measure, a time, or two different types.
+
+The answer then asks for a narrower first question. Such an answer cannot be saved to a
+dashboard, because a tile is one query.
+
 ## Files and Python
 
 Attach a file with **+** or drag it onto the window. It goes to the sandbox, which reads its
@@ -91,3 +120,5 @@ Images a script makes show inline; CSVs and text show a preview and a **Download
 
 There is no button for this. Ask in the chat: *"save that to the Sales dashboard"*. The agent adds
 a tile with the query — see [Dashboards](boards.md).
+A chat sees and changes only the dashboards on its own ref; for a board on another ref, ask from a
+chat on that ref.

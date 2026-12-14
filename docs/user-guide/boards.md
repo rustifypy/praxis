@@ -35,8 +35,9 @@ shows the dates it covers.
 
 ## Making one
 
-1. Click **New dashboard** at the top right of the cards. A board called *New dashboard* opens;
-   **Rename** it from the **⋯** menu.
+1. Click **New dashboard** at the top right of the cards, give it a name and pick its ref, then
+   **Create**. Until it has a tile, the ref in its header can still be changed; after that the
+   board stays on its ref.
 2. Go to **Chat**, ask the question you want to keep, then say *"save that to the Sales
    dashboard"*.
 3. Back on the board, press **Refresh**. A just-added tile has no data until someone refreshes:

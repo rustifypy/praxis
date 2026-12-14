@@ -25,12 +25,6 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/agents/chats/{chat_id}/events",
-      "name": "read_chat_events",
-      "answers": "array"
-    },
-    {
       "method": "POST",
       "path": "/api/agents/chats/{chat_id}/messages",
       "name": "send_message",
@@ -71,6 +65,12 @@
       "path": "/api/agents/{agent}/phases/{dir_name}",
       "name": "revise_phase",
       "answers": "Written"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/agents/{agent}/ref",
+      "name": "move_agent",
+      "answers": "object"
     },
     {
       "method": "GET",
@@ -373,15 +373,15 @@
       "answers": "object"
     },
     {
-      "method": "GET",
-      "path": "/api/ide/refs/{ref}/rejected",
-      "name": "rejected",
+      "method": "POST",
+      "path": "/api/ide/refs/{ref}/deploy",
+      "name": "deploy_ref",
       "answers": "object"
     },
     {
-      "method": "POST",
-      "path": "/api/ide/refs/{ref}/save",
-      "name": "save_ref",
+      "method": "GET",
+      "path": "/api/ide/refs/{ref}/rejected",
+      "name": "rejected",
       "answers": "object"
     },
     {
@@ -491,6 +491,18 @@
       "path": "/api/onboarding/warehouses/{key}/closure",
       "name": "read_closure",
       "answers": "Closure"
+    },
+    {
+      "method": "GET",
+      "path": "/api/onboarding/warehouses/{key}/drift",
+      "name": "read_drift",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/warehouses/{key}/drift",
+      "name": "add_drift",
+      "answers": "object"
     },
     {
       "method": "POST",

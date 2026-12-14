@@ -388,6 +388,15 @@ const WAREHOUSES: Warehouse[] = [
 export const warehouseName = (driver: string) =>
   WAREHOUSES.find((w) => w.key === driver)?.label ?? driver;
 
+/** A setting's name as the form labels it, in the form's order; a setting the form does not
+ *  draw keeps its variable name and comes last. */
+export function settingLabels(driver: string, names: string[]): [string, string][] {
+  const fields = WAREHOUSES.find((w) => w.key === driver)?.fields ?? [];
+  const drawn = fields.filter((f) => names.includes(f.env)).map((f) => [f.env, f.label]);
+  const rest = names.filter((n) => !fields.some((f) => f.env === n)).map((n) => [n, n]);
+  return [...drawn, ...rest] as [string, string][];
+}
+
 /** Rows, not a map: order is as typed, and a blank name is a row being filled in. */
 interface Extra {
   env: string;
@@ -607,8 +616,8 @@ export function WarehouseForm({
     <div className="conn-form">
       <p className="drawer-blurb">
         {editing
-          ? "Leave a box empty to keep what is stored. A deployment's settings are fixed when it is created, so this takes effect once you re-run it from a freshly downloaded file."
-          : "Stored in praxis.db, which is owner-readable only, and written into the file you run the deployment with. Nothing is contacted yet."}
+          ? "Leave a box empty to keep what is stored. The running deployment keeps its settings until you change the lines this lists in its file and bring it up again."
+          : "Its settings are kept in praxis.db, owner-readable only; passwords and keys are written once into the file you run the deployment with and never kept. Nothing is contacted yet."}
       </p>
 
       {!editing && (
@@ -692,7 +701,7 @@ export function WarehouseForm({
           placeholder="What lives in here"
           onChange={(e) => setDescription(e.target.value)}
         />
-        <small>Shown on the data page. Not read by the agent.</small>
+        <small>Shown in Setup. Not read by the agent.</small>
       </label>
 
       {warehouse ? (
@@ -842,7 +851,7 @@ export function WarehouseForm({
   );
 }
 
-/** `WarehouseForm` as a drawer, for the data page; the wizard renders the form inline. */
+/** `WarehouseForm` as a drawer, for Setup's Warehouses; the wizard renders the form inline. */
 export function WarehouseDrawer(
   props: React.ComponentProps<typeof WarehouseForm> & { onCancel: () => void },
 ) {

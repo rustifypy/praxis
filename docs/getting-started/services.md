@@ -50,7 +50,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 </ol>
 </div>
 </div>
-<p class="ui-caption">Setup step 2, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
+<p class="ui-caption">Step 2 of <b>Set up your data</b>, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
 
 !!! warning "Apple Silicon"
     If `docker compose up` fails with **no matching manifest**, the Cube Store line is for the

@@ -164,7 +164,8 @@ export function Dashboard({
               locked={detail.tiles.length > 0}
               onChange={async (ref) => {
                 await api.rebindDashboard(detail.id, ref);
-                setDetail({ ...detail, ref });
+                // Read again: a board moved off a deleted ref has its tiles checked on the new one.
+                await load();
                 onListed();
               }}
             />
@@ -193,7 +194,8 @@ export function Dashboard({
             <Button
               variant="primary"
               onClick={() => void refresh()}
-              disabled={busy || detail.tiles.length === 0}
+              disabled={busy || detail.tiles.length === 0 || detail.ref_gone}
+              title={detail.ref_gone ? "Its ref was deleted — move it to another first" : undefined}
             >
               {busy ? "Refreshing…" : "Refresh"}
             </Button>
@@ -212,7 +214,13 @@ export function Dashboard({
         {failed && <div className="dash-banner bad">{failed.replace(/^Error:\s*/, "")}</div>}
         {refused && <div className="dash-banner bad">{refused}</div>}
 
-        {!detail.checks.available && (
+        {detail.ref_gone ? (
+          <div className="dash-banner bad">
+            The ref this dashboard was made on, <code>{detail.ref}</code>, was deleted.
+            {detail.run && " The numbers below are from its last refresh."} Choose another ref
+            above; its tiles are checked against that one before the next refresh.
+          </div>
+        ) : !detail.checks.available && (
           <div className="dash-banner muted">
             Cannot check the tiles right now — {detail.checks.reason}. The numbers below are from
             the last refresh.

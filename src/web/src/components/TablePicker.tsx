@@ -121,7 +121,7 @@ export function TablePicker({
           </Button>
         </span>
 
-        <Button variant="link" disabled={busy} onClick={onReread} title="Pick up a migration">
+        <Button variant="link" disabled={busy} onClick={onReread} title="Read the tables again, to pick up any added since">
           Re-read
         </Button>
       </div>

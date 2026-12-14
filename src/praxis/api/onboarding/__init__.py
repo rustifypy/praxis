@@ -7,7 +7,7 @@ properties of the row; the other two cost a request.
 
 `reachable.py` is here because this is the only thing that asks it. It speaks HTTP itself rather
 than borrowing either service's client, since it is asked about an address that is not on the row
-yet and a service that may not be there — see `docs/adr/0001`.
+yet and a service that may not be there.
 """
 
 from .routes import pipeline, router

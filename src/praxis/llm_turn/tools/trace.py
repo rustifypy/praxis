@@ -14,6 +14,7 @@ concurrent call runs in its own task with its own copy of the context, so `end` 
 own `start` set without any tool threading it through.
 """
 
+import asyncio
 import uuid
 from contextvars import ContextVar
 
@@ -35,6 +36,25 @@ def end(tool: str, ok: bool, **data: object) -> None:
             type="tool_end", data={"tool": tool, "ok": ok, **_kept({"call": _call.get(), **data})}
         )
     )
+
+
+async def ask(approvals: asyncio.Queue, lock: asyncio.Lock, cancel, **data: object) -> str:
+    """Ask the person something mid-step and wait for the click: `yes`, `always` or `no`.
+
+    The third event a tool may author, and the one never stored: what it shows (a script, two
+    columns) is answered once, and the step it allowed records the answer. Folds onto the step
+    whose `start` set the call. Stopping the turn answers no. `lock` keeps it one question at a
+    time, since two steps waiting on one queue would take each other's click.
+    """
+    async with lock:
+        emit(Event(type="approval", data={"call": _call.get(), **_kept(data)}))
+        waiting = asyncio.create_task(approvals.get())
+        stop = asyncio.create_task((cancel or asyncio.Event()).wait())
+        done, _ = await asyncio.wait({waiting, stop}, return_when=asyncio.FIRST_COMPLETED)
+        stop.cancel()
+        choice = waiting.result() if waiting in done else "no"
+        waiting.cancel()
+        return choice
 
 
 def _kept(data: dict) -> dict:

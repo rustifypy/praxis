@@ -62,6 +62,7 @@ the provider is unknown, its package is not installed, or its key is empty, and 
 | `QUERY_TIMEOUT_S` | `60` | Timeout for a query sent through the model store. Must stay under the store's own 120 s |
 | `AGENT_PAGE_ROWS` | `50000` | Rows per request when an Agent `extract` pages through a result. 50,000 is Cube's per-request maximum |
 | `AGENT_MAX_ROWS` | `5000000` | The most rows one `extract` writes. A larger result writes nothing and fails that step |
+| `LOOKUP_MAX_VALUES` | `5000` | The most distinct values a chat carries from one result into the next query's filter, to answer across two warehouses. More is refused, asking for a narrower first query |
 
 ## Location
 

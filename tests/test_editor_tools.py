@@ -140,12 +140,12 @@ async def test_a_proposal_that_breaks_a_cube_is_refused_with_the_reason(ctx):
     assert ctx.staged == {}, "a refused proposal must not enter the overlay"
 
 
-async def test_an_allowed_proposal_is_staged_and_nothing_is_saved(ctx, store):
+async def test_an_allowed_proposal_is_staged_and_nothing_is_deployed(ctx, store):
     described = dumped({**ALBUM, "description": "One album."})
     propose = named(tools.build_editor_tools(ctx), "propose_model_file")
     out = await propose.ainvoke({"path": "cubes/shop/shop_album.yml", "text": described})
 
-    assert "Proposed cubes/shop/shop_album.yml" in out and "nothing is saved" in out
+    assert "Proposed cubes/shop/shop_album.yml" in out and "nothing is deployed" in out
     assert ctx.staged == {"cubes/shop/shop_album.yml": described}
     # The whole point of the change: the ref is exactly as it was.
     assert store.refs["edit"]["cubes/shop/shop_album.yml"] == dumped(ALBUM)

@@ -59,12 +59,15 @@ export function Ask({
   title,
   children,
   confirmLabel,
+  primary = false,
   onCancel,
   onConfirm,
 }: {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  /** For a question whose yes loses nothing, so the button is not drawn as a danger. */
+  primary?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -87,7 +90,7 @@ export function Ask({
         <div className="modal-body">{children}</div>
         <footer>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="danger" autoFocus>
+          <Button type="submit" variant={primary ? "primary" : "danger"} autoFocus>
             {confirmLabel}
           </Button>
         </footer>

@@ -8,6 +8,7 @@ setting that silently stops existing — `revieW: none` must not quietly remove 
 ```yaml
 title: Weekly Sales Digest
 description: Week-over-week sales and revenue movements by region and category.
+ref: main
 ```
 
 ### `title`
@@ -20,10 +21,12 @@ Optional, default empty. One line shown under the title, and given to every Phas
 
 ### `ref`
 
-Optional, default empty: follow the default ref. The ref every Run reads and every prepared
-query is checked against. A Run records it when it begins, so all its Phases read the same ref
-even if this changes mid-Run. If the ref is deleted, the Agent keeps naming it and
-`validate_agent` refuses it until it names another or the line is removed.
+Required. The ref every Run reads and every prepared query is checked against, chosen when the
+Agent is made (the default, unless another is picked) and never changed by moving the default. A
+Run records it when it begins, so all its Phases read the same ref even if this changes mid-Run.
+If the ref is deleted, the Agent keeps naming it: its page says so and offers another, and
+`validate_agent` refuses it until it names one that exists. While the ref exists, a write to
+`agent.yml` that changes `ref:` is refused, from the agent chat and the file editor alike.
 
 There is deliberately no `phases:` list. The folders are the list, and two statements of the
 order would be two things that can disagree.
@@ -46,7 +49,7 @@ scripts: [forecast.py]              # needs the python bundle
 Every Phase is **one model turn**. The model gets the Phase's `CONTEXT.md` as instructions,
 its inputs, its prepared work, and the tools its bundles give it, and it must write every declared
 output. Fixed work that needs no judgement is a [prepared script](#scripts) the Phase's
-`CONTEXT.md` says to run — see [docs/adr/0009](../adr/0009-every-phase-is-a-model-turn.md).
+`CONTEXT.md` says to run — see [every Phase is a model turn](../architecture/agent-engine.md#every-phase-is-a-model-turn).
 
 ### `review`
 

@@ -46,7 +46,7 @@ UNDECORATED_ONLY = frozenset(
 SECRET = re.compile(r"PASS|SECRET|TOKEN|CREDENTIALS|PRIVATE_KEY")
 
 # Every warehouse is a data source in one Cube and one hand-over, read on every compile; past a
-# handful the compose file and the Data page stop being something a person reads at a glance.
+# handful the compose file and the Warehouses page stop being something a person reads at a glance.
 MAX_WAREHOUSES = 8
 
 

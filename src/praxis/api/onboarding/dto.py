@@ -25,6 +25,15 @@ class StageRequest(BaseModel):
     ref: str = ""
 
 
+class Additions(BaseModel):
+    """What to add to a ref's draft from what the warehouse has and the model does not: tables
+    as `schema.table`, columns as `cube.column`, each one `drift.compare` offered."""
+
+    ref: str = ""
+    tables: list[str] = []
+    columns: list[str] = []
+
+
 class TableRow(BaseModel):
     """One table as the picker lists it: how big, what its key is, and what it points at."""
 
@@ -53,6 +62,8 @@ class TableCatalog(BaseModel):
     """
 
     read: bool
+    # When the tables were read, epoch seconds; 0 before the first read.
+    read_at: float = 0
     truncated: bool
     notes: list[str]
     selection: dict

@@ -32,7 +32,7 @@
     "created_at": "<time>",
     "id": "<id>",
     "kind": "question",
-    "ref": "",
+    "ref": "main",
     "title": "Revenue",
     "updated_at": "<time>"
   },
@@ -51,7 +51,8 @@
     },
     "layout_version": null,
     "max_columns": 3,
-    "ref": "",
+    "ref": "main",
+    "ref_gone": false,
     "results": {},
     "run": null,
     "tiles": [],
@@ -61,7 +62,7 @@
   "dashboards: created": {
     "created_at": "<time>",
     "id": "<id>",
-    "ref": "",
+    "ref": "main",
     "title": "Sales",
     "updated_at": "<time>"
   },
@@ -134,6 +135,12 @@
           "CUBEJS_DB_PORT",
           "CUBEJS_DB_USER"
         ],
+        "settings": {
+          "CUBEJS_DB_HOST": "host.docker.internal",
+          "CUBEJS_DB_NAME": "chinook",
+          "CUBEJS_DB_PORT": "5433",
+          "CUBEJS_DB_USER": "praxis"
+        },
         "steps": {},
         "views": []
       }
@@ -194,6 +201,12 @@
           "CUBEJS_DB_PORT",
           "CUBEJS_DB_USER"
         ],
+        "settings": {
+          "CUBEJS_DB_HOST": "host.docker.internal",
+          "CUBEJS_DB_NAME": "chinook",
+          "CUBEJS_DB_PORT": "5433",
+          "CUBEJS_DB_USER": "praxis"
+        },
         "steps": {},
         "views": []
       }
@@ -244,7 +257,9 @@
         ],
         "uses": {
           "agents": [],
-          "boards": 1,
+          "boards": [
+            "Sales"
+          ],
           "chats": 1,
           "editor_chats": 0
         },
@@ -266,7 +281,7 @@
         ],
         "uses": {
           "agents": [],
-          "boards": 0,
+          "boards": [],
           "chats": 0,
           "editor_chats": 0
         },
@@ -609,6 +624,7 @@
   "pipeline: a schema was read": {
     "notes": [],
     "read": true,
+    "read_at": 0.0,
     "schemas": [
       {
         "schema": "public",
@@ -664,6 +680,7 @@
   "pipeline: nothing read yet": {
     "notes": [],
     "read": false,
+    "read_at": 0.0,
     "schemas": [],
     "selection": {},
     "truncated": false
@@ -728,6 +745,12 @@
         "CUBEJS_DB_PORT",
         "CUBEJS_DB_USER"
       ],
+      "settings": {
+        "CUBEJS_DB_HOST": "host.docker.internal",
+        "CUBEJS_DB_NAME": "chinook",
+        "CUBEJS_DB_PORT": "5433",
+        "CUBEJS_DB_USER": "praxis"
+      },
       "steps": {},
       "views": []
     }

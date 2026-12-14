@@ -25,8 +25,8 @@ class NewRef(BaseModel):
     entities: list[str] = []
 
 
-class SaveRef(BaseModel):
-    """Save the ref's draft. `force` saves a model that newly breaks saved queries, and
+class DeployRef(BaseModel):
+    """Deploy the ref's draft. `force` deploys a model that newly breaks saved queries, and
     overrides nothing else."""
 
     model_config = ConfigDict(extra="forbid")

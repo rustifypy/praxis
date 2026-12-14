@@ -17,7 +17,9 @@ import pytest
 from praxis.agents import contract, layout, state
 
 
-def build(root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly", **files) -> Path:
+def build(
+    root: Path, phases: dict[str, str], *, agent_yml: str = "title: Weekly\nref: main", **files
+) -> Path:
     """An agent folder on disk. `phases` maps `NN_name` to its `phase.yml` body; `files` maps any
     other path in the agent to its contents, so a test names only what it is about."""
     agent = root / "weekly"
@@ -373,7 +375,7 @@ def phase_of(dir_name: str, spec: str, prose: str) -> contract.Phase:
 
 def agent_of() -> contract.Agent:
     return contract.Agent(
-        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly"), "Revenue, weekly."
+        "weekly", Path("weekly"), contract.AgentSpec(title="Weekly", ref="main"), "Revenue, weekly."
     )
 
 
@@ -1342,3 +1344,64 @@ async def test_validate_agent_refuses_a_ref_that_no_longer_exists(tmp_path, monk
         "validate_agent"
     ].ainvoke({})
     assert "will not run" in said and "names the ref `gone`" in said
+
+
+async def test_an_agent_made_in_a_chat_is_made_on_the_chats_ref(tmp_path, monkeypatch):
+    """What a chat makes is on the chat's ref — the default is only a fallback for a chat that
+    names none."""
+    from praxis.agents import authoring
+    from praxis.core import refs
+
+    async def default():
+        return "main"
+
+    monkeypatch.setattr(refs, "default", default)
+    context = authoring.AgentContext(root=tmp_path, ref="ex-vat")
+    built = {t.name: t for t in authoring.build_agent_tools(context)}
+
+    said = await built["create_agent"].ainvoke({"name": "weekly", "title": "Weekly"})
+    assert "ref `ex-vat`" in said
+    assert "ref: ex-vat" in (tmp_path / "weekly" / "agent.yml").read_text()
+
+
+async def test_the_agent_chat_cannot_move_its_agent_off_a_ref_that_exists(tmp_path, monkeypatch):
+    """`write_agent_file` asks the same rule as the file editor, failing closed when the store
+    cannot say; and `agent.yml` cannot be deleted to be rewritten naming another ref."""
+    from praxis.agents import authoring
+    from praxis.modelstore.client import StoreError
+
+    exists = {"main": True}
+
+    class Store:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+        async def rev(self, ref):
+            if not exists.get(ref):
+                raise StoreError("unknown ref", status=404)
+            return 1
+
+    async def opening():
+        return Store()
+
+    monkeypatch.setattr(authoring, "open_store", opening)
+    authoring.scaffold(tmp_path, "weekly", "Weekly", "main")
+    context = authoring.AgentContext(root=tmp_path, name="weekly", ref="main")
+    built = {t.name: t for t in authoring.build_agent_tools(context)}
+    agent_yml = tmp_path / "weekly" / "agent.yml"
+
+    said = await built["write_agent_file"].ainvoke(
+        {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
+    )
+    assert "stays on the ref it was made on" in said and "ref: main" in agent_yml.read_text()
+    said = await built["delete_agent_file"].ainvoke({"path": "agent.yml"})
+    assert "never deleted" in said and agent_yml.exists()
+
+    exists["main"] = False
+    said = await built["write_agent_file"].ainvoke(
+        {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
+    )
+    assert said.startswith("Wrote agent.yml") and "ref: finance" in agent_yml.read_text()

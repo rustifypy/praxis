@@ -1,13 +1,13 @@
-"""The editor routes: the refs, a ref's draft, Validate and Save, and the editor chat.
+"""The editor routes: the refs, a ref's draft, Validate and Deploy, and the editor chat.
 
 **Answers 200 for a model the gate or Cube refuses.** A rejection is the answer to the question,
 not a failed request — the editor renders the reasons in one banner, and splitting them across a
 400 and a 200 would make one button read two code paths. Only a bad *request* is a status code:
 a path is not a model file, a delete names nothing, the ref moved under the draft, someone else
-is saving it, or the store is unreachable.
+is deploying it, or the store is unreachable.
 
-There is no diff, merge or commit: a ref is an independent model, edited directly and saved
-whole (docs/adr/0011). The ref routes are not jobs, so they do not wait for one.
+There is no diff, merge or commit: a ref is an independent model, edited directly and deployed
+whole. The ref routes are not jobs, so they do not wait for one.
 """
 
 from dataclasses import asdict
@@ -21,14 +21,14 @@ from ...core import transcript, warehouses
 from ...llm_turn.turn import stream_edit_turn
 from ...modelstore import StoreError, definitions, model_files, served_catalog
 from ...modelstore.client import hidden, open_store
-from ...modelstore.editing import drafts, impact, refs, workspace
+from ...modelstore.editing import drafts, refs, workspace
 from ...modelstore.modelgen import publish
 from ..mcp import controller as mcp_controller
 from ..support import state
 from ..support.stream import turn_stream
 from . import controller
 from .controller import STATUS
-from .dto import Draft, FileBody, Message, NewRef, Question, SaveRef
+from .dto import DeployRef, Draft, FileBody, Message, NewRef, Question
 
 router = APIRouter(prefix="/api/ide")
 
@@ -39,7 +39,7 @@ async def served_model(ref: str = "") -> dict:
     `''` is the default ref.
 
     Takes a ref because one Cube compiles every ref independently, so this is answerable for any
-    ref and not only the default. It is how someone checks that the view they just saved exposes
+    ref and not only the default. It is how someone checks that the view they just deployed exposes
     the members they meant.
 
     Which file defines each entity is read from the store rather than assumed from
@@ -125,7 +125,7 @@ async def summary(request: Request, refresh: bool = False) -> dict:
     """One line per entity, for the chat page: the example questions and the header's link.
 
     The same object `GET /api/model` returns in full — cut down because a transcript needs the
-    shape of the model and the data page needs every member of it."""
+    shape of the model and the model editor needs every member of it."""
     cube = await state.cube(request.app)
     catalog = await cube.catalog(refresh=refresh)
     return {
@@ -174,7 +174,7 @@ async def list_refs() -> dict:
                 # Which warehouses it holds, and files outside every warehouse's folders.
                 "warehouses": sorted(definitions.warehouses_in(paths)),
                 "stray": definitions.stray(paths, rows),
-                "uses": await controller.uses(ref.name, is_default=ref.name == default),
+                "uses": await controller.uses(ref.name),
             }
         )
     out.sort(key=lambda r: (not r["default"], r["name"]))
@@ -190,7 +190,7 @@ async def list_refs() -> dict:
 async def create_ref(body: NewRef) -> dict:
     """A new ref, copied from another (`from`, `''` being the default) by `selection`.
 
-    One save with `if_rev=0`: the store creates the ref holding exactly the selected files,
+    One deploy with `if_rev=0`: the store creates the ref holding exactly the selected files,
     already compiled on a check ref, so it never serves anything else first. A 409 means the
     name was taken in the meantime, and nothing is deleted. Nothing binds a new ref, so there is
     no impact to check.
@@ -218,7 +218,7 @@ async def create_ref(body: NewRef) -> dict:
         # A draft left by a ref of this name that was deleted elsewhere must not be read as this
         # one's.
         drafts.drop(body.name)
-        landed = await refs.save(store, body.name, files, if_rev=0)
+        landed = await refs.deploy(store, body.name, files, if_rev=0)
         if not landed.ok:
             raise HTTPException(409 if landed.kind == "changed" else 400, landed.reason)
         try:
@@ -234,36 +234,27 @@ async def create_ref(body: NewRef) -> dict:
 
 
 @router.post("/refs/{ref}/default")
-async def make_default(ref: str, request: Request, force: bool = False) -> dict:
-    """Move the default pointer to this ref. Nothing is rewritten: every consumer stores `''`
-    for the default and resolves it when it binds, so all of them move at once.
-
-    Without `force`, answers the impact first: the saved queries on the default, checked against
-    this ref's model, and only those it newly breaks compared with the current default's. With
-    nothing broken, or with `force` (**Make default anyway**), it moves.
+async def make_default(ref: str, request: Request) -> dict:
+    """Move the default pointer to this ref: what a new chat, board or Agent starts on, and what
+    an MCP connection or a build naming no ref uses. Nothing already made moves, since each was
+    pinned to its ref when it was made. Refused for a ref that does not compile, which could
+    serve nothing.
     """
     controller.named(ref)
     async with controller.store() as store:
         current = await store.resolve("")
         await store.rev(ref)
         if ref == current:
-            return {"moved": False, "default": current, "impact": None}
+            return {"moved": False, "default": current}
         try:
-            after = await store.catalog(ref, refresh=True)
+            await store.catalog(ref, refresh=True)
         except StoreError as exc:
             raise HTTPException(
                 409, f"{ref!r} does not compile, so it cannot serve: {exc}"
             ) from None
-        try:
-            before = await store.catalog(current, refresh=True)
-        except StoreError:
-            before = None
-    report = impact.check(after, await controller.saved_queries(), before)
-    if not report.ok and not force:
-        return {"moved": False, "default": current, "impact": asdict(report)}
     await ref_rows.set_default(ref)
     state.reloaded(request.app)
-    return {"moved": True, "default": ref, "impact": asdict(report)}
+    return {"moved": True, "default": ref}
 
 
 @router.delete("/refs/{ref}")
@@ -271,9 +262,10 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
     """Without `confirm`, what uses the ref; with it, delete it.
 
     Refused for the default ("make another ref the default first"), for `main`, which the store
-    never deletes, and while a build is writing it. Under the ref's lock: chats on it move to the
-    default and its row goes (one transaction), then its editor chats -- a turn still streaming
-    is stopped first -- and the store ref and its draft.
+    never deletes, and while a build is writing it. A warning and not a refusal for what was made
+    on it: its chats, boards and Agents keep naming it and ask for another ref when next opened.
+    Under the ref's lock: its row goes, then its editor chats -- a turn still streaming is
+    stopped first -- and the store ref and its draft.
     """
     controller.named(ref)
     runner = request.app.state.jobs
@@ -290,7 +282,7 @@ async def delete_ref(ref: str, request: Request, confirm: bool = False) -> dict:
             )
         if runner.busy and runner.job and runner.job.ref == ref:
             raise HTTPException(409, f"a build is writing {ref!r}; wait for it to finish")
-        found = await controller.uses(ref, is_default=False)
+        found = await controller.uses(ref)
         if not confirm:
             return {"ref": ref, "deleted": False, "uses": found}
         async with refs.held(ref):
@@ -361,29 +353,29 @@ async def rejected(ref: str) -> dict:
     }
 
 
-@router.post("/refs/{ref}/save")
-async def save_ref(ref: str, body: SaveRef, request: Request) -> dict:
-    """Save the ref's draft: `stage`, a compile on a check ref, the impact on the saved queries
-    bound to this ref, then the whole draft in one store request. This is the deploy.
+@router.post("/refs/{ref}/deploy")
+async def deploy_ref(ref: str, body: DeployRef, request: Request) -> dict:
+    """Deploy the ref's draft: `stage`, a compile on a check ref, the impact on the saved queries
+    bound to this ref, then the whole draft in one store request, served from the next query.
 
     200 with `ok: false` when Cube refuses the model or it newly breaks saved queries (`force`
-    is **Save anyway**). 409 when the ref moved under the draft or someone else is saving it.
+    is **Deploy anyway**). 409 when the ref moved under the draft or someone else is deploying it.
     """
     controller.named(ref)
     async with controller.store() as store:
-        verdict = await workspace.save(
-            store, ref, saved=await controller.saved_for(store, ref), force=body.force
+        verdict = await workspace.deploy(
+            store, ref, saved=await controller.saved_for(ref), force=body.force
         )
     if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)
-    if verdict.saved:
+    if verdict.deployed:
         state.reloaded(request.app)
     return {
         "ref": ref,
         "ok": verdict.ok,
         "kind": verdict.kind,
         "reason": verdict.reason,
-        "saved": verdict.saved,
+        "deployed": verdict.deployed,
         "rev": verdict.rev,
         "errors": verdict.errors,
         "warnings": verdict.warnings,
@@ -403,7 +395,7 @@ async def list_files(ref: str) -> dict:
 
     Reads the ref into its draft if it has never been opened here. `dirty` and `deleted` are the
     draft against its origin, computed on this side rather than in the browser. `stale` is a
-    dirty draft whose ref has moved since it was read, which Save will refuse.
+    dirty draft whose ref has moved since it was read, which Deploy will refuse.
     """
     controller.named(ref)
     async with controller.store() as store:
@@ -424,7 +416,9 @@ async def list_files(ref: str) -> dict:
 
 @router.get("/files/{path:path}")
 async def read_file(path: str, ref: str) -> dict:
-    """One model file as the draft holds it — including edits not yet saved."""
+    """One model file as the draft holds it — including edits not yet deployed — and as its
+    origin holds it, which is what the editor shows the edits against. `origin` is null for a
+    file the draft added."""
     controller.named(ref)
     relative, refused = workspace.resolve(path)
     if not relative:
@@ -434,15 +428,20 @@ async def read_file(path: str, ref: str) -> dict:
     text = drafts.read(ref, relative)
     if text is None:
         raise HTTPException(404, f"no model file at {relative!r} on {ref!r}")
-    return {"path": relative, "ref": ref, "text": text}
+    return {
+        "path": relative,
+        "ref": ref,
+        "text": text,
+        "origin": drafts.read(ref, relative, origin=True),
+    }
 
 
 @router.put("/files/{path:path}")
 async def save_file(path: str, body: FileBody) -> dict:
     """Write one file into the ref's draft. Reaches no deployment and compiles nothing.
 
-    Refused on a path Cube would ignore — the rule a save enforces, run here so a file that could
-    never land cannot be typed into a draft either. 409 while the ref is being saved.
+    Refused on a path Cube would ignore — the rule a deploy enforces, run here so a file that could
+    never land cannot be typed into a draft either. 409 while the ref is being deployed.
     """
     controller.named(body.ref)
     relative, refused = workspace.resolve(path)
@@ -489,7 +488,7 @@ async def discard_draft(body: Draft) -> dict:
 @router.post("/check")
 async def check_changes(body: Draft) -> dict:
     """The editor's Validate: would Cube accept this draft, and what would it newly break?
-    Nothing is saved and no check ref is left behind.
+    Nothing is deployed and no check ref is left behind.
 
     **Answers 200 for a model the gate or Cube refuses**, and for one that breaks saved queries:
     that is the answer to the question. A clean draft validates the ref as it is stored.
@@ -497,7 +496,7 @@ async def check_changes(body: Draft) -> dict:
     controller.named(body.ref)
     async with controller.store() as store:
         verdict = await workspace.validate(
-            store, body.ref, saved=await controller.saved_for(store, body.ref)
+            store, body.ref, saved=await controller.saved_for(body.ref)
         )
     if verdict.kind and verdict.kind not in ("rejected", "broken"):
         raise HTTPException(STATUS[verdict.kind], verdict.reason)

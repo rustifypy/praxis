@@ -23,7 +23,7 @@ PhaseStatus = Literal["pending", "running", "done", "failed", "stale"]
 RunStatus = Literal["running", "paused", "done", "failed"]
 # Why a paused Run is paused, and a **Gate** is the only answer that can be written down. An
 # approval pause is a queue inside a running Phase: nothing here can record it, and a restart
-# while a script waits fails that Phase rather than resuming it — `docs/adr/0006`. So "approval"
+# while a script waits fails that Phase rather than resuming it. So "approval"
 # is deliberately absent, because a state this file can never hold would be a lie to every reader
 # of it. A waiting approval is known from the live event stream and nowhere else.
 Waiting = Literal["", "gate"]
@@ -54,7 +54,7 @@ class RunState(BaseModel):
     started_at: float = 0.0
     ended_at: float = 0.0
     error: str = ""
-    # The ref from `agent.yml` when it began; blank follows the default.
+    # The ref from `agent.yml` when it began.
     ref: str = ""
     phases: list[PhaseState] = []
 

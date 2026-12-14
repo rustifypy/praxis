@@ -69,11 +69,11 @@ replace what is served. If Cube refuses, the message says what failed and *nothi
 
 | Word | Means | Example |
 |---|---|---|
-| **Cube** | One business thing, from one table | `fact_daily_sales` |
+| **Cube** | One business thing, from one table | `retail_fact_daily_sales` |
 | **Measure** | A number you can add up or count | `total_revenue` |
 | **Dimension** | A value you group or filter by | `region`, `sale_date` |
 | **Join** | How two cubes relate | a sale belongs to a store |
-| **View** | A joined surface the agent asks questions against | `daily_sales` = sales + stores + items |
+| **View** | A joined surface the agent asks questions against | `retail_daily_sales` = sales + stores + items |
 | **Folder** | A group of members inside a view | "Store", "Money" |
 | **Segment** | A named, reusable filter | `orders.paid_only` |
 

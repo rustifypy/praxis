@@ -29,7 +29,7 @@ TIERS: dict[str, int] = {
     # 2 — everything the LLM touches: prompts, the toolsets, one turn.
     "llm_turn": 2,
     # 3 — an Agent, and one Run of it. Above `llm_turn` because running a model Phase *is*
-    # `run_turn`, which is why no tool can start a Run — see `docs/adr/0007`.
+    # `run_turn`, which is why no tool can start a Run.
     "agents": 3,
     # 4 — HTTP. May reach anything; nothing may reach it.
     "api": 4,

@@ -3,8 +3,9 @@ import type { ReactNode } from "react";
 import { type Theme, useTheme } from "../theme";
 
 /**
- * The mode switch, the only thing on screen in every mode. MCP is the page handing these tools to
- * clients that are not this app.
+ * The mode switch, the only thing on screen in every mode. The top is the work someone does with
+ * their data; Setup, at the foot, is everything about connecting and shaping it — warehouses, the
+ * model, access for other clients, the deployment — and is visited when something changes.
  */
 
 const CHAT = (
@@ -13,11 +14,11 @@ const CHAT = (
   </svg>
 );
 
-const DATA = (
+const SETUP = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <ellipse cx="12" cy="6" rx="7.2" ry="2.9" />
-    <path d="M4.8 6v11.8c0 1.6 3.2 2.9 7.2 2.9s7.2-1.3 7.2-2.9V6" />
-    <path d="M4.8 11.9c0 1.6 3.2 2.9 7.2 2.9s7.2-1.3 7.2-2.9" />
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <circle cx="16" cy="7" r="2.2" />
+    <circle cx="10" cy="17" r="2.2" />
   </svg>
 );
 
@@ -30,21 +31,13 @@ const BOARD = (
   </svg>
 );
 
-export type Mode = "chat" | "dashboards" | "data" | "agents" | "mcp";
+export type Mode = "chat" | "dashboards" | "agents" | "setup";
 
 const AGENTS = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3.4" y="3.6" width="17.2" height="4.6" rx="1.5" />
     <rect x="3.4" y="12.2" width="17.2" height="4.6" rx="1.5" />
     <path d="M7.5 8.2v4M7.5 16.8v3.6" />
-  </svg>
-);
-
-const MCP_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 2.8v5.4M15 2.8v5.4" />
-    <path d="M6.4 8.2h11.2v3a5.6 5.6 0 0 1-5.6 5.6 5.6 5.6 0 0 1-5.6-5.6Z" />
-    <path d="M12 16.8v4.4" />
   </svg>
 );
 
@@ -83,11 +76,12 @@ const THEMES: Record<Theme, { icon: ReactNode; label: string; next: Theme }> = {
 
 export function Rail({
   view,
-  jobRunning,
+  attention,
   onSelect,
 }: {
   view: Mode;
-  jobRunning: boolean;
+  /** Why Setup wants a visit — a job running, a change to apply — or "" when nothing does. */
+  attention: string;
   onSelect: (view: Mode) => void;
 }) {
   const [theme, setTheme] = useTheme();
@@ -121,18 +115,6 @@ export function Rail({
       </button>
 
       <button
-        className={`rail-tab ${view === "data" ? "active" : ""}`}
-        onClick={() => onSelect("data")}
-        title="Data"
-        aria-label="Data"
-        aria-current={view === "data"}
-      >
-        {DATA}
-        {jobRunning && <span className="rail-badge" aria-label="a job is running" />}
-        <span className="rail-label">Data</span>
-      </button>
-
-      <button
         className={`rail-tab ${view === "agents" ? "active" : ""}`}
         onClick={() => onSelect("agents")}
         title="Agents"
@@ -144,18 +126,19 @@ export function Rail({
       </button>
 
       <button
-        className={`rail-tab ${view === "mcp" ? "active" : ""}`}
-        onClick={() => onSelect("mcp")}
-        title="MCP"
-        aria-label="MCP"
-        aria-current={view === "mcp"}
+        className={`rail-tab rail-setup ${view === "setup" ? "active" : ""}`}
+        onClick={() => onSelect("setup")}
+        title={attention ? `Setup: ${attention}` : "Setup"}
+        aria-label={attention ? `Setup, ${attention}` : "Setup"}
+        aria-current={view === "setup"}
       >
-        {MCP_ICON}
-        <span className="rail-label">MCP</span>
+        {SETUP}
+        {attention && <span className="rail-badge" />}
+        <span className="rail-label">Setup</span>
       </button>
 
       <button
-        className="rail-tab rail-theme"
+        className="rail-tab"
         onClick={() => setTheme(face.next)}
         title={`Theme: ${face.label.toLowerCase()}${theme === "auto" ? ", following the system" : ""}. Switch to ${THEMES[face.next].label.toLowerCase()}.`}
         aria-label={`Theme: ${face.label}`}

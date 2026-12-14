@@ -12,7 +12,7 @@ class NewChat(BaseModel):
     """A chat starts with a placeholder title; the first question replaces it."""
 
     title: str = "New chat"
-    # The ref every question in it is asked of, fixed now; `''` follows the default.
+    # The ref every question in it is asked of; `''` is the default as it is now, stored by name.
     ref: str = ""
 
 

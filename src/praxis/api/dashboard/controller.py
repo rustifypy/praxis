@@ -173,8 +173,10 @@ def _outcome(tile: Tile, checked: gate.GateResult) -> TileOutcome:
     )
 
 
-async def read(dashboard_id: str, cube: Bound) -> dict | None:
-    # None when there is no such board — which status code that is belongs to the route.
+async def read(dashboard_id: str, cube: Bound | None) -> dict | None:
+    # None when there is no such board — which status code that is belongs to the route. No
+    # `cube` is a board whose ref was deleted: it still opens, with its last rows, so someone
+    # can see what it was and choose another ref for it.
     board = await boards.get(dashboard_id)
     if board is None:
         return None
@@ -249,7 +251,12 @@ async def read(dashboard_id: str, cube: Bound) -> dict | None:
             }
         ),
         "results": results,
-        "checks": await checks(dashboard_id, cube),
+        "ref_gone": cube is None,
+        "checks": (
+            await checks(dashboard_id, cube)
+            if cube is not None
+            else {"available": False, "reason": f"{board.ref!r} was deleted", "broken": []}
+        ),
     }
 
 

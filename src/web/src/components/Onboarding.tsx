@@ -13,7 +13,7 @@ import { Icon } from "./Icon";
  * First-run setup: a warehouse, one deployment at a time (so a failure names its deployment),
  * then the warehouse's model. The step is read from the row, never local state, so a reload resumes it.
  */
-export function Setup({
+export function Onboarding({
   source,
   job,
   onJob,

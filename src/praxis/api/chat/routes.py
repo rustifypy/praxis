@@ -73,13 +73,20 @@ async def send_message(chat_id: str, body: Question, request: Request) -> Stream
     ready = await controller.prepare(request.app, chat_id, body.question, body.files)
     if ready is None:
         raise HTTPException(404, "no such chat")
-    cube, attached, approvals = ready
+    cube, attached, approvals, ask_scripts = ready
 
     return turn_stream(
         request,
         chat_id,
         lambda cancel: stream_turn(
-            chat_id, body.question, request.app.state.saver, cube, cancel, attached, approvals
+            chat_id,
+            body.question,
+            request.app.state.saver,
+            cube,
+            cancel,
+            attached,
+            approvals,
+            ask_scripts,
         ),
     )
 

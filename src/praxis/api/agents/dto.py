@@ -12,6 +12,12 @@ class NewAgent(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
+    # Blank is the default as it is now, written into agent.yml by name.
+    ref: str = ""
+
+
+class AgentRef(BaseModel):
+    ref: str = Field(min_length=1)
 
 
 class FileBody(BaseModel):

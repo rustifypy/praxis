@@ -17,7 +17,7 @@ Find the words you see, then read the fix.
 | `pick the kind of database this is` | No warehouse type chosen | Choose one |
 | `still needs a host, a database, …` | A required setting is blank | Fill it in — see [Warehouses](deployment.md#warehouses) |
 | `'X' is not a connection setting` | A setting without the `CUBEJS_DB_`/`CUBEJS_AWS_` prefix | Use the warehouse's Cube setting name |
-| `no database is connected yet` | Downloading a compose file before connecting | Connect first |
+| `no warehouse has been added yet` | Downloading a compose file before adding a warehouse | Add one first |
 | `no matching manifest` at `docker compose up` | Cube Store image for the wrong CPU architecture | Add or remove the `-arm64v8` suffix on the `cubestore` image line |
 | `nothing listening on …` | The container is not running, or the port is different | `docker compose ps`; check the address |
 | `no response from … in Ns` | Firewall, or the service is hung | `docker compose logs` |
@@ -28,13 +28,13 @@ Find the words you see, then read the fix.
 | `the model store has nothing saved to main yet` | Normal before the first model is built | Run the four build steps |
 | `this sandbox speaks contract … and the portal expects 1` | Sandbox image does not match the portal | Re-run it from a freshly downloaded file |
 
-A wrong **warehouse password** passes both address checks. **Test connection** on the Data page
-finds it: *warehouse 'retail' refused the connection: …*. Fix it with **Edit the warehouse**, then
-download the semantic compose file again and re-run it.
+A wrong **warehouse password** passes both address checks. **Test connection** on the warehouse's
+page finds it: *warehouse 'retail' refused the connection: …*. Fix the password in the semantic
+compose file (praxis keeps none), then `docker compose up -d` beside it.
 
 *warehouse 'retail' is not in the running deployment yet* means Cube was started from a file
-rendered before the warehouse was added. Download the semantic compose file again and
-`docker compose up -d`.
+rendered before the warehouse was added. **Setup → Warehouses → Apply the change…** lists the
+lines to add; then `docker compose up -d`.
 
 A database on the same machine as Docker is `host.docker.internal`, not `localhost`.
 
@@ -43,14 +43,14 @@ A database on the same machine as Docker is `host.docker.internal`, not `localho
 | You see | Cause | Fix |
 |---|---|---|
 | `a job is already running` (409) | Only one build step runs at a time, across the whole machine | Wait for it, or cancel it |
-| `schema '…' has not been read` | Building cubes before reading tables | Run **Read tables** first |
+| `schema '…' has not been read` | Building cubes before reading tables | Run **Read the database** first |
 | Cube reports zero cubes | A stray `.yml` outside `cubes/`/`views/` — Cube compiles every YAML under the model | The editor refuses such paths; remove any added by hand |
 | `ambiguous column` once a join is involved | A multi-column `sql:` expression without `{CUBE}.` | Qualify each column with `{CUBE}.` |
-| A save offered as **Save anyway** because it would break dashboard tiles | The change removes or renames members a saved tile uses | Fix the tiles, or save anyway |
-| `… changed since you opened it` (409) | Someone saved the ref, or a build rewrote it, after the draft was opened | Your edit is kept: copy what you need, **Discard**, and re-apply it |
-| `… is busy` (409) | Another save of the same ref is in progress | Try again in a moment |
-| `ref '…' does not exist` (410) | The ref was deleted, or the default pointed at a ref the store no longer has | Pick another ref; the default falls back to `main` |
-| `the model store … answered 405` | The store image does not match the portal's pin | Move `MODELSTORE_IMAGE`, download the file again, `docker compose up -d` |
+| A deploy offered as **Deploy anyway** because it would break dashboard tiles | The change removes or renames members a saved tile uses | Fix the tiles, or **Deploy anyway** |
+| `… changed since you opened it` (409) | Someone deployed the ref, or a build rewrote it, after the draft was opened | Your edit is kept: copy what you need, **Discard**, and re-apply it |
+| `… is busy` (409) | Another deploy of the same ref is in progress | Try again in a moment |
+| `the ref '…' does not exist; it was deleted` (410) | The ref was deleted | Choose another ref where the chat, dashboard or Agent offers one |
+| `the model store is older than this praxis` | The store image does not match the portal's pin | Move `MODELSTORE_IMAGE`, download the file again, `docker compose up -d` |
 
 ## Asking questions
 
