@@ -377,7 +377,7 @@ def _flagged(landed: refs.Landed) -> list[str]:
     # the grounding needs fixing, not a reason the model may not change.
     if landed.flagged is None or landed.flagged.ok:
         return []
-    return landed.flagged.as_message().splitlines()[1:]
+    return [line.removeprefix("- ") for line in landed.flagged.as_message().splitlines()[1:]]
 
 
 def _unreachable(exc: StoreError) -> str:
