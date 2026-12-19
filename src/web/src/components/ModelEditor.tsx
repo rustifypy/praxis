@@ -11,7 +11,7 @@ import { Ask } from "./Confirm";
 import { Empty } from "./Empty";
 import { Icon } from "./Icon";
 import { EditorChat } from "./EditorChat";
-import { FileTree } from "./FileTree";
+import { FileTree, newGrounding, type GroundingKind } from "./FileTree";
 import { Info } from "./Info";
 import { Kit } from "./Kit";
 import { Problems } from "./Problems";
@@ -266,6 +266,19 @@ export function ModelEditor({
     const path = `views/${warehouse}/${name}.yml`;
     // `saved: ""` means the file is not in the draft yet, so it reads as unsaved at once.
     setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newView(name), origin: null } }));
+    unlock(path);
+    focus(path);
+    setReviewing(null);
+  };
+
+  const createGrounding = (kind: GroundingKind) => {
+    const stem = kind === "certified_queries" ? "new-query" : `new-${kind.slice(0, -1)}`;
+    let name = stem;
+    for (let n = 2; files.includes(`grounding/${kind}/${name}.md`) || buffer[`grounding/${kind}/${name}.md`]; n += 1) {
+      name = `${stem}${n}`;
+    }
+    const path = `grounding/${kind}/${name}.md`;
+    setBuffer((prev) => ({ ...prev, [path]: { saved: "", text: newGrounding(kind, name), origin: null } }));
     unlock(path);
     focus(path);
     setReviewing(null);
@@ -544,6 +557,7 @@ export function ModelEditor({
                   onOpen={open}
                   warehouses={warehouses}
                   onNew={create}
+                  onNewGrounding={createGrounding}
                   editable={editable}
                 />
               </div>

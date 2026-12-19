@@ -106,8 +106,8 @@ def build_editor_tools(ctx: EditContext) -> list:
 
     @tool
     async def read_model_file(path: str) -> str:
-        """Read one model file, such as `cubes/<key>/<key>_<name>.yml` or
-        `views/<key>/<key>_<name>.yml`.
+        """Read one model file, such as `cubes/<key>/<key>_<name>.yml`,
+        `views/<key>/<key>_<name>.yml` or `grounding/<kind>/<name>.md`.
 
         This is the file as it stands *including changes not yet deployed* — your own proposals this
         turn, and anything the user has edited in the draft. Read before you propose: a proposal
@@ -142,8 +142,9 @@ def build_editor_tools(ctx: EditContext) -> list:
         `description`, `title`, `meta` and `format` on what exists — you may not rename or remove
         anything a cube already has, or change its `sql`, `type` or `sql_table`. Views are yours
         to rewrite. Each file holds one entity named `<key>_<name>`, at
-        `cubes/<key>/<name>.yml` or `views/<key>/<name>.yml`. A rejection comes back with the
-        reason; fix it and call again.
+        `cubes/<key>/<name>.yml` or `views/<key>/<name>.yml`. Grounding is markdown at
+        `grounding/<rules|skills|certified_queries>/<name>.md`, freely rewritable. A rejection
+        comes back with the reason; fix it and call again.
         """
         start("propose_model_file", f"Proposing {path}")
         relative, refused = workspace.resolve(path)
@@ -230,6 +231,11 @@ def build_editor_tools(ctx: EditContext) -> list:
                 verdict.broken.as_message()
                 or f"No saved query breaks — {verdict.broken.checked} checked."
             )
+        # Grounding's problems and certified queries the model cannot answer arrive here, and
+        # never block a deploy — so this is the only place the agent learns of them.
+        if verdict.warnings:
+            lines.append("Warnings:")
+            lines += [f"- {warning}" for warning in verdict.warnings]
         return "\n".join(lines)
 
     return [

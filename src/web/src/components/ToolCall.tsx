@@ -74,7 +74,9 @@ export function ToolCall({
     summary =
       `${end?.rows_total ?? 0} rows · ${duration(end?.duration_ms ?? ms)}` +
       (end?.lookup ? ` · ${end.note}` : "");
-  else if (tool === "search_model") summary = `${end?.hits ?? 0} matches`;
+  // The note names any certified query offered beside the matches.
+  else if (tool === "search_model")
+    summary = `${end?.hits ?? 0} matches` + (end?.note ? ` · ${end.note}` : "");
   else if (end?.note) summary = end.note;
   else summary = duration(ms);
 

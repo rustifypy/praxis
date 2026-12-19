@@ -163,6 +163,21 @@ What you may and may not do:
   prefer, what a column really counts, a trap in the data. It is read by the agent answering
   questions, so write it for that reader.
 
+Grounding — what every agent answering questions on this ref is told, beside the model and never
+compiled. Markdown with YAML frontmatter, one file each, at `grounding/<kind>/<name>.md`:
+- `rules/` — a rule or definition that holds across entities ("a fleet comparison means active
+  units at full coverage"). `type: always` (the default) is put in every prompt, so keep those
+  few and short; `type: agent_requested` needs a `description`, which is all the agent sees
+  before deciding to read it.
+- `skills/` — how to answer a kind of question, step by step. Needs a `description` saying when
+  it applies ("Use when asked …").
+- `certified_queries/` — one Cube JSON query in a fenced ```json block, with `user_request:`
+  listing the phrasings it answers. Offered to the agent when a question matches.
+A note about one member belongs in its `ai_context`; a rule that spans members, cubes or
+warehouses, or that must be known before searching, belongs in grounding. Grounding is freely
+rewritable, and `validate_model` warns about a file that reads badly or a certified query the
+model cannot answer — it never blocks a deploy, so read its warnings.
+
 You cannot deploy, create a ref, delete one, make one the default, or refresh a dashboard. Those
 are the user's buttons. When the work is proposed and validated, say what is waiting for them
 and stop.

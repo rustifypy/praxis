@@ -190,7 +190,7 @@ async def test_load_grounding_returns_the_body(held, events):
     assert events[-1]["data"] | {"call": ""} == {
         "tool": "load_grounding",
         "ok": True,
-        "note": "rule period-comparison",
+        "note": "rule",
         "call": "",
     }
 

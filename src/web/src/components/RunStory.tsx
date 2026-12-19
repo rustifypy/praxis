@@ -654,6 +654,11 @@ function describe(step: Extract<StepData, { kind: "tool" }>): string {
       return step.ok ? `Wrote ${step.label}` : `Could not write ${step.label}`;
     case "explain_last_query":
       return "Read the SQL behind the last query";
+    case "load_grounding": {
+      const name = step.label.replace(/^Reading /, "");
+      if (running) return `Reading ${name}…`;
+      return step.ok ? `Read the ${step.note || "grounding"} ${name}` : `Asked for ${name}, which the model does not have`;
+    }
     case "run_script":
       if (running) return `Running ${step.label}…`;
       return step.ok ? `Ran ${step.label}` : `${step.label} failed`;

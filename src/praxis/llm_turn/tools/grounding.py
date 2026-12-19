@@ -19,14 +19,14 @@ def build_grounding_tools(session: Session) -> list:
     def load_grounding(name: str) -> str:
         """Read a rule or skill from this model's grounding by its name, as listed under
         'Rules and skills to read when they fit'. Read one before planning an answer it fits."""
-        start("load_grounding", name)
+        start("load_grounding", f"Reading {name}")
         found = session.grounding.find(name)
         if found is None:
             names = ", ".join(f"`{a.name}`" for a in session.grounding.on_request) or "none"
             end("load_grounding", False, errors=[f"no rule or skill named {name!r}"])
             return f"No rule or skill is named {name!r}. These can be read: {names}."
         kind = "rule" if found.kind == "rules" else "skill"
-        end("load_grounding", True, note=f"{kind} {found.name}")
+        end("load_grounding", True, note=kind)
         return f"# {kind}: {found.name}\n\n{found.body}"
 
     return [load_grounding]
