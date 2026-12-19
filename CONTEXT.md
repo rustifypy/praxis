@@ -151,6 +151,29 @@ A model file the editor agent wants written, waiting for a person to accept it. 
 **Ref** — the agent deploys nothing.
 _Avoid_: edit, change — both imply it has happened
 
+**Grounding**:
+What a **Ref** tells every agent answering questions about it, beside its model under
+`grounding/` and never compiled: **Rules**, **Skills** and **Certified queries**. Deployed with
+the ref, whole, and in force from the next turn. It warns and never refuses: no grounding file
+stops a **Deploy**.
+_Avoid_: guidance — that is a **Phase**'s; context, knowledge, instructions, prompt
+
+**Rule**:
+A statement about reading the data that holds across members, cubes or warehouses. `always`
+puts it in every prompt; `agent_requested` lists it by its description, read when it fits. A
+note about one member is that member's `ai_context`, not a rule.
+_Avoid_: policy, guideline; a **Gate** — that is a pause between Phases
+
+**Skill**:
+How to answer a kind of question, listed by when it applies and read when it fits.
+_Avoid_: playbook, recipe, tool — a tool is something an agent calls
+
+**Certified query**:
+A Cube query someone checked, with the phrasings it answers, offered beside `search_model`'s
+answer when a question matches. A model that can no longer answer it is a warning at
+**Validate** and **Deploy**.
+_Avoid_: saved query — that is a dashboard tile's; template, example
+
 ### Agents
 
 An AI agent for work someone repeats: a sequential pipeline, defined by a folder rather than by

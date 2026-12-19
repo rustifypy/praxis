@@ -99,6 +99,7 @@ nav:
           - Run an Agent: user-guide/running-agents.md
       - Looking after it:
           - Change the model: user-guide/editing-the-model.md
+          - Ground the agents: user-guide/grounding.md
           - Give tools to other agents: user-guide/mcp.md
   - Agent authoring:
       - agents/index.md
