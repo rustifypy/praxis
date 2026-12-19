@@ -31,7 +31,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 
-from .. import definitions
+from .. import definitions, grounding
 from ..client import ModelStore, RefBusy, StoreError, throwaway
 from . import impact
 
@@ -264,4 +264,7 @@ def select(
         out = dict(files)
     if not out:
         return {}, "the ref it would copy holds no model files"
-    return out, ""
+    # Grounding is the ref's, not a warehouse's, so a selection carries all of it: a rule may
+    # name members of any warehouse, and one left behind is a rule nobody knows is gone.
+    held = {path: text for path, text in files.items() if path.startswith(f"{grounding.ROOT}/")}
+    return {**out, **held}, ""

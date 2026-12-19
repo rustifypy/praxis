@@ -33,9 +33,10 @@ from ..core.events import Event
 from ..core.filelock import try_lock
 from ..core.llm import build_model
 from ..llm_turn.middleware import AuditLog
-from ..llm_turn.prompts import keys_in, warehouses_section
+from ..llm_turn.prompts import grounding_section, keys_in, warehouses_section
 from ..llm_turn.session import Session
 from ..llm_turn.turn import Sink, run_turn
+from ..modelstore import grounding
 from ..modelstore.client import open_store
 from ..sandbox import SandboxError, open_sandbox
 from ..sandbox import profile as profiles
@@ -465,8 +466,11 @@ async def _model_phase(
             cancel=cancel,
             approvals=approvals,
         )
-        instructions = prompt.build(agent, phase, material) + await warehouses_section(
-            keys_in(session.catalog), "phase"
+        session.grounding = await grounding.load(store, bound.ref)
+        instructions = (
+            prompt.build(agent, phase, material)
+            + await warehouses_section(keys_in(session.catalog), "phase")
+            + grounding_section(session.grounding)
         )
 
         async def build(_turn_id: str):

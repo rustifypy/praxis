@@ -30,6 +30,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 
 from ...core import warehouses
+from .. import grounding
 from ..client import ModelStore, RefBusy, StoreError, hidden
 from . import drafts, edits, impact, refs
 
@@ -113,6 +114,10 @@ def resolve(path: str) -> tuple[str, str]:
     ):
         return "", "a model file lives inside the model, so its path cannot leave it"
 
+    if cleaned.startswith(f"{grounding.ROOT}/"):
+        # Markdown Cube never reads, beside the model it describes: its own shape, its own rule.
+        why = grounding.path_rule(cleaned)
+        return ("", why) if why else (cleaned, "")
     if len(parts) > 3 or not any(
         cleaned.startswith(head) and cleaned.endswith(tail) for head, tail in ALLOWED
     ):
@@ -120,8 +125,9 @@ def resolve(path: str) -> tuple[str, str]:
         # so a stray one elsewhere is not inert — verified live, a single misplaced file took a
         # 13-cube model to zero with `Unexpected YAML key: name`.
         return "", (
-            "a model file is cubes/<key>/<name>.yml or views/<key>/<name>.yml — Cube ignores "
-            "anything else in the model, so writing it would be a silent no-op"
+            "a model file is cubes/<key>/<name>.yml or views/<key>/<name>.yml, or grounding "
+            f"under {grounding.ROOT}/ — Cube ignores anything else in the model, so writing it "
+            "would be a silent no-op"
         )
     return cleaned, ""
 
