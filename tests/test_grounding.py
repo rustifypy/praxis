@@ -102,6 +102,11 @@ def test_find_reads_rules_and_skills_by_name_never_certified_queries(held):
         ("grounding/rules/x.md", "---\ntype: always\n---\n", "has no body"),
         ("grounding/certified_queries/x.md", "---\nuser_request: a\n---\nnot json", "not one JSON"),
         ("grounding/certified_queries/x.md", '{"measures": []}', "needs user_request"),
+        (
+            "grounding/certified_queries/x.md",
+            '---\nuser_request: a\n---\n{"measures": "one"}',
+            "not a Cube query",
+        ),
         ("grounding/notes/x.md", "Body.", "not read"),
         ("grounding/rules/deeper/x.md", "Body.", "not read"),
         ("grounding/rules/x.txt", "Body.", "not read"),

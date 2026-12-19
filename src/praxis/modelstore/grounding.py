@@ -19,7 +19,10 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 import yaml
+from pydantic import ValidationError
 from rapidfuzz import fuzz
+
+from .schema import CubeQuery
 
 ROOT = "grounding"
 KINDS = ("rules", "skills", "certified_queries")
@@ -179,6 +182,13 @@ class Grounding:
         for artefact in self.certified:
             if artefact.query is None:
                 out.append(f"{artefact.path}: the body is not one JSON Cube query")
+            else:
+                try:
+                    CubeQuery.model_validate(artefact.query)
+                except ValidationError as exc:
+                    first = exc.errors()[0]
+                    where = ".".join(str(part) for part in first["loc"]) or "the query"
+                    out.append(f"{artefact.path}: not a Cube query — {where}: {first['msg']}")
             if not artefact.user_request:
                 out.append(f"{artefact.path}: needs user_request — the phrasings it is matched on")
         size = sum(len(a.body) for a in self.always)

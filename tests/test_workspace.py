@@ -441,3 +441,58 @@ async def test_a_dirty_draft_is_left_alone_when_the_ref_has_moved(store):
     await workspace.ensure(store, "edit")
     assert "titles" in drafts.read("edit", "cubes/shop/shop_album.yml"), "the local edit survived"
     assert drafts.changes("edit").dirty
+
+
+# --- grounding travels with the model ----------------------------------------
+
+RULE = "---\ntype: always\n---\nCount albums, never tracks.\n"
+CERTIFIED = (
+    '---\nuser_request: how many titles\n---\n```json\n{"measures": ["shop_album.titles"]}\n```\n'
+)
+
+
+async def test_a_grounding_file_is_deployed_with_the_model(store):
+    """A ref is deployed whole, and its grounding is part of it."""
+    verdict = await saved(store, "edit", {"grounding/rules/albums.md": RULE})
+    assert verdict.ok and verdict.deployed, verdict.reason
+    assert store.refs["edit"]["grounding/rules/albums.md"] == RULE
+    assert store.refs["edit"]["cubes/shop/shop_album.yml"] == ALBUM
+
+
+async def test_a_deployed_grounding_file_is_not_a_change_on_the_next_open(store):
+    await saved(store, "edit", {"grounding/rules/albums.md": RULE})
+    assert not drafts.changes("edit").dirty
+    again = await workspace.deploy(store, "edit", saved=[])
+    assert again.ok and not again.deployed, "an unchanged draft deploys nothing"
+
+
+async def test_a_badly_formed_grounding_file_is_a_warning_and_still_deploys(store):
+    verdict = await saved(store, "edit", {"grounding/skills/albums.md": "No description."})
+    assert verdict.ok and verdict.deployed
+    assert any("needs a description" in warning for warning in verdict.warnings)
+
+
+async def test_a_certified_query_the_model_cannot_answer_warns_and_deploys(store):
+    """`shop_album.titles` is not served until ADDED defines it."""
+    verdict = await saved(store, "edit", {"grounding/certified_queries/titles.md": CERTIFIED})
+    assert verdict.ok and verdict.deployed, "a broken certified query never refuses a deploy"
+    assert any(
+        "certified query 'titles'" in w and "shop_album.titles" in w for w in verdict.warnings
+    )
+
+
+async def test_a_certified_query_the_model_answers_says_nothing(store):
+    verdict = await saved(
+        store,
+        "edit",
+        {"cubes/shop/shop_album.yml": ADDED, "grounding/certified_queries/titles.md": CERTIFIED},
+    )
+    assert verdict.ok and not [w for w in verdict.warnings if "certified" in w]
+
+
+async def test_validate_flags_a_certified_query_and_deploys_nothing(store):
+    await edited(store, "edit", {"grounding/certified_queries/titles.md": CERTIFIED})
+    verdict = await workspace.validate(store, "edit", saved=[])
+    assert verdict.ok and not verdict.deployed
+    assert any("certified query 'titles'" in w for w in verdict.warnings)
+    assert "grounding/certified_queries/titles.md" not in store.refs["edit"]

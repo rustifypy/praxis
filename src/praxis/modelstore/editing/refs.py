@@ -101,6 +101,9 @@ class Landed:
     validation: Validation = field(default_factory=Validation)
     # None when nothing was checked: no `saved` given, or the model did not compile.
     broken: impact.Impact | None = None
+    # Certified queries the new model cannot answer — all of them, not only the newly broken:
+    # each is a warning, and one broken before is still wrong.
+    flagged: impact.Impact | None = None
     # The ref's rev after the deploy, and whether the store made a new one.
     rev: int = 0
     changed: bool = False
@@ -114,6 +117,7 @@ async def _trial(
     check: Check | None,
     saved: list[dict] | None,
     force: bool,
+    certified: list[dict] | None = None,
 ) -> tuple[str, Landed]:
     # Steps 1-3. The check ref is returned for the caller to delete or keep.
     checked = throwaway("check")
@@ -123,7 +127,9 @@ async def _trial(
         return checked, Landed(
             False, "rejected", f"Cube refused it: {validation.compile_error}", validation
         )
-    broken = None
+    broken = flagged = None
+    if certified:
+        flagged = impact.check(await store.catalog(checked, refresh=True), certified)
     if saved is not None:
         try:
             before = await store.catalog(ref, refresh=True)
@@ -133,8 +139,10 @@ async def _trial(
             before = None
         broken = impact.check(await store.catalog(checked, refresh=True), saved, before)
         if not broken.ok and not force:
-            return checked, Landed(False, "broken", broken.as_message(), validation, broken)
-    return checked, Landed(True, validation=validation, broken=broken)
+            return checked, Landed(
+                False, "broken", broken.as_message(), validation, broken, flagged=flagged
+            )
+    return checked, Landed(True, validation=validation, broken=broken, flagged=flagged)
 
 
 async def validate(
@@ -144,13 +152,16 @@ async def validate(
     *,
     check: Check | None = None,
     saved: list[dict] | None = None,
+    certified: list[dict] | None = None,
 ) -> Landed:
     """Steps 1-3 and 5: would this model compile, and what would it newly break. Writes nothing
     served and leaves no check ref. Breakage is reported, never refused: nothing is being
     deployed."""
     checked = ""
     try:
-        checked, verdict = await _trial(store, ref, files, check=check, saved=saved, force=True)
+        checked, verdict = await _trial(
+            store, ref, files, check=check, saved=saved, force=True, certified=certified
+        )
         return verdict
     finally:
         if checked:
@@ -166,6 +177,7 @@ async def deploy(
     if_rev: int | None,
     check: Check | None = None,
     saved: list[dict] | None = None,
+    certified: list[dict] | None = None,
     force: bool = False,
     keep_rejected: bool = False,
     after: Callable[[int], object] | None = None,
@@ -180,7 +192,9 @@ async def deploy(
     """
     checked, keep = "", False
     try:
-        checked, verdict = await _trial(store, ref, files, check=check, saved=saved, force=force)
+        checked, verdict = await _trial(
+            store, ref, files, check=check, saved=saved, force=force, certified=certified
+        )
         if not verdict.ok:
             keep = keep_rejected and verdict.kind == "rejected"
             if keep:
@@ -200,6 +214,7 @@ async def deploy(
                     else f"a ref named {ref!r} already exists",
                     verdict.validation,
                     verdict.broken,
+                    flagged=verdict.flagged,
                 )
             if after is not None and inspect.isawaitable(result := after(put.rev)):
                 await result

@@ -143,6 +143,25 @@ def editable(ref: str) -> Outcome | None:
     return None
 
 
+def deployable(files: dict[str, str]) -> dict[str, str]:
+    """What a deploy stores: the YAML Cube compiles and the grounding it never reads. Anything
+    else a draft might hold is not part of a ref."""
+    return {
+        name: body
+        for name, body in files.items()
+        if name.endswith(".yml") or name.startswith(f"{grounding.ROOT}/")
+    }
+
+
+def certified_of(files: dict[str, str]) -> list[dict]:
+    """The model's certified queries, in the shape `impact.check` reads saved queries in."""
+    return [
+        {"kind": "certified query", "where": a.path, "title": a.name, "query": a.query}
+        for a in grounding.Grounding(files).certified
+        if a.query is not None
+    ]
+
+
 def model_yaml(files: dict[str, str]) -> dict[str, str]:
     """Just the YAML, for the two things that only understand YAML.
 
@@ -227,15 +246,19 @@ async def stage(
         if absent := [path for path in removing if path not in current]:
             return Outcome(False, "missing", f"no model file at {', '.join(absent)}")
 
+        model = proposed(current, resolved, removing)
         result = edits.check(
             model_yaml(drafts.origin_files(ref)),
-            proposed(current, resolved, removing),
+            model_yaml(model),
             await warehouses.known_keys(),
             await warehouses.removed_keys(),
         )
         if not result.ok:
             return Outcome(False, "rejected", result.as_message(), errors=result.errors)
-        return Outcome(True, warnings=result.warnings, write=resolved, delete=removing)
+        # Grounding never refuses a change: a rule that reads badly is still the owner's to keep,
+        # and the warning says what is wrong with it.
+        warned = result.warnings + grounding.Grounding(model).problems()
+        return Outcome(True, warnings=warned, write=resolved, delete=removing)
     except StoreError as exc:
         # Not raised: both callers turn a refusal into a status code or into prose, and an
         # exception escaping here would 500 the route or kill the turn.
@@ -245,8 +268,9 @@ async def stage(
 def proposed(current: dict[str, str], write: dict[str, str], delete: list[str]) -> dict[str, str]:
     """The whole model as it would be, not the diff: `edits.check` compares two complete models,
     which is how a view whose join_path lost its cube is caught in the same pass as the cube that
-    went missing, and Cube compiles a model, never a change."""
-    model = {**model_yaml(current), **model_yaml(write)}
+    went missing, and Cube compiles a model, never a change. Grounding included, because a ref is
+    deployed whole and the grounding is part of it."""
+    model = {**deployable(current), **deployable(write)}
     for path in delete:
         model.pop(path, None)
     return model
@@ -273,16 +297,15 @@ async def validate(
             False, staged.kind, staged.reason, errors=staged.errors, warnings=staged.warnings
         )
     try:
-        trial = await refs.validate(
-            store, ref, proposed(drafts.files(ref), staged.write, staged.delete), saved=saved
-        )
+        model = proposed(drafts.files(ref), staged.write, staged.delete)
+        trial = await refs.validate(store, ref, model, saved=saved, certified=certified_of(model))
     except StoreError as exc:
         return Verdict(False, "store", _unreachable(exc), warnings=staged.warnings)
     return Verdict(
         ok=trial.validation.compiled,
         kind="" if trial.ok else trial.kind,
         reason="" if trial.ok else trial.reason,
-        warnings=staged.warnings,
+        warnings=staged.warnings + _flagged(trial),
         compiled=trial.validation.compiled,
         compile_error=trial.validation.compile_error,
         broken=trial.broken,
@@ -310,7 +333,7 @@ async def deploy(store: ModelStore, ref: str, *, saved: list[dict], force: bool 
         origin, current = drafts.origin_at(ref), await store.rev(ref)
         if origin is None or origin.rev != current:
             theirs = await store.files(ref, refresh=True)
-            if model_yaml(theirs) == model:
+            if deployable(theirs) == model:
                 drafts.sync(ref, theirs, current)
                 return Verdict(True, warnings=staged.warnings, deployed=True, rev=current)
             return Verdict(
@@ -326,6 +349,7 @@ async def deploy(store: ModelStore, ref: str, *, saved: list[dict], force: bool 
             model,
             if_rev=origin.rev,
             saved=saved,
+            certified=certified_of(model),
             force=force,
             # The origin becomes what was sent; `model/` is left alone, so a draft edit made
             # while Cube compiled shows as a change against the new origin rather than vanishing.
@@ -339,13 +363,21 @@ async def deploy(store: ModelStore, ref: str, *, saved: list[dict], force: bool 
         ok=landed.ok,
         kind=landed.kind,
         reason=landed.reason,
-        warnings=staged.warnings,
+        warnings=staged.warnings + _flagged(landed),
         compiled=landed.validation.compiled,
         compile_error=landed.validation.compile_error,
         broken=landed.broken,
         deployed=landed.ok,
         rev=landed.rev,
     )
+
+
+def _flagged(landed: refs.Landed) -> list[str]:
+    # A certified query the new model cannot answer is said, never refused: it is a warning that
+    # the grounding needs fixing, not a reason the model may not change.
+    if landed.flagged is None or landed.flagged.ok:
+        return []
+    return landed.flagged.as_message().splitlines()[1:]
 
 
 def _unreachable(exc: StoreError) -> str:
