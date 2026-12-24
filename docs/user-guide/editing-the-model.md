@@ -75,6 +75,13 @@ the default…** from the picker changes only what new ones start on; nothing al
 - A multi-column `sql:` expression needs `{CUBE}.` before each column, or it fails with an
   ambiguous-column error once a join is involved.
 
+## Deleting a file
+
+**Delete file** above an open file marks it for deletion: the editor says it *will be deleted
+when you deploy*, and **Revert** keeps it. Nothing is removed until **Deploy**. A view can be
+deleted; a cube cannot, because cubes are append-only and saved queries may name its members, so
+Validate and Deploy refuse it.
+
 ## Undoing
 
 There is no history: once deployed, the previous revision is gone. Copy a ref first (**New ref…**)

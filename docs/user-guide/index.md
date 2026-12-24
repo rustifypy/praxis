@@ -43,5 +43,6 @@ and its header counts are that ref's.
 | | [Run an Agent](running-agents.md) | Briefs, the run story, review points, re-running |
 | **Looking after it** | [Change the model](editing-the-model.md) | Refs, the editor, Validate → Deploy, the default ref, warehouse changes |
 | | [Give tools to other agents](mcp.md) | Setup → Access: MCP, one connection per ref |
+| | [What each assistant can do](assistants.md) | The tools behind every chat, and what none of them can do |
 | | [Add, change or remove a warehouse](../getting-started/connect.md#changing-it-later) | Setup → Warehouses, and applying a change to the running semantic layer |
 | | [Move a service](../getting-started/services.md#moving-a-service-later) | Setup → Deployment: each service's address and compose file |

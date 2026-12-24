@@ -106,8 +106,10 @@ shown as its story, because the canvas draws the Agent as it is now.
     - **What it did** — plain sentences: *Pulled stock by store into stock_position.csv · 348
       rows*, *Ran the prepared script forecast.py*. A step marked **not the prepared one** is
       the agent doing something different from the prepared work — read why in its output;
-    - **What it produced** — each output, with its row count and a preview. *Also saved, but not
-      passed on* lists files in `scratch/`.
+    - **What it produced** — each output, with its row count and a preview. A table shows its
+      first rows; **Show the first *n* rows** opens up to 50 of them, and **Show fewer rows**
+      closes them again. A text or Markdown file shows its beginning; **Read all** opens the rest.
+      *Also saved, but not passed on* lists files in `scratch/`.
 
 The page re-reads the run every two seconds while it works.
 

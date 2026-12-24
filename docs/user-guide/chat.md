@@ -125,6 +125,8 @@ Images a script makes show inline; CSVs and text show a preview and a **Download
 - **Stop** ends the agent's turn. A script running in the sandbox is killed.
 - Long chats are summarised to fit the model's context; a notice says when.
 - **Search chats** above the list filters it by title.
+- Scrolled up, **↓ Jump to the end** takes you back to the latest message; while the agent is
+  answering it reads **↓ Jump to what it is writing**, and the chat follows it again.
 - Rename a chat by double-clicking it or with its pencil; delete it with its bin, then
   **Delete**.
 

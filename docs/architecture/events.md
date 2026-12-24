@@ -61,3 +61,27 @@ The Run tab's canvas reuses its `RunHead` and `PhaseSection` rather than a copy 
 - Chats: the `events` table in `praxis.db`, with `turn_id` and `seq`.
 - Agent runs: `runs/<id>/events.jsonl`, the same shape plus `at`, filed under the Phase's folder
   name.
+
+## The model build's stream
+
+A model build or a warehouse's removal is a job, not a chat turn, and it streams its own lines
+rather than events. `core.jobs.Runner` runs one job at a time under a machine-wide lock, keeps
+its last 400 lines, and serves them at `GET /api/onboarding/pipeline/job/stream`: a watcher that
+connects mid-job gets the buffer first, then each line as it is emitted, and the stream closes
+after `job_end`. `GET /api/onboarding/pipeline/job` returns the same buffer once.
+
+A line is `{type, data, seq, at}`, with `seq` counting up within the process and `at` in epoch
+seconds.
+
+| `type` | `data` | When |
+|---|---|---|
+| `job_start` | `steps` | The job begins, naming the stages it will run |
+| `step_start` | `step` | A stage (`read`, `cubes`, `describe`, `views`, or `remove`) begins |
+| `progress` | `step`, then `message`, or `done` and `total` (with `table` while describing) | The stage reports where it is: *introspecting*, *installing 13 cubes*, table 4 of 13 |
+| `step_end` | `step`, `ok`, then `summary`, `notes` and `errors`, or `error` when it failed | The stage finished. `errors` maps a member to the problem Cube reported with it; a member left out that way does not fail the step |
+| `job_end` | `error`, `cancelled` | The job finished, failed or was cancelled; nothing follows |
+
+`JobProgress.tsx` draws each stage from its `step_start` and `step_end`, and the latest
+`progress` line under the running one. Nothing about a build is stored as an event: what the
+next stage needs is written onto the warehouse's row, and a page opened after the job ended reads
+that row instead.
