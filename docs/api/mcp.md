@@ -39,6 +39,8 @@ valid filter operators.
 A heading per warehouse (`## Warehouse \`key\` — label: description`), then one line per cube
 and view in it: `- name (cube|view, N members) — description`. Files outside every warehouse's
 folders come last, under their own heading.
+After them comes the ref's [grounding](../user-guide/grounding.md): every `always` rule in full,
+then the names and descriptions of the rules and skills to read when they fit.
 
 ### `run_query(query: dict)`
 
@@ -61,6 +63,11 @@ On success it returns JSON:
 `rows` holds at most the first 30; `rows_total` is how many the query returned. Gate warnings
 follow the JSON. A rejected query returns the gate's explanation — with closest member names —
 instead, so the calling agent can correct it.
+
+### `load_grounding(name: str)`
+
+One rule or skill of the ref's grounding, by the name `describe_model` lists it under, as
+`# rule: name` or `# skill: name` and its text. An unknown name returns the names that can be read.
 
 ## Clients
 

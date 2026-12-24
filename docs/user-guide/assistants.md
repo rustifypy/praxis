@@ -28,6 +28,7 @@ The question chat's model works on the chat's ref and has three toolsets.
 | `run_query` | Runs a Cube query through the four checks of the [query gate](../architecture/query-gate.md), and returns rows and a result id, or the reason it was refused and what to fix. With `filter_from` it takes a filter's values from a column of an earlier result, which is how one question [spans two warehouses](chat.md#questions-across-two-warehouses) |
 | `set_chart` | Replaces the chart drawn for the latest result. Rarely needed: one is chosen from the query's shape |
 | `explain_last_query` | Shows the SQL Cube generated for the latest query |
+| `load_grounding` | Reads one of the ref's [rules or skills](grounding.md) by name, when it fits the question |
 
 **Python**
 
@@ -68,7 +69,7 @@ and on its draft as you see it, including changes not yet deployed.
 |---|---|
 | `list_model_files` | Lists the model's files on the ref |
 | `read_model_file` | Reads one file as it stands in the draft, with any proposal made earlier in the turn |
-| `propose_model_file` | Proposes a whole new version of one file |
+| `propose_model_file` | Proposes a whole new version of one file: a cube, a view, or one of the ref's [grounding](grounding.md) files |
 | `propose_delete` | Proposes deleting a file. Refused for a cube or its members |
 | `validate_model` | Compiles everything proposed so far on a throwaway ref and reports what it would break, in the model and in saved queries |
 
@@ -86,12 +87,12 @@ listed in [The agent chat](../agents/authoring-chat.md#what-it-can-do).
 ## A Phase of a run
 
 Each Phase is one model turn, given only the tool Bundles its `phase.yml` asks for, plus
-`write_output`. Its `query` Bundle is not the chat's: it writes rows to a file rather than into a
+`write_output` and `load_grounding`. Its `query` Bundle is not the chat's: it writes rows to a file rather than into a
 reply, and nobody is asked anything mid-step, so it cannot do a lookup. See
 [Getting data into a Phase](../agents/data.md).
 
 ## Other AI tools
 
 **Setup → Access** gives other AI tools, such as Claude, a read-only subset over MCP:
-`search_model`, `describe_model` and `run_query`, through the same query gate. See
+`search_model`, `describe_model`, `run_query` and `load_grounding`, through the same query gate. See
 [Give tools to other agents](mcp.md).
