@@ -171,6 +171,26 @@ async def test_an_added_measure_carries_the_ambiguity_warning(ctx):
     assert "Proposed" in out and "unqualified" in out
 
 
+async def test_a_grounding_file_is_proposed_and_its_problems_said(ctx):
+    """Grounding is freely rewritable: a skill with no description is proposed, with a warning."""
+    out = await named(tools.build_editor_tools(ctx), "propose_model_file").ainvoke(
+        {"path": "grounding/skills/albums.md", "text": "Count albums, never tracks."}
+    )
+    assert "Proposed grounding/skills/albums.md" in out
+    assert "needs a description" in out
+    assert ctx.staged == {"grounding/skills/albums.md": "Count albums, never tracks."}
+
+
+async def test_validate_tells_the_agent_what_grounding_warned(ctx):
+    """Warnings never block a deploy, so validate_model is where the agent learns of them."""
+    build = tools.build_editor_tools(ctx)
+    await named(build, "propose_model_file").ainvoke(
+        {"path": "grounding/skills/albums.md", "text": "Count albums, never tracks."}
+    )
+    out = await named(build, "validate_model").ainvoke({})
+    assert "Compiled." in out and "Warnings:" in out and "needs a description" in out
+
+
 # --- proposing a delete -------------------------------------------------------
 
 

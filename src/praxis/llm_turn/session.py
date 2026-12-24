@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from ..modelstore.catalog import Catalog
 from ..modelstore.client import Bound
+from ..modelstore.grounding import Grounding
 
 
 @dataclass
@@ -57,6 +58,9 @@ class Session:
     # `write_output` reads it: a declared output a script already wrote is finished, and a model
     # re-typing it is a model that read the rows first.
     wrote: set[str] = field(default_factory=set)
+    # What the ref says about reading its model, as it stood when the turn began: the
+    # always-rules are in the prompt, the rest is read with `load_grounding`.
+    grounding: Grounding = field(default_factory=lambda: Grounding({}))
 
     @property
     def workspace_key(self) -> str:

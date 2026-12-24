@@ -11,6 +11,7 @@ as a chat. No dashboards, no model edits, no Python.
 | `search_model` | Find measures and dimensions for a question |
 | `describe_model` | The warehouses, and one line per cube and view in each |
 | `run_query` | Run a Cube JSON query; returns columns, the first 30 rows, row counts and the SQL. Capped at `MAX_ROWS` |
+| `load_grounding` | Read one of the ref's [rules or skills](grounding.md), by the name `describe_model` lists |
 
 ## Set it up
 
@@ -50,7 +51,7 @@ The portal must be running for the tools to answer.
 <div class="ui-card">
 <div class="ui-h2">Access <span class="ui-faint">ⓘ</span></div>
 <div class="ui-row" style="margin:10px 0"><span class="ui-switch"><i></i>Serve tools over MCP</span><span class="ui-faint">http://127.0.0.1:8420/mcp</span></div>
-<p class="ui-muted">search_model, describe_model, run_query — read-only, and the portal must be running for them to answer.</p>
+<p class="ui-muted">search_model, describe_model, run_query, load_grounding — read-only, and the portal must be running for them to answer.</p>
 <div class="ui-spread" style="margin:10px 0 2px"><span class="ui-faint">Token</span><span class="ui-row"><span class="ui-btn">Show</span><span class="ui-btn">Rotate</span><span class="ui-btn">Copy</span></span></div>
 <div class="ui-code">••••••••••••••••••••••••••••••••</div>
 <div class="ui-spread" style="margin:10px 0 2px"><span class="ui-faint">Claude Code</span><span class="ui-btn">Copy</span></div>

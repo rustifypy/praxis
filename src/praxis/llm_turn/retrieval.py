@@ -1,7 +1,10 @@
+import json
+
 from rapidfuzz import fuzz
 
 from ..modelstore.catalog import Catalog, Entity
 from ..modelstore.definitions import warehouse_of
+from ..modelstore.grounding import Artefact
 
 
 class LexicalRetriever:
@@ -60,3 +63,26 @@ def render(entities: list[Entity]) -> str:
             )
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+
+def render_certified(matches: list[Artefact]) -> str:
+    """Certified queries matched to a question, to follow `render`'s answer. Empty for none."""
+    if not matches:
+        return ""
+    blocks = []
+    for artefact in matches:
+        # Reformatted when it parses, verbatim when it does not: a query that is not JSON is
+        # still worth showing, and validation is where it is called broken.
+        parsed = artefact.query
+        query = json.dumps(parsed, indent=2) if parsed is not None else artefact.fenced
+        head = f"### {artefact.name}"
+        if artefact.description:
+            head += f"\n{artefact.description}"
+        if artefact.user_request:
+            head += f"\nAnswers questions like: {artefact.user_request}"
+        blocks.append(f"{head}\n```json\n{query}\n```")
+    return (
+        "\n\n## Certified queries that may fit\n\nChecked by the people who own this model. "
+        "When one answers the question, run it as it is or change only what the question "
+        "changes.\n\n" + "\n\n".join(blocks)
+    )

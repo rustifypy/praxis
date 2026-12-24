@@ -10,7 +10,7 @@ from ...modelstore import gate, lookup
 from ...modelstore.charts import MAX_POINTS, chart_for, validate_spec
 from ...modelstore.definitions import warehouse_of
 from ...modelstore.shape import Column, columns_of, describe_query
-from ..retrieval import LexicalRetriever, render
+from ..retrieval import LexicalRetriever, render, render_certified
 from ..session import QueryRecord, Session
 from .trace import ask, end, start
 
@@ -60,10 +60,16 @@ def build_query_tools(
         building any query."""
         start("search_model", question)
         hits = retriever.search(question)
-        end("search_model", True, hits=len(hits))
+        certified = session.grounding.matching(question)
+        end(
+            "search_model",
+            True,
+            hits=len(hits),
+            note=", ".join(f"certified {a.name}" for a in certified),
+        )
         if not hits:
             return "The semantic model is empty."
-        return render(hits)
+        return render(hits) + render_certified(certified)
 
     async def carried(filter_from: FilterFrom) -> tuple[dict | None, dict, str]:
         """The filter `filter_from` asks for, what the step records about it, and a refusal.

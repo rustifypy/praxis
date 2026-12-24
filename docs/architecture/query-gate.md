@@ -7,7 +7,7 @@ a four-tier gate in `modelstore/gate.py`.
 | Tier | What | Where | Cost |
 |---|---|---|---|
 | 1 | Pydantic schema | `gate.parse` | free |
-| 2 | Member existence, kind (measure/dimension/segment), operator vs type, WHERE-vs-HAVING mixing, granularity, cross-entity joinability | `gate.semantic_check` | free |
+| 2 | Member existence, kind (measure/dimension/segment), operator vs type, WHERE-vs-HAVING mixing, granularity, one warehouse per query; a warning when members span entities no view covers | `gate.semantic_check` | free |
 | 3 | `POST /refs/{ref}/sql` — Cube compiles, executes nothing | `gate.check` | one HTTP call |
 | 4 | `POST /refs/{ref}/query` — execute with row and time caps | `gate.execute` / `gate.pages` | warehouse |
 
@@ -31,6 +31,35 @@ nearest member names (`'orders.cnt' does not exist. Closest matches: orders.coun
 after whatever order was asked for. There is no `ungrouped`, so no two rows share every dimension
 value, and that order is total. Without it, ties on a measure could move a row between pages —
 one page repeats it and the next skips it.
+
+## Across warehouses
+
+Cube cannot join two data sources, so tier 2 refuses a query whose members come from two
+warehouses — `definitions.warehouse_of` reads the Key off each cube's name — and the refusal names
+the two ways forward: a **lookup**, or `export_result` each result and combine them in the sandbox
+(in an Agent's Phase, `extract` each).
+
+A lookup is `run_query`'s `filter_from` (`modelstore/lookup.py`): every distinct value of a
+dimension column of an earlier result in the chat becomes an `equals` filter on a dimension of the
+next query. The values are read off the stored result, never retyped by the model. `lookup.plan`
+refuses whatever would answer wrongly while looking right:
+
+| Refused | Why |
+|---|---|
+| a first result that reached `max_rows` | it may be missing keys, so the second answer would cover only some |
+| more than `LOOKUP_MAX_VALUES` distinct values | an `IN` list that long is slow everywhere and refused by some warehouses |
+| a measure on either side | a total is never a key |
+| a time on either side | a time matches by range, not by value |
+| two different types | a number matched against a string matches nothing, or the wrong thing |
+
+Across two warehouses nothing says the two columns number the same things, so the user is asked
+mid-step — through the same queue and card as a script approval (`trace.ask`, one question at a
+time) — and the yes is recorded on the step's `tool_end` (`confirmed` in its `lookup`), where
+`llm_turn.session.matched_pairs` reads it back, so a chat asks about each pair once. The event carries the
+query as written and the lookup beside it, never the values. A dashboard tile of a looked-up query
+is refused (`dashboards.looked_up`): stored without the earlier result, it would answer for every
+key. Lookups are chat only — a Phase has `extract` and MCP its own `run_query`, and neither has
+anyone to ask.
 
 ## Why not SQL
 

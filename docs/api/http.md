@@ -2,7 +2,7 @@
 
 Every route below needs the portal token — `?token=<token>` once, after which the
 `praxis_token` cookie (HTTP-only, SameSite=Strict) carries it — except `GET /api/healthz`.
-Without it: `401 Unauthorized. Open the URL printed by praxis.`
+Without it: ``401 Unauthorized. Open the URL printed by `praxis`.``
 
 Errors are JSON `{"detail": "..."}`. Statuses worth knowing everywhere:
 
@@ -10,6 +10,7 @@ Errors are JSON `{"detail": "..."}`. Statuses worth knowing everywhere:
 |---|---|
 | 409 `a job is running — wait for it to finish` | a model build holds the machine-wide job lock |
 | 503 `no Cube deployment is configured` | no model store address is stored |
+| 503 / 502 (model store) | the model store did not answer (503), or answered with an error (502) — never the store's own status, since its 401 or 404 is about its side |
 | 503 (sandbox) | the sandbox is not configured or did not answer |
 | 422 | the request body failed validation |
 
@@ -123,28 +124,28 @@ A result is addressed by id alone because the browser finds it from a `tool_end`
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/agents` | Every Agent, with whether it runs and its errors and warnings |
-| POST | `/api/agents` | Create an Agent folder. Body `{name, title, description, ref}`; `ref` blank is the default as it is now, written into `agent.yml`. 409 if it exists |
+| POST | `/api/agents` | Create an Agent folder. Body `{name, title, description, ref}`; `ref` blank is the default as it is now, written into `agent.yml`. 400 for a name that is not lower case letters, digits and hyphens, or is `chats`; 409 if it exists |
 | PUT | `/api/agents/{agent}/ref` | Choose another ref for an Agent whose ref was deleted, written into `agent.yml` with its comments kept. Body `{ref}`. 409 while its ref still exists |
 | GET | `/api/agents/{agent}` | One Agent, with `graph`: its blocks and connectors as the canvas draws them |
-| GET | `/api/agents/{agent}/files` | Its definition files |
-| GET | `/api/agents/{agent}/files/{path}` | Read one, as text |
-| PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}`. 409 for an `agent.yml` that changes `ref:` while that ref exists |
+| GET | `/api/agents/{agent}/files` | Its definition files — never `runs/`, `chat.json` or `run.lock` |
+| GET | `/api/agents/{agent}/files/{path}` | Read one, as text. 400 for a path that is not part of a definition; 404 when it is not there |
+| PUT | `/api/agents/{agent}/files/{path}` | Write one, then re-check the Agent. Body `{text}`. Returns `{path, ok, errors, warnings}`; `ok` is about the Agent, and the file is written either way. 400 for a path that is not part of a definition; 409 for an `agent.yml` that changes `ref:` while that ref exists |
 | POST | `/api/agents/{agent}/structure/proposal` | What inserting or moving a Phase would do. Body `{op, phase, at, name}`, `op` one of `insert`, `move`. Returns `{order, renames, created, rewritten, refused}` and changes nothing |
 | POST | `/api/agents/{agent}/structure` | Do it: renumber the folders and rewrite every mention of a renamed one. 409 while a run is running or paused; 422 for any other refusal, having moved nothing |
 | PATCH | `/api/agents/{agent}/phases/{dir_name}` | Connect inputs to one Phase — a connector drawn on the canvas — comments in its `phase.yml` kept. Body `{connect}`. 422 in the contract's words, writing nothing, for a connection it would refuse. Returns `{path, ok, errors, warnings}` |
 | GET | `/api/agents/{agent}/runs` | Its runs, newest first |
 | POST | `/api/agents/{agent}/runs` | Start a run. Body `{brief}`. Returns `{run_id, current}`. 422 if the Agent cannot run |
-| GET | `/api/agents/{agent}/runs/{run_id}` | `run.json`, plus each Phase's plan |
-| DELETE | `/api/agents/{agent}/runs/{run_id}` | Delete a run. 409 while it is going |
+| GET | `/api/agents/{agent}/runs/{run_id}` | `run.json`, plus the brief, `editable` (the Phase whose output may be edited now, or blank), and for each Phase its plan and the files in its `output/` and `scratch/` |
+| DELETE | `/api/agents/{agent}/runs/{run_id}` | Delete a run's folder and its sandbox workspace. 409 while it is streaming |
 | GET | `/api/agents/{agent}/runs/{run_id}/events` | The run's `events.jsonl` |
 | POST | `/api/agents/{agent}/runs/{run_id}/advance` | Run Phases until the next Gate, SSE. 409 if done, failed, or already going |
 | POST | `/api/agents/{agent}/runs/{run_id}/stop` | Stop the Phase in progress |
-| POST | `/api/agents/{agent}/runs/{run_id}/approve` | Answer a script approval. Body `{choice}` (default `"no"`) |
-| GET | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Read a run file, as text |
-| PUT | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Edit an output at its Gate. 409 if not at a Gate or not that Phase's output. Later Phases become stale |
-| GET | `/api/agents/{agent}/runs/{run_id}/preview/{path}` | The head of a run file, with every row counted |
-| POST | `/api/agents/{agent}/runs/{run_id}/phases/{dir_name}/rerun` | Point the run back at a Phase. Does not execute it |
-| POST | `/api/agents/chats` | A new authoring chat for an Agent, replacing its last one. Body `{agent}` |
+| POST | `/api/agents/{agent}/runs/{run_id}/approve` | Answer a script approval. Body `{choice}` (default `"no"`). 409 when nothing on the run is waiting |
+| GET | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Read a Phase's output, as text. `path` is `NN_name/output/<file>`; 400 for anything else |
+| PUT | `/api/agents/{agent}/runs/{run_id}/artifacts/{path}` | Edit an output at its Gate. Body `{text}`. 409 if the run is not paused at a Gate, or the file is not the output of the Phase before it. Later Phases become stale |
+| GET | `/api/agents/{agent}/runs/{run_id}/preview/{path}` | The head of a Phase's output, with every row counted |
+| POST | `/api/agents/{agent}/runs/{run_id}/phases/{dir_name}/rerun` | Point the run back at a Phase and mark every done Phase after it stale. Does not execute it — `advance` does. 404 for a Phase the run does not have |
+| POST | `/api/agents/chats` | A new authoring chat for an Agent, on its ref, replacing its last one (deleted unless a turn is still running on it). Body `{agent}`; blank makes a chat with no Agent yet, on the default ref |
 | POST | `/api/agents/chats/{chat_id}/messages` | One authoring turn, SSE |
 | POST | `/api/agents/chats/{chat_id}/stop` | Cancel the turn |
 

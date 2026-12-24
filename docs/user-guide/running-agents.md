@@ -6,6 +6,9 @@ checks the result of each before it goes on. To write one, see [Agent authoring]
 Open **Agents**, click an Agent's card, and open the **Run** tab. An Agent marked *Not ready* has a
 problem; the **Build** tab marks the block it is in.
 
+An Agent is made on one ref and every run reads that ref's model; the header names it when
+there is more than one. If that ref is deleted, the header asks which ref to move the Agent to.
+
 The bar at the top of the tab picks which run you are looking at — the newest opens by itself —
 toggles between **Canvas** and **Story**, and starts a **New run**.
 
@@ -28,7 +31,7 @@ record, and the header (status, the main action, the brief) is the same in each.
 The canvas from the **Build** tab, read-only, with each block saying how it went in this run:
 
 <figure markdown>
-![Starting a run with a brief, the run on the canvas with each block's status, and one Phase told in full](../assets/agents/run.gif)
+![A finished run on the canvas with each block's status, then one Phase and its outputs told in full](../assets/agents/run.gif)
 <figcaption>A finished run of the <a href="../../agents/example/">weekly sales digest</a>: each block ticks the files it wrote, and the foot says how it went instead of listing its tools.</figcaption>
 </figure>
 
@@ -103,8 +106,10 @@ shown as its story, because the canvas draws the Agent as it is now.
     - **What it did** — plain sentences: *Pulled stock by store into stock_position.csv · 348
       rows*, *Ran the prepared script forecast.py*. A step marked **not the prepared one** is
       the agent doing something different from the prepared work — read why in its output;
-    - **What it produced** — each output, with its row count and a preview. *Also saved, but not
-      passed on* lists files in `scratch/`.
+    - **What it produced** — each output, with its row count and a preview. A table shows its
+      first rows; **Show the first *n* rows** opens up to 50 of them, and **Show fewer rows**
+      closes them again. A text or Markdown file shows its beginning; **Read all** opens the rest.
+      *Also saved, but not passed on* lists files in `scratch/`.
 
 The page re-reads the run every two seconds while it works.
 

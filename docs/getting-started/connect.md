@@ -109,30 +109,42 @@ Click **Store the warehouse**. If something required is blank, the form says
 
 ## Changing it later
 
-**Setup → Warehouses →** a warehouse **→ … → Edit the warehouse** opens the same form, with the
-key and type fixed. Leave a box empty to keep what is stored. After changing a setting the
-warehouse is marked pending, because the running services still have the old values: **Apply the
-change…** lists the lines to change in the semantic layer's compose file, a new password written
-in, then run `docker compose up -d` beside it and press **Check it now**.
+**Setup → Warehouses →** a warehouse **→ ⋯ → Edit the warehouse** opens the same form, with the
+key and type fixed. Leave a box empty to keep what is stored. After a change the warehouse shows
+**Not applied**, because the running semantic layer still has the old values, and **Setup** on
+the rail shows a dot. A banner names what the compose file is behind on, with **Apply the
+change…**, which opens three steps:
+
+1. the lines to add, change or delete in the semantic layer's `docker-compose.yml`, the file you
+   already run it from — a new password is written into them, in this page only;
+2. `docker compose up -d` beside it;
+3. **Check it now**, which asks the running Cube to query each changed warehouse. **Later**
+   closes it and leaves the warehouse pending.
 
 **Test connection** on a warehouse's page asks the running Cube to query the warehouse, so it does
 prove the password. A test that passes settles a pending warehouse.
 
 ## More warehouses, and removing one
 
-**Setup → Warehouses → Add warehouse** opens the same form. Each warehouse is a row; open one to
-see its settings and the tables its last build read, and to test it, edit it, re-read
-its tables and add what is new, or remove it. A warehouse added here is built from its own page. After adding, editing or removing one, **Apply the
-change…** opens the steps: the lines to add, change or delete in the semantic layer's compose file
-you already have, `docker compose up -d` beside it, then **Check it now**. Praxis keeps no
-password, so it cannot hand over a new file; the lines carry a password only in the page where it
-was typed.
+**Setup → Warehouses** lists every warehouse with its type, status, how many cubes and views
+it has, and when it was last tested. **Add warehouse** opens the same form, up to eight in all.
+A warehouse added here is pending until its lines are applied, as above, and is then built from
+its own page: **Build the model**, on the default ref or another you pick. Each warehouse's page
+shows its settings — a password only as *in your compose file* — and its tables, and lets you
+test it, edit it, re-read its tables and add what is new
+([When the warehouse changes](../user-guide/editing-the-model.md#when-the-warehouse-changes)),
+or remove it.
 
-A question reads one warehouse at a time: a query naming two is refused, and the agent answers
-by querying each and combining the results in Python.
+Praxis keeps no password, so it never hands over a whole new file with one in. **Download compose
+file** at the top of Setup → Warehouses is for a lost file: it writes every password as
+`""  # fill in`.
+
+A query reads one warehouse: Cube cannot join two. A question that needs two is answered in
+steps — see [Questions across two warehouses](../user-guide/chat.md#questions-across-two-warehouses).
 
 **Remove the warehouse** first lists what it affects: every ref holding its cubes and views,
 refs that would be left empty, dashboard tiles that name it (deleted with it), Agents' prepared
 queries that name it (left as they are, and they will fail), and unsaved edits to its files.
-Type its key to confirm. If the removal stops part way, the card says **Removal incomplete**
-and **Retry the removal** finishes it.
+Type its key to confirm. Its lines then come out of the compose file through **Apply the
+change…**, as above. If the removal stops part way, the warehouse shows **Removal
+incomplete** and **Retry the removal** finishes it.

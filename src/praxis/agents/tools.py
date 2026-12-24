@@ -31,6 +31,7 @@ from langchain.tools import tool
 from ..core.config import settings
 from ..llm_turn.session import QueryRecord, Session
 from ..llm_turn.tools.code import build_code_tools
+from ..llm_turn.tools.grounding import build_grounding_tools
 from ..llm_turn.tools.query import build_query_tools
 from ..llm_turn.tools.trace import end, start
 from ..modelstore import gate
@@ -90,7 +91,9 @@ def build_phase_tools(
     # The declared outputs `extract` wrote. `write_output` refuses these: the extract is data that
     # came through Cube, and nothing a model types may replace it.
     extracted: set[str] = set()
-    tools = [_write_output(phase, output, extracted, session)]
+    # Grounding is for every Phase, whatever it asked for: a rule about the data holds for a
+    # Phase that only writes prose about it as much as for one that queries it.
+    tools = [_write_output(phase, output, extracted, session), *build_grounding_tools(session)]
     if "query" in phase.spec.tools:
         chat_tools = {"search_model", "explain_last_query"}
         tools.extend(t for t in build_query_tools(session) if t.name in chat_tools)

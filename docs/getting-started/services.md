@@ -10,7 +10,7 @@ you tell the portal the address. There are two services, and they share nothing:
 | | The semantic layer | The sandbox |
 |---|---|---|
 | What it is | The model store, Cube and Cube Store | Where the agent runs Python |
-| Holds | Your warehouse credentials | No credential at all |
+| Holds | Your warehouse settings and this deployment's secrets | The token the portal reaches it with — no warehouse password, nothing that can sign a Cube token |
 | Address on this machine | `http://localhost:8000` | `http://localhost:8600` |
 
 ## The semantic layer
@@ -40,7 +40,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 <li class="live"><span class="ui-n">2</span><div class="ui-body">
 <div class="ui-h2">The semantic layer</div>
 <p class="ui-muted">Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it.</p>
-<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds this deployment's own secrets, and names your warehouse password without holding it.</span></div>
+<div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds your warehouse password and this deployment's secrets. Praxis keeps no copy of the password, so this is the one download that has it.</span></div>
 <p style="margin-top:10px">Save it anywhere, then in that directory — nothing else needs to be there:</p>
 <div class="ui-code">docker compose up -d</div>
 <label class="ui-field"><span>Its address, as this machine reaches it</span><span class="ui-input focus">http://localhost:8000</span></label>
@@ -70,3 +70,14 @@ What is inside each compose file, and why there are two, is in
 [The two deployments](../operations/deployment.md).
 
 **Next:** [4. Build the data model](build-the-model.md)
+
+## Moving a service later
+
+**Setup → Deployment** shows both services once setup is done: each one's address, whether it
+answered, and **Download compose file**. To move a service, run it in the new place, type its new
+address and press **Check and save** — the address is checked before it is stored, and a wrong
+one is refused with the reason. **Check** on an unchanged address asks it again. The semantic
+layer's file from here writes each password as `""  # fill in`, because praxis keeps none.
+
+A changed warehouse setting is applied from **Setup → Warehouses**, not here — see
+[Changing it later](connect.md#changing-it-later).

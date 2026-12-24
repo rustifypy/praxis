@@ -39,6 +39,8 @@ valid filter operators.
 A heading per warehouse (`## Warehouse \`key\` — label: description`), then one line per cube
 and view in it: `- name (cube|view, N members) — description`. Files outside every warehouse's
 folders come last, under their own heading.
+After them comes the ref's [grounding](../user-guide/grounding.md): every `always` rule in full,
+then the names and descriptions of the rules and skills to read when they fit.
 
 ### `run_query(query: dict)`
 
@@ -62,6 +64,11 @@ On success it returns JSON:
 follow the JSON. A rejected query returns the gate's explanation — with closest member names —
 instead, so the calling agent can correct it.
 
+### `load_grounding(name: str)`
+
+One rule or skill of the ref's grounding, by the name `describe_model` lists it under, as
+`# rule: name` or `# skill: name` and its text. An unknown name returns the names that can be read.
+
 ## Clients
 
 ```bash
@@ -69,6 +76,12 @@ instead, so the calling agent can correct it.
 claude mcp add --transport http praxis http://127.0.0.1:8420/mcp \
   --header "Authorization: Bearer <token>"
 ```
+
+Every connection uses the same `/mcp` URL; the token is what says which ref. The configurations
+the page shows name the server `praxis` for the default's connection and `praxis-<ref>` for any
+other, so connections to two refs can sit side by side in one client. The URL in them is the
+address the page was opened on, so a portal reached over a LAN address or a tunnel hands out that
+address rather than `127.0.0.1`.
 
 Claude Desktop connects through `mcp-remote`, because its connectors expect OAuth; the MCP
 page shows the exact `claude_desktop_config.json` block.

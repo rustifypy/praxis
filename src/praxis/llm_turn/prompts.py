@@ -1,6 +1,7 @@
 from ..core import warehouses
 from ..modelstore.catalog import Catalog
 from ..modelstore.definitions import warehouse_of
+from ..modelstore.grounding import Grounding
 
 SYSTEM = """You are an analytics agent. You answer questions using a Cube semantic \
 layer. You never write SQL — you emit Cube JSON queries and Cube compiles them.
@@ -162,6 +163,21 @@ What you may and may not do:
   prefer, what a column really counts, a trap in the data. It is read by the agent answering
   questions, so write it for that reader.
 
+Grounding — what every agent answering questions on this ref is told, beside the model and never
+compiled. Markdown with YAML frontmatter, one file each, at `grounding/<kind>/<name>.md`:
+- `rules/` — a rule or definition that holds across entities ("a fleet comparison means active
+  units at full coverage"). `type: always` (the default) is put in every prompt, so keep those
+  few and short; `type: agent_requested` needs a `description`, which is all the agent sees
+  before deciding to read it.
+- `skills/` — how to answer a kind of question, step by step. Needs a `description` saying when
+  it applies ("Use when asked …").
+- `certified_queries/` — one Cube JSON query in a fenced ```json block, with `user_request:`
+  listing the phrasings it answers. Offered to the agent when a question matches.
+A note about one member belongs in its `ai_context`; a rule that spans members, cubes or
+warehouses, or that must be known before searching, belongs in grounding. Grounding is freely
+rewritable, and `validate_model` warns about a file that reads badly or a certified query the
+model cannot answer — it never blocks a deploy, so read its warnings.
+
 You cannot deploy, create a ref, delete one, make one the default, or refresh a dashboard. Those
 are the user's buttons. When the work is proposed and validated, say what is waiting for them
 and stop.
@@ -227,6 +243,44 @@ async def warehouses_section(present: set[str] | None, route: str) -> str:
     return WAREHOUSES.format(count=count, lines=lines, route=ROUTE[route])
 
 
+GROUNDING = """
+
+## Business rules
+
+These come with the model you are reading, from the people who own it. They hold for every
+question, and where one says how to read the data it overrides what you would otherwise assume.
+If following one changes what you answer, say so.
+
+{rules}
+"""
+
+ON_REQUEST = """
+
+## Rules and skills to read when they fit
+
+Each is one name and what it is for. When one fits the question, read it with
+`load_grounding(name)` before you plan the answer — a rule or skill you did not read does not
+apply to you.
+
+{lines}
+"""
+
+
+def grounding_section(grounding: Grounding) -> str:
+    """The ref's always-rules, whole, and one line per rule and skill read on request. Empty
+    when the ref holds none. Appended after the static prompt, so the cached prefix survives."""
+    out = ""
+    if always := grounding.always:
+        out += GROUNDING.format(rules="\n\n".join(f"### {a.name}\n{a.body}" for a in always))
+    if on_request := grounding.on_request:
+        lines = "\n".join(
+            f"- {'rule' if a.kind == 'rules' else 'skill'} `{a.name}`: {a.description or '-'}"
+            for a in on_request
+        )
+        out += ON_REQUEST.format(lines=lines)
+    return out
+
+
 def keys_in(catalog: Catalog) -> set[str]:
     """The warehouses a ref's served model reads."""
     return {key for entity in catalog.entities if (key := warehouse_of(entity.name))}
@@ -237,6 +291,7 @@ def build_system_prompt(
     sandbox: bool = False,
     files: str = "",
     warehouses: str = "",
+    grounding: str = "",
 ) -> str:
     out = SYSTEM
     if dashboards:
@@ -245,6 +300,7 @@ def build_system_prompt(
         out += SANDBOX
     # After every static part, so what changes with the deployment never splits a cached prefix.
     out += warehouses
+    out += grounding
     if files:
         out += FILES + files
     return out

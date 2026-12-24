@@ -1444,6 +1444,7 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
         "search_model",
         "run_query",
         "describe_model",
+        "load_grounding",
     }
 
     off = await api.post("/api/mcp/enabled", json={"enabled": False})

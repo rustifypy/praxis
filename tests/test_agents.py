@@ -461,17 +461,24 @@ def test_a_phase_gets_only_the_bundles_it_asked_for():
     session = Session(catalog=None, client=None)
     prose_only = phase_of("02_write", "outputs: [a.md]\n", "Write.")
     assert [t.name for t in tools.build_phase_tools(session, prose_only, *NOWHERE)] == [
-        "write_output"
-    ], "write_output is in no Bundle and every model Phase has it"
+        "write_output",
+        "load_grounding",
+    ], "write_output and load_grounding are in no Bundle, and every model Phase has both"
 
     with_python = phase_of("01_pull", "tools: [python]\noutputs: [a.md]\n", "Pull.")
     named = {t.name for t in tools.build_phase_tools(session, with_python, *NOWHERE)}
-    assert named == {"write_output", "run_python"}
+    assert named == {"write_output", "load_grounding", "run_python"}
     assert "extract" not in named, "a Phase that did not ask for query cannot reach the warehouse"
 
     with_query = phase_of("01_pull", "tools: [query]\noutputs: [a.csv]\n", "Pull.")
     named = {t.name for t in tools.build_phase_tools(session, with_query, *NOWHERE)}
-    assert named == {"write_output", "search_model", "extract", "explain_last_query"}
+    assert named == {
+        "write_output",
+        "load_grounding",
+        "search_model",
+        "extract",
+        "explain_last_query",
+    }
     assert "run_query" not in named, "a Phase's query result goes to a file, never into a reply"
 
 

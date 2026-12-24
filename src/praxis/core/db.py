@@ -303,8 +303,9 @@ async def create_tables(path: Path | None = None) -> None:
     new. LangGraph creates its own tables only on first use, and the lifespan does that after
     this, so a new file has none here.
 
-    Also the file mode, because the mode is a property of *the file* -- it holds the warehouse
-    password in plaintext -- rather than of whichever caller happens to create it.
+    Also the file mode, because the mode is a property of *the file* -- the `deployment` row
+    holds the secrets the hand-over is minted with -- rather than of whichever caller happens to
+    create it.
     """
     target = path or settings.db_path
     async with engine(target).begin() as conn:

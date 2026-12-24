@@ -10,6 +10,7 @@ from ..core.config import settings
 from ..core.deployment import MAIN
 from ..core.events import Event
 from ..core.llm import answered_by, failure, provider_of, reasoning_of, text_of
+from ..modelstore import grounding
 from ..modelstore.client import Bound, open_store
 from .build import (
     COMPACTION_TAG,
@@ -148,6 +149,7 @@ async def stream_turn(
         logged = await transcript.events(chat_id)
         session.executed, session.rejected = replay(logged)
         session.matched = matched_pairs(logged)
+        session.grounding = await grounding.load(cube.store, cube.ref)
 
         return await build_agent(
             session,

@@ -48,8 +48,9 @@ If a deployment moves, give its new address in **Setup → Deployment**; it is c
 ### Changing a warehouse's settings
 
 The running Cube read its settings from the file it was started with, so a change in the portal
-does nothing until that file is run again. The warehouse is marked **pending** in
-**Setup → Warehouses** until then, and **Apply the change…** walks through it:
+does nothing until that file is run again. The warehouse is **Pending** — shown as *Not applied*
+in **Setup → Warehouses** — until a check through the running Cube passes, and
+**Apply the change…** walks through it:
 
 1. Change the lines it lists in the semantic compose file you already have. The file declares
    every warehouse as a Cube data source: `CUBEJS_DATASOURCES`, then `CUBEJS_DS_<KEY>_…` settings.

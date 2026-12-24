@@ -1,4 +1,4 @@
-"""The MCP server itself: the three tools something else may call, and what they answer.
+"""The MCP server itself: the four tools something else may call, and what they answer.
 
 An entry point and not a controller — nothing in the portal calls these. `server.py` builds the
 server, mounts its ASGI app at `/mcp`, and the request guard checks the bearer token before any of
@@ -6,9 +6,9 @@ it is reached.
 
 Every tool reads its catalog off the portal's own `app.state.cube`, bound to the ref its token
 names, so an MCP call cannot query a model the portal is not serving, nor another ref's.
-**Read-only by construction**: `search_model`, `run_query` and `describe_model` are the half of
-the query agent's vocabulary that writes nothing — no script runs, no dashboard is authored, no
-model file is touched.
+**Read-only by construction**: `search_model`, `run_query`, `describe_model` and
+`load_grounding` are the half of the query agent's vocabulary that writes nothing — no script
+runs, no dashboard is authored, no model file is touched.
 
 Rows come back inline because there is no second call that could ask for them: an MCP session does
 not reliably outlive the request, so there is no chat to store a result under and nothing to
@@ -20,22 +20,26 @@ import json
 from mcp.server.mcpserver import Context, MCPServer
 
 from ...core import access, warehouses
-from ...llm_turn.retrieval import LexicalRetriever, render
-from ...modelstore import gate
+from ...llm_turn.prompts import grounding_section
+from ...llm_turn.retrieval import LexicalRetriever, render, render_certified
+from ...modelstore import gate, grounding
 from ...modelstore.definitions import warehouse_of
 from ...modelstore.shape import columns_of
 from ..support import state
 
 INSTRUCTIONS = """Query the warehouses behind a Cube semantic layer.
 
-`describe_model` lists the warehouses and every cube and view in each; every name starts with
-its warehouse's key. One query reads one warehouse: a query whose members come from two is
-refused, so ask each separately and combine the answers yourself.
+Call `describe_model` once, first: it lists the warehouses and every cube and view in each (every
+name starts with its warehouse's key), and the business rules that come with the model. Those
+rules hold for every question; `load_grounding` reads the rules and skills it lists by name, when
+one fits. One query reads one warehouse: a query whose members come from two is refused, so ask
+each separately and combine the answers yourself.
 
-Call `search_model` first: it returns the measure and dimension ids a question can reach, and
-queries are written against those ids rather than against table or column names. `run_query`
-takes Cube JSON and returns rows with the SQL that produced them. There is no SQL entry point —
-a query that does not pass the gate comes back as an explanation of what to fix."""
+Call `search_model` before every query: it returns the measure and dimension ids a question can
+reach, and any certified query that fits, and queries are written against those ids rather than
+against table or column names. `run_query` takes Cube JSON and returns rows with the SQL that
+produced them. There is no SQL entry point — a query that does not pass the gate comes back as
+an explanation of what to fix."""
 
 # Rows returned inline: an MCP client pays per token as the local agent does, and the whole set
 # is not addressable here — there is no chat to store it under.
@@ -60,12 +64,13 @@ def build(app) -> MCPServer:
         """Find the measures and dimensions available for a question. Returns member ids,
         types, notes, and the valid filter operators for each. Call this before building
         any query."""
-        catalog = await (await bound(ctx)).catalog()
+        cube = await bound(ctx)
+        catalog = await cube.catalog()
         hits = LexicalRetriever(catalog).search(question)
         if not hits:
             return "The semantic model is empty."
-        out = render(hits)
-        return out
+        held = await grounding.load(cube.store, cube.ref)
+        return render(hits) + render_certified(held.matching(question))
 
     @mcp.tool()
     async def run_query(query: dict, ctx: Context) -> str:
@@ -100,8 +105,10 @@ def build(app) -> MCPServer:
     @mcp.tool()
     async def describe_model(ctx: Context) -> str:
         """List the warehouses, and every cube and view in each with its member count. The map
-        of what can be asked about at all, where search_model answers one question."""
-        catalog = await (await bound(ctx)).catalog()
+        of what can be asked about at all, where search_model answers one question — and the
+        business rules that hold for every question about it."""
+        cube = await bound(ctx)
+        catalog = await cube.catalog()
         if not catalog.entities:
             return "The semantic model is empty. Nothing is being served."
         rows = {row.key: row for row in await warehouses.listed()}
@@ -125,6 +132,20 @@ def build(app) -> MCPServer:
                 else "## Outside every warehouse"
             )
             blocks.append("\n".join([head, *grouped[key]]))
-        return "\n\n".join(blocks)
+        # The same section a chat's prompt carries: an MCP client has no system prompt of ours,
+        # and this is the call the instructions send it to first.
+        return "\n\n".join(blocks) + grounding_section(await grounding.load(cube.store, cube.ref))
+
+    @mcp.tool()
+    async def load_grounding(name: str, ctx: Context) -> str:
+        """Read a rule or skill that comes with the model, by the name describe_model lists
+        it under. Read one before planning an answer it fits."""
+        cube = await bound(ctx)
+        held = await grounding.load(cube.store, cube.ref)
+        found = held.find(name)
+        if found is None:
+            names = ", ".join(f"`{a.name}`" for a in held.on_request) or "none"
+            return f"No rule or skill is named {name!r}. These can be read: {names}."
+        return f"# {'rule' if found.kind == 'rules' else 'skill'}: {found.name}\n\n{found.body}"
 
     return mcp

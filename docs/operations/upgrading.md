@@ -10,7 +10,7 @@ startup.
 
 | Image | Pinned to | Set in |
 |---|---|---|
-| Model store | `skshmjn/modelstore:0.2.1` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
+| Model store | `skshmjn/modelstore:0.3.0` | `core/deployenv.py` → `MODELSTORE_IMAGE` |
 | Cube | `cubejs/cube:v1.7.26` | `core/deployenv.py` → `CUBE_VERSION` |
 | Cube (Databricks) | `cubejs/cube:v1.7.26-jdk` | `core/deployenv.py` → `CUBE_JDK_IMAGE` |
 | Cube Store | `cubejs/cubestore:v1.7.26` (`-arm64v8` on arm64) | `core/deployenv.py` → `CUBESTORE_IMAGE` |
@@ -35,5 +35,15 @@ volume carries over, so every ref's model survives.
 
 ## The database
 
-A portal refuses a `praxis.db` made by another schema version and prints the steps to start
-fresh. Agents are files, not rows, and are never affected.
+`praxis.db` carries its schema version (`core.db.SCHEMA_VERSION`). A portal refuses a file
+made by another version before the server starts, and prints the steps to start fresh:
+
+1. Stop praxis.
+2. Delete `praxis.db`, `praxis.db-wal`, `praxis.db-shm` and `drafts/` in `DATA_DIR`.
+3. Start praxis and connect again. New secrets are minted, so download both compose files again
+   and `docker compose up -d` with each.
+4. Reconfigure every MCP client: its token went with the file.
+
+The `model` volume is not touched, so every ref's model is still in the store. A warehouse's
+password is in your semantic compose file, never in `praxis.db`. Agents are files, not rows, and
+are never affected.

@@ -77,6 +77,12 @@ replace what is served. If Cube refuses, the message says what failed and *nothi
 | **Folder** | A group of members inside a view | "Store", "Money" |
 | **Segment** | A named, reusable filter | `orders.paid_only` |
 
-When the build finishes, the portal opens on **Chat**.
+When the build finishes, the portal opens on **Chat**. The model is on `main`, the one ref there
+is to start with — see [refs](../user-guide/editing-the-model.md).
+
+A warehouse added later is built the same way from its page in **Setup → Warehouses**, with
+**Build the model** and a choice of which ref it goes on. Each warehouse is built once: what
+changes in it afterwards is added from
+[Changes since the model](../user-guide/editing-the-model.md#when-the-warehouse-changes).
 
 **Next:** [5. Ask your first question](first-question.md)

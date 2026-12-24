@@ -35,9 +35,9 @@ shows the dates it covers.
 
 ## Making one
 
-1. Click **New dashboard** at the top right of the cards, give it a name and pick its ref, then
-   **Create**. Until it has a tile, the ref in its header can still be changed; after that the
-   board stays on its ref.
+1. Click **New dashboard** at the top right of the cards, give it a name and, when there is more
+   than one ref, pick its ref, then **Create**. Until it has a tile, **Asks** in its header can
+   still change the ref; after that the board stays on its ref.
 2. Go to **Chat**, ask the question you want to keep, then say *"save that to the Sales
    dashboard"*.
 3. Back on the board, press **Refresh**. A just-added tile has no data until someone refreshes:
@@ -45,7 +45,14 @@ shows the dates it covers.
 
 The agent can create boards, add, update and remove tiles, and arrange them. It **cannot**
 refresh — refresh is a button, so "tidy up this board" can never turn into a dozen warehouse
-queries.
+queries. A chat sees only the boards on its own ref, and a board made from a chat is on the
+chat's ref.
+
+**⋯** in a board's header has **Rename** and **Delete dashboard**.
+
+If a board's ref is deleted, the board still opens with its last numbers, and its header asks
+which ref to move to. Its tiles are checked against that ref before the next refresh, and
+**Refresh** is off until it has moved.
 
 ## Refresh is all or nothing
 

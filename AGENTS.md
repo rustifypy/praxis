@@ -256,10 +256,22 @@ descriptions, never rename or remove); views are freely rewritable. Failures are
 `Outcome`/`Verdict`, never an exception. An unchanged body makes no new revision, so a deploy that
 changed nothing is not a write.
 
+**Grounding is part of the ref** (`modelstore/grounding.py`). `grounding/<rules|skills|
+certified_queries>/<name>.md` is saved and deployed with the YAML, whole — `workspace.deployable`
+is the one rule for what a deploy stores, while `edits.check` and Cube are given `model_yaml`
+alone. Every agent reads it from its own ref when a turn starts: always-rules after the static
+prompt, the rest through `load_grounding`, certified queries beside `search_model`'s answer —
+in a chat, in every Phase whatever its Bundles, and over MCP through `describe_model`. **It warns
+and never refuses**: `Grounding.problems()` and the certified queries the new model cannot answer
+(`refs.Landed.flagged`) are warnings at stage, validate and deploy, so `validate_model` is where
+the editor agent learns of them. A selection of warehouses copies all of it: it belongs to the
+ref, not to a warehouse.
+
 The client's file and catalog caches are **process-wide**, keyed by store and ref, and cleared by
 `put_model` and `delete_ref`, so a deploy through one session is never followed by another reading
-the old model. Deleting a ref deletes its editor chats and their checkpoints, moves its other
-chats to the default, and is refused for main, the default, and a ref a build is writing.
+the old model. Deleting a ref deletes its editor chats and their checkpoints; its other chats, boards and
+Agents keep naming it and ask for another ref when next opened. It is refused for main, the
+default, and a ref a build is writing.
 
 ### Dashboards — `core/boards.py`, `modelstore/charts.py`, `api/dashboard/`
 The same machinery pointed at a repeated question. A tile stores the **query, not the rows**. Read
@@ -561,7 +573,8 @@ None of these is guessable from Cube's docs:
 
 - **Cube compiles every `*.yml` anywhere under the model mount**, not just `cubes/`/`views/`. One
   stray YAML file elsewhere in the model takes it to zero cubes, so a path outside those two
-  directories is refused rather than written.
+  directories is refused rather than written. Markdown is never read, which is what lets
+  `grounding/` live in the same snapshot; the store (from 0.3.0) accepts `.md` only there.
 - **A model change is live within seconds, with no restart.** `cube.py` keys Cube's compiled-model
   cache on `<ref>@<rev>` and reads that revision's immutable snapshot, and the store mints the JWT
   carrying both — so a new revision is a cache miss and a recompile. This is *why* the edit gate
@@ -592,7 +605,7 @@ None of these is guessable from Cube's docs:
 ## LLM / infra gotchas
 
 - **Reasoning summaries need Azure `AZURE_OPENAI_API_VERSION=2025-03-01-preview` or later**;
-  `praxis` refuses to start below it. `REASONING_SUMMARY=detailed` is what actually fills the panel
+  nothing checks it, so an older version answers without them. `REASONING_SUMMARY=detailed` is what actually fills the panel
   (`"auto"` frequently emits nothing).
 - **The Responses API makes `.content` a list of blocks, not a str.** Never read it directly —
   `core/llm.py` (`text_of`, `reasoning_of`) is the only correct accessor, and it takes the
