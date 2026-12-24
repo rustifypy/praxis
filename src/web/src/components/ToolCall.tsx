@@ -83,7 +83,9 @@ export function ToolCall({
     if (pane) pane.scrollTop = pane.scrollHeight;
   }, [live]);
 
-  const hasScript = tool === "run_python" && label.endsWith(".py");
+  // A script waiting for approval is labelled "a script" until the sandbox names its file, and
+  // that is when it most needs reading, so the approval's own copy counts too.
+  const hasScript = tool === "run_python" && (label.endsWith(".py") || Boolean(script));
   const hasDetail = Boolean(
     hasScript || query || end?.sql || end?.output || end?.errors?.length || end?.warnings?.length,
   );

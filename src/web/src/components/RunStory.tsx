@@ -518,6 +518,8 @@ type StepData =
       kind: "tool";
       tool: string;
       call: string;
+      /** The query it ran, as JSON: what pairs an end with its start when there is no `call`. */
+      query: string;
       label: string;
       ok: boolean | null;
       note: string;
@@ -530,8 +532,8 @@ type StepData =
 function stepsOf(events: AgentEvent[]): StepData[] {
   const steps: StepData[] = [];
   // Parallel calls end in any order, so an end closes the start carrying its `call`. A Run
-  // recorded before `call` existed has none, and an end then closes the earliest open start of
-  // that tool — wrong whenever two calls of one tool finished out of order.
+  // recorded before `call` existed has none, and an end then closes the open start of that tool
+  // with the same query — the end repeats it — or, when none matches, the earliest.
   const open: Extract<StepData, { kind: "tool" }>[] = [];
   for (const event of events) {
     const data = event.data ?? {};
@@ -544,6 +546,7 @@ function stepsOf(events: AgentEvent[]): StepData[] {
         kind: "tool" as const,
         tool: String(data.tool),
         call: String(data.call ?? ""),
+        query: JSON.stringify(data.query ?? null),
         label: String(data.label ?? ""),
         ok: null,
         note: "",
@@ -553,7 +556,14 @@ function stepsOf(events: AgentEvent[]): StepData[] {
       steps.push(step);
       open.push(step);
     } else if (event.type === "tool_end" && data.tool !== "search_model") {
-      const at = open.findIndex((step) => step.call === data.call);
+      const call = String(data.call ?? "");
+      const query = JSON.stringify(data.query ?? null);
+      const unpaired = (step: (typeof open)[number]) =>
+        !step.call && step.tool === String(data.tool);
+      let at = open.findIndex((step) =>
+        call ? step.call === call : unpaired(step) && step.query === query,
+      );
+      if (at === -1 && !call) at = open.findIndex(unpaired);
       if (at === -1) continue;
       const [step] = open.splice(at, 1);
       step.ok = Boolean(data.ok);
