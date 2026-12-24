@@ -59,7 +59,8 @@ not match is not a Phase and is skipped, so you can keep notes beside your Phase
 
 To **insert a step**, use **+** on the [canvas](canvas.md#adding-and-moving-a-phase) and drag the new Phase into place:
 it renames the folders after it (`02_compute` → `03_compute`) and rewrites every file that names a
-renamed folder. By hand, you do both yourself — and a `working:` path you miss fails that Phase at
+renamed folder. Adding or moving a Phase there numbers every Phase consecutively from `01`, so a
+gap left by hand is closed at the same time. By hand, you do both yourself — and a `working:` path you miss fails that Phase at
 run time with "input missing", because the check before a run can only see that the number is
 earlier.
 

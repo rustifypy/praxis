@@ -101,6 +101,7 @@ nav:
           - Change the model: user-guide/editing-the-model.md
           - Ground the agents: user-guide/grounding.md
           - Give tools to other agents: user-guide/mcp.md
+          - What each assistant can do: user-guide/assistants.md
   - Agent authoring:
       - agents/index.md
       - Concepts:

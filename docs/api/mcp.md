@@ -70,5 +70,11 @@ claude mcp add --transport http praxis http://127.0.0.1:8420/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
+Every connection uses the same `/mcp` URL; the token is what says which ref. The configurations
+the page shows name the server `praxis` for the default's connection and `praxis-<ref>` for any
+other, so connections to two refs can sit side by side in one client. The URL in them is the
+address the page was opened on, so a portal reached over a LAN address or a tunnel hands out that
+address rather than `127.0.0.1`.
+
 Claude Desktop connects through `mcp-remote`, because its connectors expect OAuth; the MCP
 page shows the exact `claude_desktop_config.json` block.

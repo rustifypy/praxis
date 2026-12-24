@@ -174,6 +174,102 @@ answer when a question matches. A model that can no longer answer it is a warnin
 **Validate** and **Deploy**.
 _Avoid_: saved query — that is a dashboard tile's; template, example
 
+**Cube**:
+The engine that compiles the model, turns a query into SQL for one **Warehouse**, and runs it.
+It sits behind the **Store** and has no address of its own. A **cube** in lower case is one file of
+the model: the measures, dimensions and joins over one table.
+_Avoid_: semantic layer for Cube alone — that is the whole **Semantic deployment**; table for a cube
+
+**View**:
+A file of the model that exposes chosen members of one or more cubes under one name, which is
+what a question is asked against. Views may be rewritten freely; cubes only grow.
+_Avoid_: dataset, report
+
+**Catalog**:
+The model as Cube serves it on one **Ref**: every member a query may name, with its type and
+description. Read from Cube, never from the files.
+_Avoid_: schema — that is the shape of a query; for a warehouse's tables, **Introspection**
+
+**Introspection**:
+What a **Warehouse**'s tables and columns looked like when they were last read, kept on its row.
+What a **Build** starts from and what **Drift** is measured against.
+_Avoid_: catalog, metadata, schema
+
+**Build**:
+Making a warehouse's model from its tables, in four stages that each run on their own: `read`,
+`cubes`, `describe`, `views`. A build writes to one **Ref**, through the same check a **Deploy**
+uses.
+_Avoid_: generate, sync, connect — connecting is a form, and a build is what runs after it
+
+**Drift**:
+The difference between a **Ref**'s cubes and the warehouse's tables as last read: tables and
+columns that are new, and ones that are gone. What is new can be added to the **Draft**; what is
+gone is only reported.
+_Avoid_: migration, sync, diff — nothing is applied by noticing it
+
+### Asking
+
+**Chat**:
+A conversation with the model about the data, on one **Ref**. The question chat keeps a history;
+the model editor's and an Agent's chats start empty on every visit.
+_Avoid_: session, thread — both are names for how it is stored, not what it is
+
+**Query gate**:
+The four checks every query passes before it runs: its shape, its members and operators, Cube
+compiling it, and running it under row and time limits. A refusal is an answer, saying what to fix.
+_Avoid_: gate on its own — that is the **Gate** in an **Agent**; validation, guardrail
+
+**Result**:
+The rows one query returned in a chat, stored with it and addressed by its own id.
+_Avoid_: output — that is what a **Phase** writes; dataset, table
+
+**Lookup**:
+A query that takes a filter's values from a column of an earlier **Result**, which is how one
+question spans two warehouses. Across warehouses the person is asked whether the two columns are
+the same key, once per pair in a chat.
+_Avoid_: join — Cube cannot join across warehouses, and a lookup is not one
+
+**Approval**:
+The yes or no a person gives before a script runs in the **Sandbox**, mid-step. It is held in
+memory only, so a restart while one waits ends that step.
+_Avoid_: **Gate** — that is the pause between Phases, recorded on disk; review, confirm
+
+### Dashboards
+
+**Dashboard**:
+A saved page of **Tiles** on one **Ref**. The rail calls them Boards.
+_Avoid_: report, page
+
+**Tile**:
+One stored query and its chart on a **Dashboard**. It stores the query, never the rows.
+_Avoid_: widget, card, panel
+
+**Refresh**:
+Running every tile of a **Dashboard** again, all compiled before any runs. A button a person
+presses; the model cannot.
+_Avoid_: reload, sync, update — a refresh never changes a tile's query
+
+**Layout**:
+The order, width and columns of a dashboard's tiles. Every change is a new version, so any
+earlier one can be returned to.
+_Avoid_: grid, arrangement
+
+### Access
+
+**Access**:
+Letting another AI tool call praxis's read-only query tools over MCP, one connection per **Ref**.
+_Avoid_: integration, API — the HTTP API is a separate thing
+
+**Token**:
+The secret a client of **Access** holds. It names its **Ref**, so it can never read another;
+rotating it is how access is taken back.
+_Avoid_: key, password
+
+**Setup**:
+The screens for connecting and shaping the data — Warehouses, Model, Access and Deployment — set
+apart from the daily work of Chat, Boards and Agents.
+_Avoid_: settings, admin
+
 ### Agents
 
 An AI agent for work someone repeats: a sequential pipeline, defined by a folder rather than by
@@ -259,5 +355,20 @@ heading. A view, never a store — a block's place
 is its folder number, and every change made on it is a change to the files. The same canvas, read-only, shows one **Run**.
 _Avoid_: node, edge, graph in anything a person reads; workflow, which names a builder of a kind an
 Agent deliberately is not
+
+**Extract**:
+A **Phase**'s query: its rows go straight to a CSV in the Phase's output, never into the model's
+reply. The model sees the file's **Profile**.
+_Avoid_: export — that copies a chat's **Result** into the sandbox; download
+
+**Profile**:
+What the model is told about a file instead of its rows: its size, its row count, each column's
+type, distinct values, nulls and range, and the first few rows.
+_Avoid_: summary, preview, schema
+
+**Prepared work**:
+Queries and scripts saved with a **Phase**, which a **Run** runs as written instead of working them
+out again. An unchanged prepared script runs without an **Approval**.
+_Avoid_: template, macro, cached
 
 <!-- --8<-- [end:terms] -->

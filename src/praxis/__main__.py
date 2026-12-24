@@ -1,5 +1,5 @@
 """Launch the portal: `praxis`, or `python -m praxis`. A launcher, not a CLI, and not
-replaceable by uvicorn — `web.server.TOKEN` is minted at import and nothing else prints it.
+replaceable by uvicorn — `api.server.TOKEN` is minted at import and nothing else prints it.
 """
 
 import webbrowser

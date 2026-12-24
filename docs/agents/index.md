@@ -18,39 +18,23 @@ flowchart LR
     D -. change something .-> B
 ```
 
-1. **Agents** on the rail opens a card for each Agent. **New agent** asks for a title and a ref, then makes one, and its card opens
-   it over the full width; **←** goes back to the cards.
+1. **Agents** on the rail opens a card for each Agent. **New agent** asks for a title and a ref,
+   then makes one: its folder is named from the title (*Weekly Sales Digest* becomes
+   `weekly-sales-digest/`), and it stays on the ref chosen here. Its card opens it over the full
+   width; **←** goes back to the cards.
 2. On the **Build** tab, the [agent chat](authoring-chat.md) writes the folder for you from a
    description of the work: phases, instructions, and queries checked against your data model.
 3. The [canvas](canvas.md) draws it, one block per Phase, each listing its Inputs, Outputs,
    Guidance and Prepared work.
    Drag a connector to hand a file from one Phase to a later one, drag a block to move it, and
-   click one to read it in full in the panel. Anything else, ask for in the chat.
+   click one to read it in full on its card. Anything else, ask for in the chat.
 4. The **Run** tab starts a run from a brief and shows it on the same canvas, or as a story to
    read Phase by Phase. See [Run an Agent](../user-guide/running-agents.md).
 
 <figure markdown>
-![The Agents page: a card per Agent, the Build canvas, a block opened in the panel, and the agent chat beside it](../assets/agents/build.gif)
-<figcaption>The <b>Build</b> tab. Only Phases are blocks. Each says what its model is told to do, then what passes between Phases in a run (<b>Inputs</b> and <b>Outputs</b>) and what the block itself is given (<b>Guidance</b> and <b>Prepared</b> work). The panel shows a block and does not edit it; <b>Chat</b> beside it is where you ask for changes.</figcaption>
+![The Agents page: a card per Agent, the Build canvas, a block's card, and the agent chat beside it](../assets/agents/build.gif)
+<figcaption>The <b>Build</b> tab. Only Phases are blocks. Each says what its model is told to do, then what passes between Phases in a run (<b>Inputs</b> and <b>Outputs</b>) and what the block itself is given (<b>Guidance</b> and <b>Prepared</b> work). A block's card shows it and does not edit it; the agent chat beside it is where you ask for changes.</figcaption>
 </figure>
-<div class="ui-label">Inputs</div>
-<div class="ui-faint">2 files from 01</div>
-<div class="ui-label">Outputs</div>
-<div class="ui-faint">4 files, read by 03</div>
-<div class="ui-label">Guidance</div>
-<div class="ui-faint">brief.md</div>
-<div class="ui-label">Prepared</div>
-<div class="ui-file"><span>compute_wow.py</span></div>
-<div class="ui-label">Settings</div>
-<div class="ui-faint">Review — runs straight on<br/>Tools — <b>python</b></div>
-<div class="ui-label">Files</div>
-<div class="ui-faint">phase.yml · CONTEXT.md</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-<p class="ui-caption">The <b>Build</b> tab. Only Phases are blocks. Each says what its model is told to do, then what passes between Phases in a run — <b>Inputs</b> and <b>Outputs</b> — and what the block itself is given — <b>Guidance</b> (the brief and the Agent's own References) and <b>Prepared</b> work — each in a section of its own, and at the foot its folder and the tools it may use. The selected block is open in the panel, which shows it and does not edit it; <b>Chat</b> beside it is where you ask for changes.</p>
 
 ## The ideas in one page
 
