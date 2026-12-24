@@ -52,4 +52,5 @@ memory and cannot survive a restart. A **Gate** is written to `run.json` and sur
 Re-running a Phase marks every **done** Phase after it **Stale**: its output is still there and
 still readable, but it no longer follows from what came before. Editing an output at a Gate does
 the same. A failed run's sandbox workspace is kept so the half-written files can be inspected;
-a run that ends well has its workspace removed.
+a run that ends well has its workspace removed, and so does a run that is deleted. Its folder
+under `runs/` is kept either way until someone deletes the run; nothing prunes runs on its own.

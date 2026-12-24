@@ -10,4 +10,4 @@ The portal serves two APIs from one process:
 The HTTP API is the browser app's own interface, not a versioned public API: it can change with
 any release. For programmatic access to your data, use MCP.
 
-FastAPI's own interactive docs are served at `/docs` and `/openapi.json`, behind the portal token.
+FastAPI's own interactive docs are served at `/docs` and `/redoc`, with the schema at `/openapi.json`, all behind the portal token.

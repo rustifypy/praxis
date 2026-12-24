@@ -1,11 +1,16 @@
 # The agent chat
 
 You do not have to write an Agent by hand. Open **Agents**, click an Agent's card or **New agent**, and the chat
-is docked beside the canvas on the **Build** tab (**Show the chat** if it is folded). It is its own agent — separate from the question-answering chat — and its
+is docked beside the canvas on the **Build** tab (**Show the chat**, at the end of the
+**Canvas**/**Files** bar, if it is folded). It is its own agent — separate from the question-answering chat — and its
 only job is writing the Agent's folder. It does not run the analysis itself.
 
-It keeps no history: it starts empty each time the Agent is opened, and **New chat** starts over.
-What it wrote is in the files, which is what the next conversation reads.
+It keeps no history: it starts empty each time the Agent is opened, and **New chat** (the **+**
+at its top, once something has been said) starts over. What it wrote is in the files, which is
+what the next conversation reads.
+
+It works on the Agent's ref — the `ref:` in its `agent.yml` — so `search_model` and `check_query`
+read the model a run of this Agent will read.
 
 ## What to tell it
 
@@ -23,9 +28,9 @@ invent a five-Phase pipeline for a question that needs two.
 | Tool | What it does |
 |---|---|
 | `list_agents` | Every Agent under the root |
-| `create_agent` | Make a new Agent folder with `agent.yml`, `CONTEXT.md`, `_config/` and an empty `phases/` |
+| `create_agent` | Make a new Agent folder with `agent.yml`, `CONTEXT.md`, `_config/` and an empty `phases/`, on the chat's ref, and point the chat at it. The name is lower case letters, digits and hyphens |
 | `list_agent_files`, `read_agent_file` | Look before changing anything |
-| `write_agent_file`, `delete_agent_file` | Write one whole file. After every write it is told whether the Agent still passes the checks |
+| `write_agent_file`, `delete_agent_file` | Write or delete one whole file. After every change it is told whether the Agent still passes the checks. A write to `agent.yml` that changes `ref:` is refused while that ref exists, and `agent.yml` is never deleted |
 | `search_model` | Find measures and dimensions in the served model — reads the model, never data |
 | `check_query` | Check a Cube query exactly as a run will, without running it, and return the CSV header `extract` will write |
 | `validate_agent` | Every write-time check, plus every prepared query compiled against the model |
@@ -44,9 +49,11 @@ run of a new Agent is its test.
 
 ## Editing by hand
 
-Every file is also editable under **Files** on the Build tab, grouped by Phase. On the
-[canvas](canvas.md) itself, drawing a connector adds an input to `phase.yml`; anything else is
-asked of this chat or edited under **Files**. Saves are checked the same way. Because the folder is the Agent, you can equally edit it in your own editor and commit
+Every file is also editable under **Files** on the Build tab: the Agent's own files under
+**Agent**, `_config/` under **Reference**, then one group per Phase. **Save** (or Ctrl-S) writes
+the open file. On the [canvas](canvas.md) itself, drawing a connector adds an input to
+`phase.yml`; anything else is asked of this chat or edited under **Files**. Saves are checked the
+same way, and a save that changes `ref:` in `agent.yml` is refused while that ref exists. Because the folder is the Agent, you can equally edit it in your own editor and commit
 it to git. Note that the repository's `.gitignore` ignores `/agents/*`, so keep Agents you want
 versioned in their own repository, or point `AGENTS_DIR` at one.
 

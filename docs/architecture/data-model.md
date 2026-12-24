@@ -36,6 +36,32 @@ like any other ref. A chat, a dashboard and an Agent are each made on one ref an
 **default ref** (a pointer on the deployment row) is only what a new one starts on, and what a
 build or an MCP connection uses when it names none. See [why refs are whole](#why-refs-are-whole).
 
+The default is `default_ref` in the deployment row's state, read by `core.refs.default()` (`main`
+when it was never moved). `ModelStore.resolve("")` is the only way a caller turns "no ref named"
+into a store ref, and it falls back to `main` when the pointer names a ref the store no longer
+has. A new chat or board copies the default in by name (`core.refs.pinned`), so moving the
+default moves nothing already made; at startup `refs.pin_blank` and `revise.pin_ref` name the
+default on any chat, board or `agent.yml` that still names none. What a chat makes is made on the
+chat's ref: a board from a question chat, an Agent from an agent chat.
+
+A deployment holds up to sixteen refs (`refs.MAX_REFS`). The `refs` table holds only a ref's
+label, description and what it was copied from; the store is the list of refs, and a store ref
+with no row is shown under its own name.
+
+**Deleting a ref** is refused for `main`, for the default, and while a build is writing it.
+Without `confirm` the route answers what uses it. With it, under the ref's lock, the ref's row,
+its MCP connection, its editor chats and their checkpoints, its draft and the store ref go. The
+chats, boards and Agents made on it are moved nowhere: they keep naming it, open with a notice,
+and are the one case where something holding work may choose another ref
+(`api/support/state.gone` is the test).
+
+**Throwaway refs** — `check-<hex>` for a model compiled before anything serves it,
+`probe-<key>-<hex>` for a warehouse read through probe cubes — match `client.THROWAWAY`, are
+hidden from every route by `client.hidden`, and cannot be made by hand (`refs.RESERVED`). Each is
+deleted by the code that made it; one left by a crash is swept at the start of the next job
+(`workspace.sweep`), which keeps the newest `check-` ref so a model Cube refused stays readable at
+`GET /api/ide/refs/{ref}/rejected`.
+
 **A ref being edited has a draft on this machine, and the draft is the current model.**
 `editing/drafts.py` keeps two trees per ref under `DATA_DIR/drafts/<ref>`: `origin/` as the store
 had it at the revision it was opened from, `model/` as being edited, plus `origin.json` with that
@@ -95,14 +121,36 @@ immutable **Key**, and one Cube serves them all as data sources (`CUBEJS_DATASOU
   page and a removal answer "whose is this" the same way (`definitions.warehouse_of`); `sql_alias`
   keeps the prefix out of SQL, and the Label changes freely because nothing points at it.
 - **A query reads one warehouse.** Cube cannot join across data sources, so the gate refuses two
-  at tier 2 and points at the sandbox; a join or `join_path` into another warehouse is refused at
-  edit time.
+  at tier 2 and points at a lookup or the sandbox
+  ([across warehouses](query-gate.md#across-warehouses)); a join or `join_path` into another
+  warehouse is refused at edit time.
 - **Removing is a plan, then a job.** `DELETE` answers what it affects and a `removal_id`; only
   that id starts the job, so what was confirmed is what runs, and a failure part way is finished by
   **Retry**. Agents' files are listed, never edited.
 
-What is given up: no cross-warehouse join in one query (the sandbox does it), and Cube's required
-`default` data source, which the hand-over declares type-only.
+What is given up: no cross-warehouse join in one query (a lookup or the sandbox does it), and
+Cube's required `default` data source, which the hand-over declares type-only. `default` is
+therefore not a legal Key.
+
+## What changed in a warehouse — `modelgen/drift.py`
+
+Two pure functions over a ref's model files and the introspection `read` cached, so the
+warehouse page (`GET /api/onboarding/warehouses/{key}/drift`) can ask as often as it likes
+without touching the warehouse or Cube:
+
+- `compare` lists new and missing tables and columns. It reads each cube's `sql_table` and its
+  `{CUBE}.` references off the YAML, so a cube someone extended by hand is compared as it is; a
+  cube defined by a `sql:` query has no one table and is listed as such.
+- `additions` returns the files that add what is new: a new table as the cube `build.cube` would
+  have emitted, a new column appended to its cube's `dimensions` round-trip, so comments and hand
+  edits survive.
+
+What it adds lands in the ref's **draft**, never a deploy — adding is an edit, and the editor is
+where an edit is reviewed. What disappeared is reported with everything that names it and never
+removed: cubes are append-only, and what replaces a dropped column is a judgment.
+
+A re-read must not be answered from Cube's result cache, which is keyed on the SQL, so each probe
+carries a predicate naming its own ref (the store's REST door refuses `renewQuery`).
 
 ## Cube behaviours that forced the design
 

@@ -16,6 +16,12 @@ this page is how it runs.
 
 ## A run
 
+An Agent names one ref, `ref:` in `agent.yml`, required — the ref every Run reads and every
+prepared query is checked against. A Run records it in `run.json` when it begins (`state.begin`),
+so no Phase reads another ref than the first. Both writers of `agent.yml`, the agent chat and the
+file route, refuse a changed `ref:` (`revise.moved_ref`) unless the ref was deleted, the same
+rule as choosing another on the Agent's page.
+
 ```mermaid
 stateDiagram-v2
     [*] --> paused: begin (at Phase 1)

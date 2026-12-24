@@ -11,10 +11,11 @@ suite on an upward import. A new top-level package fails until it is given a tie
 | 1 | `sandbox/` | The sandbox client: where the agent runs Python |
 | 2 | `llm_turn/` | Everything the LLM touches: prompts, toolsets, one turn (`run_turn`) |
 | 3 | `agents/` | Agent folders, the Phase contract, one Run. Above `llm_turn/` because running a Phase *is* `run_turn` |
-| 4 | `api/` | HTTP, grouped by what someone is trying to do. May reach anything; nothing reaches it |
+| 4 | `api/` | HTTP, grouped by what someone is trying to do: `mcp`, `chat`, `chat_management`, `onboarding`, `ide`, `dashboard`, `agents`. May reach anything; nothing reaches it |
 
 Tier 1 is external integrations, and there are exactly two. `core.llm` is an integration too,
-but stays at tier 0 because every tier needs it — a builder, not a client.
+but stays at tier 0 because every tier needs it — a builder, not a client. The launcher,
+`__main__`, sits above every tier.
 
 ## Keeping a feature inside its tier
 
@@ -32,6 +33,25 @@ Two consequences worth knowing:
 - `core/boards.py` holds dashboard rows at tier 0, because the agent (tier 2) creates boards.
 - There is no `run_agent` tool: a tool in `llm_turn/` cannot import `agents/`. See
   [the Agent engine](agent-engine.md#no-tool-starts-a-run).
+
+## The LLM builder — `core/llm.py`
+
+`core.llm.build_model` and `core.events.emit` are why the tier rule matters: nearly every package
+needs them, so either in a feature package would make that feature a dependency of its peers.
+
+- **A provider is one row of `core.llm.PROVIDERS`**, and its keyword arguments are pure functions
+  of the settings, which is why `test_llm` builds every provider's class with no network. The
+  provider is the prefix of `QUERY_MODEL` (and `MODELGEN_MODEL`) before the first `:`. There is
+  no proxy: a service in front of the model would be one more thing the portal does not run.
+- **`text_of` and `reasoning_of` are the only accessors of a message.** The Responses API makes
+  `.content` a list of blocks, and Ollama and LiteLLM put reasoning in `additional_kwargs`.
+- **A thread is pinned to the provider that wrote it.** Its history holds that provider's own
+  blocks (Responses API reasoning ids, signed thinking), which another refuses. `run_turn`
+  compares the last answer's `response_metadata["model_provider"]` with `llm.provider_of` and acts
+  on `ON_PROVIDER_CHANGE`: `refuse` ends the turn, `new_thread` continues on a thread named by
+  provider, so switching back finds the original. The tag is per package — Azure writes `openai`.
+- **Structured output is `method="json_schema"` at every call**, because Anthropic's default
+  forces a tool call and thinking refuses a forced tool.
 
 ## The top of `modelstore/`
 

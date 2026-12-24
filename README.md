@@ -6,10 +6,10 @@
 
 Ask questions about your data in plain English, and run repeatable data work step by step.
 
-[![A tour of the portal: a dashboard, the semantic layer, an Agent on its canvas and one of its Runs, and the MCP page](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
+[![A tour of the portal: Chat, a dashboard, Setup's warehouses, model, MCP access and deployment, and an Agent on its canvas and one of its Runs](.github/assets/portal-tour.gif)](https://rustify.tech/praxis/)
 
-Praxis sits on top of your SQL warehouse (Postgres, Snowflake, BigQuery, Databricks and
-more). It:
+Praxis sits on top of your SQL warehouses — up to eight, Postgres, Snowflake, BigQuery,
+Databricks and more. It:
 
 - **builds a semantic layer**: what each table means, how tables join, which numbers add up;
 - **answers questions through Cube queries**, never SQL written by an AI, so every name it uses
@@ -45,7 +45,7 @@ walks through it.
 | | |
 |---|---|
 | [Getting started](docs/getting-started/index.md) | install, connect, build the model, first question |
-| [User guide](docs/user-guide/index.md) | chat, dashboards, running Agents, editing the model, MCP |
+| [User guide](docs/user-guide/index.md) | chat, dashboards, running Agents, refs and editing the model, MCP access |
 | [Agent authoring](docs/agents/index.md) | the folder layout, prepared work, every check that fails a Phase |
 | [Operating](docs/operations/index.md) | deployment, configuration, security, upgrading, troubleshooting |
 | [Architecture](docs/architecture/index.md) | layering, the query gate, events, storage, the Agent engine |
