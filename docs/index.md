@@ -21,8 +21,8 @@ with a person checking each one.</p>
 <video autoplay muted loop playsinline controls preload="auto" poster="assets/demo/portal-tour.png">
   <source src="assets/demo/portal-tour.mp4" type="video/mp4">
 </video>
-<figcaption>The portal against a retail warehouse: a dashboard, the semantic model every query is
-checked against, an Agent on its canvas and one of its Runs, and the tools handed out over MCP.</figcaption>
+<figcaption>The portal against two warehouses: Chat, a dashboard, Setup, where warehouses, the model, MCP access and the deployment live, and an Agent on its
+canvas with one of its Runs.</figcaption>
 </figure>
 </div>
 
@@ -42,7 +42,8 @@ flowchart LR
     S -- SQL written by Cube --> W[(your warehouse)]
 ```
 
-1. **Connect** almost any SQL warehouse — Postgres, Snowflake, BigQuery, Databricks and more.
+1. **Connect** your SQL warehouses — up to eight: Postgres, Snowflake, BigQuery, Databricks and
+   more.
 2. **Build a semantic layer** on it: what each table means, how tables join, which numbers can be
    added up.
 3. **Ask.** Each question becomes a Cube query, checked against the model before it runs. The AI

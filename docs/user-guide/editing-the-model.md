@@ -36,7 +36,10 @@ flowchart LR
 ```
 
 1. **Pick a ref** from the picker at the top left, or **New ref…** to copy one: give it a name
-   (`sales` — lowercase, digits and dashes), an optional label, and which ref to copy.
+   (`sales` — lowercase letters, digits and dashes, starting with a letter), an optional label,
+   which ref it is a **Copy of**, and what it **Copies** — **Everything on it**, **Whole
+   warehouses**, or **Cubes and views of one warehouse** (with **Add what's needed** when what
+   you picked names something you did not). There can be at most 16 refs.
 2. **Edit.** Open a file from the tree and type, or click **+ View** for a new view (with several
    warehouses, there is one per warehouse, such as **+ View in retail**). Or ask the assistant on
    the right. The first key you type in a file asks *Start editing this file?*, so a stray key in a
@@ -92,11 +95,12 @@ on the same ref answers *busy*; try again in a moment.
 ## The assistant
 
 The right-hand pane is an assistant for the model on the ref you are on. *It reads before it
-proposes, and it deploys nothing — every change comes back as a diff for you to accept.* Try:
+proposes, and every change comes back as a diff for you to accept. It cannot deploy.* It keeps no
+history: each visit starts an empty chat. Try:
 
-- *Describe the measures on invoice_line*
-- *Add a gross_amount measure to invoice_line*
-- *Make a view of track economics*
+- *Which members have no description yet?*
+- *What measures is this model missing?*
+- *Make a view of the main fact table and its dimensions*
 
 Each proposal is a card — **Change path +a −r** — with **Review**, which opens a diff where you
 accept or reject each change. Accepted text is an ordinary edit: Validate and Deploy as usual.
@@ -104,7 +108,10 @@ accept or reject each change. Accepted text is an ordinary edit: Validate and De
 ## Files Cube is not serving
 
 A file that is in the model but that Cube is not serving — usually one it could not compile — is
-named in a banner above the files. **Validate** says why.
+named in a banner above the files: *In the model but not being served*. **Validate** says why.
+
+A build Cube refused deploys nothing; the model it made is kept so you can read why. The ref
+picker lists it under **Builds Cube refused**, read-only.
 
 ## When the warehouse changes
 
@@ -117,12 +124,14 @@ both:
   ref (the default unless you pick another), including edits in its draft not yet deployed. It
   appears only when they differ.
 
-**New in the warehouse** lists new tables and columns, ticked. **Add to the draft** writes them
+**New in the warehouse** lists new tables and columns, ticked. **Add *n* to the draft** writes them
 into the ref's draft: a new table as a cube the way a build makes it (a count, a dimension per
 column, joins to the tables already modelled), and a new column appended to its cube's
 dimensions. Nothing already in a file is changed, and nothing is served until you review the
 changes in the Model editor and **Deploy**. A join from an existing cube to a new table is not
 added; ask the editor's chat for it.
+
+![Re-read finds a new table and a new column, Add to the draft writes them, and the Model editor shows the new cube and the appended column](../assets/model/warehouse-changes.gif)
 
 **Gone or changed in the warehouse** lists what the model still reads that the warehouse no
 longer has, or reads as another type, with every view, cube, tile and Agent query that names

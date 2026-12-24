@@ -18,7 +18,7 @@ flowchart TB
         API --> FL --> AG --> MS & SB --> CO
     end
     WEB["src/web — React app"] -- "HTTP + one event stream" --> API
-    MS -- "/refs/{ref}/query · sql · meta" --> STORE["model store → Cube → warehouse"]
+    MS -- "/refs/{ref}/query · sql · meta" --> STORE["model store → Cube → warehouses"]
     SB -- "/run · /uploads · /files" --> SBX["sandbox service"]
 ```
 

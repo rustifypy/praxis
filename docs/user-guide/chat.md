@@ -3,6 +3,16 @@
 *Questions become governed Cube queries — never raw SQL. Every step shows up below, including the
 ones the gate rejects.*
 
+## Which model a chat asks
+
+A chat asks one ref of the model. **New chat** (or `Cmd/Ctrl + K`) picks the ref — the default to
+start with — and shows what it holds: its warehouses, cubes and views. Until the first question,
+**Asks** in the chat's header can still change it; after that the chat stays on that ref. With
+only one ref, the header shows none.
+
+If the ref a chat was made on is deleted, the chat still opens, and its header says the ref was
+deleted and asks which ref to move to.
+
 ## How a question is answered
 
 The agent never writes SQL. It searches the model, writes a small **Cube JSON query** naming
@@ -114,7 +124,9 @@ Images a script makes show inline; CSVs and text show a preview and a **Download
 - **Enter** sends; **Shift + Enter** is a new line.
 - **Stop** ends the agent's turn. A script running in the sandbox is killed.
 - Long chats are summarised to fit the model's context; a notice says when.
-- Rename a chat by double-clicking it; delete with ×, then **Delete**.
+- **Search chats** above the list filters it by title.
+- Rename a chat by double-clicking it or with its pencil; delete it with its bin, then
+  **Delete**.
 
 ## Saving to a dashboard
 

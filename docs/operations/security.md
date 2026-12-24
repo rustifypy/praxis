@@ -9,7 +9,7 @@
 | Model store token | `praxis.db`, and the semantic compose file | the portal, to call the store |
 | Sandbox token | `praxis.db`, and the sandbox compose file | the portal, to call the sandbox |
 | Portal token | memory only, new each start | your browser |
-| MCP token | `praxis.db` | external agents calling `/mcp` |
+| MCP tokens, one per ref | `praxis.db` | external agents calling `/mcp` |
 
 The three deployment secrets are minted with `secrets.token_urlsafe` when you first connect, and
 leave the portal only inside the compose files you download.
@@ -63,7 +63,9 @@ that the sandbox can reach the network, which is why its token is mandatory.
 
 ## MCP
 
-`/mcp` has its own Bearer token, separate from the portal token, and it survives restarts. When
-MCP is switched off, `/mcp` answers 404. **Rotate** in **Setup → Access** mints a new token and
-breaks every pasted client configuration. MCP tools are read-only: search the model, describe
-it, and run a gated query capped at `MAX_ROWS`.
+Each ref has its own MCP connection, with its own Bearer token, separate from the portal token
+and surviving restarts. The token names the ref, so a client reads that ref's model and no other.
+When every connection is switched off, `/mcp` answers 404; a token for a connection switched off,
+or for a deleted ref, is refused at its next call. **Rotate** in **Setup → Access** mints a new
+token for one connection and breaks every client configured with the old one. MCP tools are
+read-only: `search_model`, `describe_model`, and `run_query`, a gated query capped at `MAX_ROWS`.

@@ -6,6 +6,9 @@ checks the result of each before it goes on. To write one, see [Agent authoring]
 Open **Agents**, click an Agent's card, and open the **Run** tab. An Agent marked *Not ready* has a
 problem; the **Build** tab marks the block it is in.
 
+An Agent is made on one ref and every run reads that ref's model; the header names it when
+there is more than one. If that ref is deleted, the header asks which ref to move the Agent to.
+
 The bar at the top of the tab picks which run you are looking at — the newest opens by itself —
 toggles between **Canvas** and **Story**, and starts a **New run**.
 
@@ -28,7 +31,7 @@ record, and the header (status, the main action, the brief) is the same in each.
 The canvas from the **Build** tab, read-only, with each block saying how it went in this run:
 
 <figure markdown>
-![Starting a run with a brief, the run on the canvas with each block's status, and one Phase told in full](../assets/agents/run.gif)
+![A finished run on the canvas with each block's status, then one Phase and its outputs told in full](../assets/agents/run.gif)
 <figcaption>A finished run of the <a href="../../agents/example/">weekly sales digest</a>: each block ticks the files it wrote, and the foot says how it went instead of listing its tools.</figcaption>
 </figure>
 

@@ -4,8 +4,8 @@
 
 - **The event log is the transcript.** Session provenance is rebuilt from it
   (`llm_turn.session.replay`), so nothing lives only in memory.
-- **Tools author their own events** through `llm_turn/tools/trace.py` — one `start`/`end` pair — so
-  a gate rejection reaches the browser with its reasons.
+- **Tools author their own events** through `llm_turn/tools/trace.py` — one `start`/`end` pair,
+  plus `ask` for a question mid-step — so a gate rejection reaches the browser with its reasons.
 
 ## The event
 
@@ -25,9 +25,9 @@ class Event(BaseModel):
 | `user` | `{text, files}` | yes |
 | `thinking`, `text` | live: `{delta}`; stored: `{text}` (the whole block) | yes |
 | `tool_start` | `{tool, label, …}` | yes |
-| `tool_end` | `{tool, ok, …}` — errors, warnings, query, sql, rows_total, columns, result_id, chart, preview, … | yes |
+| `tool_end` | `{tool, ok, …}` — errors, warnings, query, sql, rows_total, columns, result_id, chart, preview, lookup, … | yes |
 | `output` | `{tool, delta}` — a running script's stdout | **no** — the whole of it lands trimmed on `tool_end` |
-| `approval` | `{tool, label, script}` — the one event with a body | **no** |
+| `approval` | `{call, tool, label, script}` for a script — the one event with a body — or `{call, tool, label, question}` for a cross-warehouse lookup | **no** — the step it allowed records the answer |
 | `proposal` | `{path, text, ref}` — an editor change | yes |
 | `compacted` | `{before, after}` | yes |
 | `error` | `{message}` | yes |
@@ -45,8 +45,11 @@ not `EventSource`. Closing the connection sets the turn's cancel flag.
 ## Shared seams
 
 All three agents — question chat, model editor, agent chat — share `run_turn`, `api.streamTurn`,
-`events.applyEvent`, `Transcript.tsx` and `Approval.tsx`. A second copy
-would drift and drop something.
+`events.applyEvent`, `Transcript.tsx`, `Approval.tsx`, and `ChatPanel.tsx` with its `useTurn`. A
+second copy would drift and drop something. A chat differs only in what it is handed: where a
+turn streams, the suggestions, whether files attach. Only the question chat keeps a history list;
+the model editor's and an agent's chats start empty on every visit and make their chat on the
+first message.
 
 An Agent run shares `run_turn` (with its own sink and checkpointer thread), `api.streamTurn` and
 `Approval`, but **not** `Transcript`: a run answers in its files, and `RunStory.tsx` renders it

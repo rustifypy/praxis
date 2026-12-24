@@ -258,8 +258,9 @@ changed nothing is not a write.
 
 The client's file and catalog caches are **process-wide**, keyed by store and ref, and cleared by
 `put_model` and `delete_ref`, so a deploy through one session is never followed by another reading
-the old model. Deleting a ref deletes its editor chats and their checkpoints, moves its other
-chats to the default, and is refused for main, the default, and a ref a build is writing.
+the old model. Deleting a ref deletes its editor chats and their checkpoints; its other chats, boards and
+Agents keep naming it and ask for another ref when next opened. It is refused for main, the
+default, and a ref a build is writing.
 
 ### Dashboards — `core/boards.py`, `modelstore/charts.py`, `api/dashboard/`
 The same machinery pointed at a repeated question. A tile stores the **query, not the rows**. Read
@@ -592,7 +593,7 @@ None of these is guessable from Cube's docs:
 ## LLM / infra gotchas
 
 - **Reasoning summaries need Azure `AZURE_OPENAI_API_VERSION=2025-03-01-preview` or later**;
-  `praxis` refuses to start below it. `REASONING_SUMMARY=detailed` is what actually fills the panel
+  nothing checks it, so an older version answers without them. `REASONING_SUMMARY=detailed` is what actually fills the panel
   (`"auto"` frequently emits nothing).
 - **The Responses API makes `.content` a list of blocks, not a str.** Never read it directly —
   `core/llm.py` (`text_of`, `reasoning_of`) is the only correct accessor, and it takes the
