@@ -21,8 +21,8 @@ flowchart LR
 | | What it is | How it runs | Address |
 |---|---|---|---|
 | **Praxis** | the portal: warehouse settings, chats, dashboards, Agents | `praxis`, on your machine | `127.0.0.1:8420` |
-| **Semantic layer** | the model store, with Cube and Cube Store behind it | its own compose file, `praxis-semantic` | `127.0.0.1:8000` |
-| **Sandbox** | where the agent runs Python | its own compose file, `praxis-sandbox` | `127.0.0.1:8600` |
+| **Semantic layer** | the model store, with Cube and Cube Store behind it | its own compose file, `praxis-semantic-<id>` | `127.0.0.1:8000` |
+| **Sandbox** | where the agent runs Python | its own compose file, `praxis-sandbox-<id>` | `127.0.0.1:8600` |
 
 Only the semantic layer connects to your warehouse; the sandbox holds no credential at all. What
 is inside each compose file is in [The two deployments](deployment.md).

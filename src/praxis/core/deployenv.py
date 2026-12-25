@@ -1,3 +1,4 @@
+import hashlib
 import json
 import platform
 import re
@@ -225,8 +226,11 @@ SEMANTIC = """\
 #
 # Every image is pinned, so this file describes one deployment rather than whatever was newest
 # the day it was run. Upgrading is changing an image line here and running `up -d` again.
+#
+# The project name carries this deployment's id, and so do its volumes: a second install on the
+# same machine gets a project of its own rather than replacing this one.
 
-name: praxis-semantic
+name: praxis-semantic-${DEPLOYMENT_ID}
 
 x-cube-env: &cube-env
   CUBEJS_API_SECRET: ${CUBEJS_API_SECRET}
@@ -313,9 +317,11 @@ SANDBOX = """\
 # there is no route through it to a number that did not come through the gate. It *can* reach
 # the network, which is why the port is bound to loopback and the token is not optional.
 #
-# To move the published port, change the left-hand number only.
+# To move the published port, change the left-hand number only. The project name carries the
+# same deployment id as the semantic layer's, so the two can be told apart from another
+# install's.
 
-name: praxis-sandbox
+name: praxis-sandbox-${DEPLOYMENT_ID}
 
 services:
   sandbox:
@@ -409,6 +415,17 @@ def all_warehouse_lines(
     return lines
 
 
+def deployment_id(deployment: Deployment) -> str:
+    """Eight hex digits naming this deployment's compose projects.
+
+    Compose keys a stack, and its volumes, on the project name alone, so a fixed name would let
+    a second install's `up -d` take over the first one's containers. Derived from the API
+    secret, which is minted once and never again while the row lives, so a file downloaded
+    again names the same project; a hash, so the sandbox's file, which holds no Cube secret,
+    still carries nothing that would let anyone sign a token."""
+    return hashlib.sha256(deployment.api_secret.encode()).hexdigest()[:8]
+
+
 def semantic(
     deployment: Deployment,
     warehouses: list[Warehouse],
@@ -422,6 +439,7 @@ def semantic(
         SEMANTIC,
         {
             "CUBEJS_API_SECRET": deployment.api_secret,
+            "DEPLOYMENT_ID": deployment_id(deployment),
             "MODELSTORE_SERVICE_TOKEN": deployment.store_token,
             "MODELSTORE_IMAGE": MODELSTORE_IMAGE,
             "CUBE_IMAGE": CUBE_JDK_IMAGE if jdk else CUBE_IMAGE,
@@ -444,6 +462,7 @@ def sandbox(deployment: Deployment) -> str:
         SANDBOX,
         {
             "SANDBOX_TOKEN": deployment.sandbox_token,
+            "DEPLOYMENT_ID": deployment_id(deployment),
             "SANDBOX_IMAGE": SANDBOX_IMAGE,
             "SANDBOX_EXEC_TIMEOUT_S": f"{SANDBOX_EXEC_TIMEOUT_S:.0f}",
             "SANDBOX_PROFILE_TIMEOUT_S": f"{SANDBOX_PROFILE_TIMEOUT_S:.0f}",

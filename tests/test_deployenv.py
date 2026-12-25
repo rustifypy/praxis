@@ -205,6 +205,26 @@ def test_the_sandbox_is_its_own_file_and_the_two_share_nothing():
     assert not set(sandbox) & set(layer), "a secret or a port is in both files"
 
 
+def test_each_deployment_is_its_own_compose_project():
+    """Compose keys a stack and its volumes on the project name, so a fixed one let a second
+    install's `up -d` replace the first. The name is the same each time one deployment's files
+    are rendered, shared by its two files, different for another deployment, and carries no
+    secret."""
+    other = Deployment(api_secret="another-" + "s" * 32, store_token="w", sandbox_token="t")
+
+    def names(deployment: Deployment) -> tuple[str, str]:
+        layer = yaml.safe_load(semantic(deployment=deployment))["name"]
+        sandbox = yaml.safe_load(deployenv.sandbox(deployment))["name"]
+        return layer, sandbox
+
+    layer, sandbox = names(SHOP)
+    assert names(SHOP) == (layer, sandbox), "a file downloaded again names another project"
+    assert layer.removeprefix("praxis-semantic-") == sandbox.removeprefix("praxis-sandbox-")
+    assert re.fullmatch(r"praxis-semantic-[0-9a-f]{8}", layer)
+    assert set(names(other)).isdisjoint({layer, sandbox})
+    assert SHOP.api_secret not in deployenv.sandbox(SHOP)
+
+
 def test_no_image_tracks_a_moving_tag():
     """The store reports no contract, so which build a hand-over names is the only compatibility
     control there is — and `latest` means "whatever was newest on the machine that pulled it",

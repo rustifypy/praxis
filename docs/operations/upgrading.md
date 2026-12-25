@@ -28,6 +28,13 @@ If the new portal moved a pin, **download a fresh compose file** from the portal
 `docker compose up -d` with it. Do not edit the image line in your old file: the rest of the file
 may have changed too.
 
+!!! warning "A deployment made before projects were named per deployment"
+    Its stacks run as `praxis-semantic` and `praxis-sandbox`, and a fresh file names
+    `praxis-semantic-<id>`. Run as it is, that file starts a second, empty stack beside the old
+    one, and fails on the published port. Before `up -d`, change the fresh file's `name:` line
+    back to the name the stack runs under (`docker compose ls` shows it), so the `model`
+    volume, which holds every ref's model, carries over.
+
 ## Upgrading a service
 
 Move the pin in `core/deployenv.py`, re-download the file, `docker compose up -d`. The `model`
