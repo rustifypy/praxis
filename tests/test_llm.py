@@ -228,3 +228,16 @@ def test_any_other_failure_is_passed_through_as_it_is():
         "this chat was answered by anthropic"
     )
     assert llm.failure(RuntimeError()) == "RuntimeError"
+
+
+def test_a_refusal_is_the_providers_own_sentence():
+    """A wrong key comes back as a JSON body; the person needs the sentence inside it."""
+    import httpx
+    from openai import AuthenticationError
+
+    response = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com/v1"))
+    body = {"error": {"message": "Incorrect API key provided.", "code": "invalid_api_key"}}
+    refused = AuthenticationError("Error code: 401 - {...}", response=response, body=body)
+    assert (
+        llm.failure(refused) == "The model refused the request (401): Incorrect API key provided."
+    )

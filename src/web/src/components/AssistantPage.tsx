@@ -41,9 +41,16 @@ const LIMITS: { name: keyof Preferences; label: string; hint: string; unit?: str
  */
 export function AssistantPage({ onChanged }: { onChanged: () => void }) {
   const [assistant, setAssistant] = useState<Assistant | null>(null);
-  const [draft, setDraft] = useState<Draft>({});
+  const [draft, setDraftState] = useState<Draft>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // The save bar's own refusal, cleared by the next edit: shown in the bar, since the sticky bar
+  // would cover anything drawn below it.
+  const [refused, setRefused] = useState("");
+  const setDraft: typeof setDraftState = (next) => {
+    setRefused("");
+    setDraftState(next);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -69,14 +76,17 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
     setAssistant(next);
     onChanged();
   };
-  const run = async (values: Parameters<typeof assistantApi.change>[0]) => {
+  const run = async (
+    values: Parameters<typeof assistantApi.change>[0],
+    report: (message: string) => void = setError,
+  ) => {
     setSaving(true);
     try {
       changed(await assistantApi.change(values));
-      setError("");
+      report("");
       return true;
     } catch (err) {
-      setError(String(err instanceof Error ? err.message : err));
+      report(String(err instanceof Error ? err.message : err));
       return false;
     } finally {
       setSaving(false);
@@ -106,7 +116,7 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
       <div className="setup-body">
         <section className="setup-service">
           <h2>Language model</h2>
-          <p className="stage-hint">
+          <p className="form-hint">
             Testing a provider makes it the one praxis answers with. A chat keeps the provider
             that wrote it — see below for what happens when it changes.
           </p>
@@ -121,12 +131,12 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
         {others.length > 0 && (
           <section className="setup-service">
             <h2>Other providers</h2>
-            <p className="stage-hint">Each keeps its own key, so switching back is one click.</p>
+            <p className="form-hint">Each keeps its own key, so switching back is one click.</p>
             <ul className="assist-others">
               {others.map((p) => (
                 <li key={p.prefix}>
                   <span className="assist-other-label">{p.label}</span>
-                  <span className="mono stage-hint">
+                  <span className="mono form-hint">
                     {p.prefix}:{p.model} · answered {ago(p.checked_at ?? 0)}
                   </span>
                   <Button
@@ -139,6 +149,7 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
                 </li>
               ))}
             </ul>
+            {error && <p className="banner bad">{error}</p>}
           </section>
         )}
 
@@ -204,7 +215,7 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
 
         <section className="setup-service">
           <h2>Limits</h2>
-          <p className="stage-hint">
+          <p className="form-hint">
             Each has a default that suits most warehouses. Change one when something hits it.
           </p>
           <div className="assist-limits">
@@ -218,7 +229,7 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
                     <label htmlFor={`limit-${limit.name}`} className="assist-limit-label">
                       {limit.label}
                     </label>
-                    <p className="stage-hint">{limit.hint}</p>
+                    <p className="form-hint">{limit.hint}</p>
                   </div>
                   <div className="assist-limit-value">
                     <input
@@ -256,7 +267,7 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
             <label className="assist-limit">
               <div>
                 <span className="assist-limit-label">Show a script before it runs</span>
-                <p className="stage-hint">
+                <p className="form-hint">
                   Not a safety gate — the sandbox holds no credential — but the one moment to read
                   what the agent wrote.
                 </p>
@@ -280,12 +291,14 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
           </div>
         </section>
 
-        {error && <p className="banner bad">{error}</p>}
-
         <div className="assist-save">
-          <span className="stage-hint">
-            {dirty ? "Unsaved changes. They apply to the next turn." : "Everything is saved."}
-          </span>
+          {refused ? (
+            <span className="form-hint bad">{refused}</span>
+          ) : (
+            <span className="form-hint">
+              {dirty ? "Unsaved changes. They apply to the next turn." : "Everything is saved."}
+            </span>
+          )}
           <Button disabled={!dirty || saving} onClick={() => setDraft({})}>
             Discard
           </Button>
@@ -299,7 +312,15 @@ export function AssistantPage({ onChanged }: { onChanged: () => void }) {
                   LIMITS.some((l) => l.name === name) ? Number(value) : value,
                 ]),
               );
-              if (await run(values)) setDraft({});
+              // The server names a field as `max_rows: …`; the page calls it by its label.
+              const said = (message: string) =>
+                setRefused(
+                  LIMITS.reduce(
+                    (text, l) => text.replace(new RegExp(`\\b${l.name}: `), `${l.label}: `),
+                    message,
+                  ),
+                );
+              if (await run(values, said)) setDraft({});
             }}
           >
             {saving ? "Saving…" : "Save"}

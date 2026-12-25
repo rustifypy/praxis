@@ -165,7 +165,7 @@ export function ProviderForm({
         <Button variant="primary" disabled={testing || !model.trim()} onClick={() => void test()}>
           {testing ? "Testing…" : inUse ? "Test again" : "Test and save"}
         </Button>
-        <span className="stage-hint">
+        <span className="form-hint">
           Sends one short message. Nothing is saved unless it answers.
         </span>
       </div>
@@ -253,7 +253,8 @@ function Field({
           placeholder={field.placeholder}
           disabled={field.locked}
           spellCheck={false}
-          autoComplete="off"
+          // `off` is ignored on a password field; this keeps the browser from filling a saved one.
+          autoComplete={field.secret ? "new-password" : "off"}
           onChange={(e) => onValue(e.target.value)}
         />
         {replacing && (

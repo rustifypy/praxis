@@ -175,6 +175,16 @@ def failure(exc: BaseException, role: str = "query", spec: str = "") -> str:
     whole of what a person saw. The cause (a name that does not resolve, a refused port, a
     proxy) is on `__cause__`. Matched by class name, so no provider's package is imported.
     """
+    # An HTTP refusal (a wrong key, an unknown model) carries the provider's own sentence inside
+    # a JSON body; `str` is that whole body. OpenAI's and Anthropic's both nest it under `error`.
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        body = getattr(exc, "body", None)
+        said = body.get("error", body) if isinstance(body, dict) else None
+        message = said.get("message") if isinstance(said, dict) else None
+        return (
+            f"The model refused the request ({status}): {message or getattr(exc, 'message', exc)}"
+        )
     if not UNREACHABLE & {cls.__name__ for cls in type(exc).__mro__}:
         return str(exc) or type(exc).__name__
     cause = exc.__cause__ or exc.__context__

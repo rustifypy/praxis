@@ -5031,6 +5031,13 @@ a.btn {
 
 /* ---------- a provider's form, in the wizard and in Setup › Assistant ---------- */
 
+/* A neutral line under a heading or beside an action. Not `.stage-hint`, which is a warning. */
+.form-hint {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
 .mono {
   font-family: var(--mono);
 }
@@ -5117,6 +5124,11 @@ a.btn {
   box-sizing: border-box;
 }
 
+.form-field .field:autofill {
+  box-shadow: 0 0 0 40px var(--bg) inset;
+  -webkit-text-fill-color: var(--ink);
+}
+
 .form-field .field:disabled {
   background: var(--panel);
   color: var(--muted);
@@ -5151,7 +5163,7 @@ a.btn {
   min-height: var(--control-md);
 }
 
-.key-held > .mono {
+.key-held > span.mono {
   flex: 1;
   color: var(--muted);
 }
@@ -5182,7 +5194,7 @@ a.btn {
   font-weight: 500;
 }
 
-.assist-others .stage-hint {
+.assist-others .form-hint {
   flex: 1;
   min-width: 0;
 }
@@ -5245,8 +5257,12 @@ a.btn {
   background: var(--panel);
 }
 
-.assist-save .stage-hint {
+.assist-save .form-hint {
   flex: 1;
+}
+
+.assist-save .form-hint.bad {
+  color: var(--bad);
 }
 
 /* A grid: `1fr` on the row and `min-height: 0` on the panes stop CodeMirror pushing the ref

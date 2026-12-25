@@ -134,7 +134,7 @@ export function Onboarding({
         {shown === "model" && (
           <>
             <h2>The language model</h2>
-            <p className="stage-hint">
+            <p className="form-hint">
               What answers questions, writes queries and describes your tables. It comes first
               because the data model is built with it — and a wrong key is cheaper to find before
               you start two deployments.
@@ -212,7 +212,7 @@ export function Onboarding({
         {shown === "data_model" && warehouse && (
           <>
             <h2>The data model</h2>
-            <p className="stage-hint">
+            <p className="form-hint">
               One cube per table, with its keys and joins — what every question is answered from,
               built with the model from step 1. It reads your schemas first, so choosing tables
               is instant.
@@ -254,7 +254,7 @@ function Advanced({
   return (
     <details className="wiz-advanced">
       <summary>
-        Advanced <span className="stage-hint">— a cheaper model for the build, and reasoning</span>
+        Advanced <span className="form-hint">— a cheaper model for the build, and reasoning</span>
       </summary>
       <div className="form-grid">
         <label className="form-field">
@@ -350,7 +350,7 @@ function Handover({
 
   return (
     <>
-      <p className="stage-hint">{blurb}</p>
+      <p className="form-hint">{blurb}</p>
 
       <div className="setup-get">
         <a
@@ -360,7 +360,7 @@ function Handover({
         >
           Download docker-compose.yml
         </a>
-        <span className="stage-hint">
+        <span className="form-hint">
           {service === "sandbox"
             ? "It holds the token this portal uses to reach the sandbox, and nothing else — not your warehouse password, and nothing that can sign a Cube token. Keep it, since editing it later is how you change its limits."
             : once
