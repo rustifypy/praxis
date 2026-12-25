@@ -40,9 +40,11 @@ made by another version before the server starts, and prints the steps to start 
 
 1. Stop praxis.
 2. Delete `praxis.db`, `praxis.db-wal`, `praxis.db-shm` and `drafts/` in `DATA_DIR`.
-3. Start praxis and connect again. New secrets are minted, so download both compose files again
-   and `docker compose up -d` with each.
-4. Reconfigure every MCP client: its token went with the file.
+3. Start praxis. The wizard opens on its first step: choose and test the language model again —
+   its key went with the file, unless the environment sets it.
+4. Connect again. New secrets are minted, so download both compose files again and
+   `docker compose up -d` with each.
+5. Reconfigure every MCP client: its token went with the file.
 
 The `model` volume is not touched, so every ref's model is still in the store. A warehouse's
 password is in your semantic compose file, never in `praxis.db`. Agents are files, not rows, and

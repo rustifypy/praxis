@@ -39,16 +39,17 @@ Two consequences worth knowing:
 `core.llm.build_model` and `core.events.emit` are why the tier rule matters: nearly every package
 needs them, so either in a feature package would make that feature a dependency of its peers.
 
-- **A provider is one row of `core.llm.PROVIDERS`**, and its keyword arguments are pure functions
-  of the settings, which is why `test_llm` builds every provider's class with no network. The
-  provider is the prefix of `QUERY_MODEL` (and `MODELGEN_MODEL`) before the first `:`. There is
+- **A provider is one row of `core.llm.PROVIDERS` and one form in `core.preferences.FORMS`**, and
+  its keyword arguments are pure functions of its resolved fields and the preferences, which is
+  why `test_llm` builds every provider's class with no network. The provider is the prefix of
+  the chosen model (and the build model) before the first `:`. There is
   no proxy: a service in front of the model would be one more thing the portal does not run.
 - **`text_of` and `reasoning_of` are the only accessors of a message.** The Responses API makes
   `.content` a list of blocks, and Ollama and LiteLLM put reasoning in `additional_kwargs`.
 - **A thread is pinned to the provider that wrote it.** Its history holds that provider's own
   blocks (Responses API reasoning ids, signed thinking), which another refuses. `run_turn`
   compares the last answer's `response_metadata["model_provider"]` with `llm.provider_of` and acts
-  on `ON_PROVIDER_CHANGE`: `refuse` ends the turn, `new_thread` continues on a thread named by
+  on what Setup › Assistant chose for a provider change: `refuse` ends the turn, `new_thread` continues on a thread named by
   provider, so switching back finds the original. The tag is per package — Azure writes `openai`.
 - **Structured output is `method="json_schema"` at every call**, because Anthropic's default
   forces a tool call and thinking refuses a forced tool.

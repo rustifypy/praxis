@@ -100,6 +100,7 @@ nav:
       - Looking after it:
           - Change the model: user-guide/editing-the-model.md
           - Ground the agents: user-guide/grounding.md
+          - Choose the language model: user-guide/language-model.md
           - Give tools to other agents: user-guide/mcp.md
           - What each assistant can do: user-guide/assistants.md
   - Agent authoring:

@@ -14,13 +14,20 @@
 | `warehouses` — one row per **Warehouse**: settings, the *names* of its secrets, steps, cached introspection, last check | `core/warehouses.py` |
 | `refs` — a ref's label, description and what it was copied from. The store is the list of refs; a ref with no row is shown under its name | `core/refs.py` |
 | `mcp` — one MCP connection per ref (`''` is the default's): enabled flag and token | `core/access.py` |
+| `providers` — one row per language-model provider tested in Setup › Assistant: its model, options, key and when it last answered | `core/preferences.py` |
+| `preferences` — one row (`CHECK id = 1`): the chosen model, reasoning and the limits, holding only what differs from the defaults | `core/preferences.py` |
 | `checkpoints`, `writes` — LangGraph | LangGraph's sqlite saver |
 
 `core.db.connect` is the one opener — a transaction over one cached engine per file — so
 `PRAGMA foreign_keys=ON` cannot drift; the file runs in WAL mode because LangGraph's checkpointer
 holds its own connections on it. It is chmod `600` because the `deployment` row
-holds the secrets the hand-over is minted with. A warehouse's password is not in it: only its
-name is, in `warehouses.secrets`.
+holds the secrets the hand-over is minted with, and `providers` the language-model keys. A
+warehouse's password is not in it: only its name is, in `warehouses.secrets`.
+
+**What is stored, the environment can override.** `preferences.current()` and
+`preferences.options()` resolve default → stored → environment on every read, so a value set in
+the environment wins and Setup shows it locked. `Settings` holds only those overrides, plus the
+four settings needed before the file can be opened.
 
 **Accessors live beside the schema**, one module per group. A module belongs in `core` when it
 needs nothing from above, and a table's accessors never do.
