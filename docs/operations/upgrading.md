@@ -51,6 +51,9 @@ made by another version before the server starts, and prints the steps to start 
    and `docker compose up -d` with each.
 4. Reconfigure every MCP client: its token went with the file.
 
-The `model` volume is not touched, so every ref's model is still in the store. A warehouse's
+The `model` volume is not touched, so every ref's model is still in the store — but the new
+secrets give the deployment a new id, so the fresh semantic file names another compose project.
+Change its `name:` line to the one the running stack has (`docker compose ls`) before `up -d`,
+or it starts beside the old stack with an empty `model` volume. A warehouse's
 password is in your semantic compose file, never in `praxis.db`. Agents are files, not rows, and
 are never affected.
