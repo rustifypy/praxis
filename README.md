@@ -29,13 +29,13 @@ You need Python with [uv](https://docs.astral.sh/uv/), Node.js, Docker and a key
 ```bash
 git clone https://github.com/rustifypy/praxis.git
 cd praxis
-cp .env.example .env      # set QUERY_MODEL and its provider's key
 make install
 make web                  # builds the web app and opens the portal
 ```
 
-The first run walks you through connecting a warehouse: run the two `docker compose` files it
-gives you, paste their addresses back, and build the model. The [getting started guide](docs/getting-started/index.md)
+The first run walks you through choosing the language model and connecting a warehouse: test
+a provider's key, run the two `docker compose` files it gives you, paste their addresses back,
+and build the model. The [getting started guide](docs/getting-started/index.md)
 walks through it.
 
 ## Documentation

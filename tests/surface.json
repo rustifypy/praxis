@@ -410,6 +410,30 @@
     },
     {
       "method": "GET",
+      "path": "/api/onboarding/assistant",
+      "name": "get_assistant",
+      "answers": "object"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/onboarding/assistant",
+      "name": "change_assistant",
+      "answers": "object"
+    },
+    {
+      "method": "POST",
+      "path": "/api/onboarding/assistant/providers/{prefix}/check",
+      "name": "check_provider",
+      "answers": "object"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/onboarding/assistant/providers/{prefix}/key",
+      "name": "forget_key",
+      "answers": "object"
+    },
+    {
+      "method": "GET",
       "path": "/api/onboarding/deployment",
       "name": "get_deployment",
       "answers": ""
@@ -455,6 +479,12 @@
       "path": "/api/onboarding/pipeline/{key}/{stage}",
       "name": "run_stage",
       "answers": "JobSnapshot"
+    },
+    {
+      "method": "GET",
+      "path": "/api/onboarding/setup",
+      "name": "get_setup",
+      "answers": "object"
     },
     {
       "method": "GET",

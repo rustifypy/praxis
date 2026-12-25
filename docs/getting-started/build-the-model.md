@@ -1,6 +1,6 @@
 # 4. Build the data model
 
-Step 4 of 5 — setup step 4, **The data model**. At the end of it, Cube is serving a model of
+Step 4 of 5 — setup step 5, **The data model**. At the end of it, Cube is serving a model of
 the tables you picked, and the portal opens on **Chat**.
 { .ax-step }
 

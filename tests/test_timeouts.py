@@ -13,12 +13,12 @@ running deployment rather than about a directory that happens to sit alongside.
 import pytest
 
 from praxis.api.onboarding.reachable import CHECK_TIMEOUT_S, LIVE_TIMEOUT_S
-from praxis.core.config import settings
 from praxis.core.deployenv import (
     CUBE_TIMEOUT_S,
     SANDBOX_EXEC_TIMEOUT_S,
     SANDBOX_PROFILE_TIMEOUT_S,
 )
+from praxis.core.preferences import DEFAULTS, Preferences
 from praxis.modelstore.client import ADMIN_TIMEOUT_S, POLL_REQUEST_TIMEOUT_S
 from praxis.modelstore.modelgen.read import PROBE_QUERY_TIMEOUT_S
 from praxis.sandbox import client
@@ -26,7 +26,7 @@ from praxis.sandbox.client import RUN_TIMEOUT_S, UPLOAD_TIMEOUT_S
 
 # The sets are the list of what crosses the seam, so a new cap has one place to be added.
 CUBE_BOUND = {
-    "settings.query_timeout_s": settings.query_timeout_s,
+    "Preferences.query_timeout_s": DEFAULTS.query_timeout_s,
     "cube.ADMIN_TIMEOUT_S": ADMIN_TIMEOUT_S,
     "cube.POLL_REQUEST_TIMEOUT_S": POLL_REQUEST_TIMEOUT_S,
     "read.PROBE_QUERY_TIMEOUT_S": PROBE_QUERY_TIMEOUT_S,
@@ -72,3 +72,12 @@ def test_the_default_client_cap_pairs_with_nothing():
     """`TIMEOUT_S` covers calls with no cap on the far side, so it is patience, not a rung."""
     assert client.TIMEOUT_S not in {ours for ours, _, _ in SERVICE_REPORTS.values()}
     assert client.UPLOAD_TIMEOUT_S != client.TIMEOUT_S
+
+
+def test_no_query_timeout_can_be_chosen_past_the_store_cap():
+    """The default is above; this is every value someone could choose in Setup or the
+    environment, refused at write time rather than found out as a 502."""
+    bound = next(
+        m for m in Preferences.model_fields["query_timeout_s"].metadata if hasattr(m, "lt")
+    )
+    assert bound.lt == CUBE_TIMEOUT_S

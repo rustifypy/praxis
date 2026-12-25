@@ -1,6 +1,6 @@
 # 3. Start the services
 
-Step 3 of 5 — setup steps 2 and 3, **The semantic layer** and **The sandbox**. At the end of it,
+Step 3 of 5 — setup steps 3 and 4, **The semantic layer** and **The sandbox**. At the end of it,
 both services are running and the portal has checked each one.
 { .ax-step }
 
@@ -41,7 +41,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 --8<-- "docs/.snippets/ui-setup.html"
 <div class="ui-main narrow">
 <ol class="ui-steps">
-<li class="live"><span class="ui-n">2</span><div class="ui-body">
+<li class="live"><span class="ui-n">3</span><div class="ui-body">
 <div class="ui-h2">The semantic layer</div>
 <p class="ui-muted">Cube, the model store that holds your data model, and Cube Store. Everything the agent answers comes through it.</p>
 <div class="ui-row"><span class="ui-btn">⤓ Download docker-compose.yml</span><span class="ui-faint">It holds your warehouse password and this deployment's secrets. Praxis keeps no copy of the password, so this is the one download that has it.</span></div>
@@ -54,7 +54,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 </ol>
 </div>
 </div>
-<p class="ui-caption">Step 2 of <b>Set up your data</b>, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
+<p class="ui-caption">Step 3 of <b>Set up your data</b>, after <b>Check and continue</b>. A wrong address shows a red reason here instead.</p>
 
 !!! warning "Apple Silicon"
     If `docker compose up` fails with **no matching manifest**, the Cube Store line is for the
@@ -66,7 +66,7 @@ it accepts the token in the file. A wrong address is refused with a reason; see
 The same three steps, with its own file, in its own folder. Its address is
 `http://localhost:8600`.
 
-When both are checked, setup step 4 opens and the portal starts reading your warehouse's tables.
+When both are checked, setup step 5 opens and the portal starts reading your warehouse's tables.
 This is the first time anything connects to the warehouse — a wrong password shows up here, not
 earlier.
 

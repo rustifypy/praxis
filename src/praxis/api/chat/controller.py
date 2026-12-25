@@ -13,8 +13,7 @@ import contextlib
 import csv
 import io
 
-from ...core import transcript
-from ...core.config import settings
+from ...core import preferences, transcript
 from ...modelstore.shape import Column, export_value
 from ...sandbox import Profile, SandboxError, open_sandbox
 from ..support import preview as previews
@@ -84,7 +83,7 @@ async def prepare(app, chat_id: str, question: str, files: list[str]):
     # scripts no longer ask, and "always" answers only the scripts.
     approvals: asyncio.Queue = asyncio.Queue()
     app.state.approvals[chat_id] = approvals
-    ask_scripts = settings.approve_scripts and chat_id not in app.state.always
+    ask_scripts = preferences.current().approve_scripts and chat_id not in app.state.always
 
     return cube, attached, approvals, ask_scripts
 

@@ -28,7 +28,7 @@ from pathlib import Path
 import httpx
 from langchain.tools import tool
 
-from ..core.config import settings
+from ..core import preferences
 from ..llm_turn.session import QueryRecord, Session
 from ..llm_turn.tools.code import build_code_tools
 from ..llm_turn.tools.grounding import build_grounding_tools
@@ -170,8 +170,12 @@ def _extract(
         # Read before `check`, which overwrites `limit` with its own page-sized cap. An absent
         # limit is "every row", and one past the ceiling is how the ceiling is noticed.
         asked = query.get("limit")
-        most = asked if isinstance(asked, int) and asked > 0 else settings.agent_max_rows + 1
-        checked = await gate.check(query, session.catalog, session.client, settings.agent_page_rows)
+        most = (
+            asked
+            if isinstance(asked, int) and asked > 0
+            else preferences.current().agent_max_rows + 1
+        )
+        checked = await gate.check(query, session.catalog, session.client, gate.PAGE_ROWS)
         if not checked.ok:
             end("extract", False, query=query, errors=checked.errors)
             return checked.as_message() + "\n\nFix the query and call extract again."
@@ -188,9 +192,7 @@ def _extract(
             with target.open("w", newline="") as handle:
                 writer = csv.writer(handle)
                 writer.writerow([column.id for column in columns])
-                async for rows in gate.pages(
-                    checked, session.client, settings.agent_page_rows, most
-                ):
+                async for rows in gate.pages(checked, session.client, gate.PAGE_ROWS, most):
                     for row in rows:
                         values = [export_value(row.get(column.id), column) for column in columns]
                         writer.writerow(values)
@@ -201,9 +203,9 @@ def _extract(
                         raise _Stopped
             # A file that stopped at the ceiling looks finished and is not, so it is not kept.
             # The next Phase would read it as the whole result.
-            if total > settings.agent_max_rows:
+            if total > preferences.current().agent_max_rows:
                 target.unlink(missing_ok=True)
-                cap = f"{settings.agent_max_rows:,}"
+                cap = f"{preferences.current().agent_max_rows:,}"
                 end("extract", False, query=query, errors=[f"more than {cap} rows"])
                 return (
                     f"This query returns more than {cap} rows, so nothing was written. Narrow it "

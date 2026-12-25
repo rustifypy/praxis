@@ -4,142 +4,156 @@ from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 
-from .config import settings
+from . import preferences
+from .preferences import FORMS, Preferences
 
 TEXT_TYPES = ("text", "output_text")
 REASONING_TYPES = ("reasoning", "thinking")
 
-# Which setting names the model for each role.
+# Which preference names the model for each role.
 ROLES = {"query": "query_model", "modelgen": "modelgen_model"}
 
 
-def _azure(name: str) -> dict:
+class NotConfigured(RuntimeError):
+    """No model can be built from what is stored: worded for whoever opens Setup › Assistant."""
+
+
+def _azure(name: str, o: dict, p: Preferences) -> dict:
     kwargs: dict = {
-        "azure_endpoint": settings.azure_openai_endpoint,
-        "api_version": settings.azure_openai_api_version,
-        "azure_deployment": settings.azure_openai_deployment or name,
+        "azure_endpoint": o["endpoint"],
+        "api_version": o["api_version"],
+        "azure_deployment": o["deployment"] or name,
     }
-    if settings.azure_openai_api_key:
-        kwargs["api_key"] = settings.azure_openai_api_key
-    return kwargs | _responses()
+    if o["api_key"]:
+        kwargs["api_key"] = o["api_key"]
+    return kwargs | _responses(p)
 
 
-def _openai(_name: str) -> dict:
-    kwargs: dict = {"api_key": settings.openai_api_key}
-    if settings.openai_base_url:
-        kwargs["base_url"] = settings.openai_base_url
-    return kwargs | _responses()
+def _openai(_name: str, o: dict, p: Preferences) -> dict:
+    kwargs: dict = {"api_key": o["api_key"]}
+    if o["base_url"]:
+        kwargs["base_url"] = o["base_url"]
+    return kwargs | _responses(p)
 
 
-def _responses() -> dict:
+def _responses(p: Preferences) -> dict:
     # Reasoning summaries exist only on the Responses API, so OpenAI and Azure both use it.
     kwargs: dict = {"use_responses_api": True, "output_version": "responses/v1"}
-    if settings.reasoning_effort:
-        kwargs["reasoning"] = {
-            "effort": settings.reasoning_effort,
-            "summary": settings.reasoning_summary,
-        }
+    if p.reasoning_effort:
+        kwargs["reasoning"] = {"effort": p.reasoning_effort, "summary": p.reasoning_summary}
     return kwargs
 
 
-def _compatible(_name: str) -> dict:
+def _compatible(_name: str, o: dict, _p: Preferences) -> dict:
     # Chat completions and nothing else: these servers do not implement the Responses API, and
     # there is no common way to ask one for reasoning.
-    return {
-        "base_url": settings.openai_compatible_base_url,
-        "api_key": settings.openai_compatible_api_key,
-    }
+    return {"base_url": o["base_url"], "api_key": o["api_key"]}
 
 
-def _anthropic(_name: str) -> dict:
-    kwargs: dict = {"api_key": settings.anthropic_api_key}
-    if settings.reasoning_effort:
+def _anthropic(_name: str, o: dict, p: Preferences) -> dict:
+    kwargs: dict = {"api_key": o["api_key"]}
+    if p.reasoning_effort:
         # `effort` and not a `budget_tokens`: current Claude models removed the budget. On those,
         # the package turns on adaptive thinking with summarized reasoning by itself.
-        kwargs["reasoning_effort"] = settings.reasoning_effort
+        kwargs["reasoning_effort"] = p.reasoning_effort
     return kwargs
 
 
-def _gemini(_name: str) -> dict:
-    kwargs: dict = {"api_key": settings.google_api_key}
-    if settings.reasoning_effort:
+def _gemini(_name: str, o: dict, p: Preferences) -> dict:
+    kwargs: dict = {"api_key": o["api_key"]}
+    if p.reasoning_effort:
         # Gemini sets its own thinking budget; this only asks to see the thoughts.
         kwargs["include_thoughts"] = True
     return kwargs
 
 
-def _ollama(_name: str) -> dict:
-    kwargs: dict = {"base_url": settings.ollama_base_url}
-    if settings.ollama_reasoning:
+def _ollama(_name: str, o: dict, _p: Preferences) -> dict:
+    kwargs: dict = {"base_url": o["base_url"]}
+    if o["reasoning"]:
         kwargs["reasoning"] = True
     return kwargs
 
 
-def _litellm(_name: str) -> dict:
+def _litellm(_name: str, o: dict, p: Preferences) -> dict:
     kwargs: dict = {}
-    if settings.litellm_api_key:
-        kwargs["api_key"] = settings.litellm_api_key
-    if settings.litellm_api_base:
-        kwargs["api_base"] = settings.litellm_api_base
-    if settings.reasoning_effort:
-        kwargs["model_kwargs"] = {"reasoning_effort": settings.reasoning_effort}
+    if o["api_key"]:
+        kwargs["api_key"] = o["api_key"]
+    if o["api_base"]:
+        kwargs["api_base"] = o["api_base"]
+    if p.reasoning_effort:
+        kwargs["model_kwargs"] = {"reasoning_effort": p.reasoning_effort}
     return kwargs
 
 
 # prefix → (`init_chat_model` provider, its keyword arguments, the package it imports, the extra
-# that installs it, the setting that must not be empty). `openai_compatible` is ours, not
-# LangChain's: it is the `openai` class pointed at another server.
+# that installs it). `openai_compatible` is ours, not LangChain's: it is the `openai` class
+# pointed at another server. What each one's form holds is `preferences.FORMS`.
 PROVIDERS = {
-    "azure_openai": ("azure_openai", _azure, "langchain_openai", None, None),
-    "openai": ("openai", _openai, "langchain_openai", None, "openai_api_key"),
-    "openai_compatible": (
-        "openai",
-        _compatible,
-        "langchain_openai",
-        None,
-        "openai_compatible_base_url",
-    ),
-    "anthropic": ("anthropic", _anthropic, "langchain_anthropic", "anthropic", "anthropic_api_key"),
-    "google_genai": ("google_genai", _gemini, "langchain_google_genai", "google", "google_api_key"),
-    "ollama": ("ollama", _ollama, "langchain_ollama", "ollama", None),
-    "litellm": ("litellm", _litellm, "langchain_litellm", "litellm", None),
+    "azure_openai": ("azure_openai", _azure, "langchain_openai", None),
+    "openai": ("openai", _openai, "langchain_openai", None),
+    "openai_compatible": ("openai", _compatible, "langchain_openai", None),
+    "anthropic": ("anthropic", _anthropic, "langchain_anthropic", "anthropic"),
+    "google_genai": ("google_genai", _gemini, "langchain_google_genai", "google"),
+    "ollama": ("ollama", _ollama, "langchain_ollama", "ollama"),
+    "litellm": ("litellm", _litellm, "langchain_litellm", "litellm"),
 }
 
 
 def model_for(role: str) -> str:
-    return getattr(settings, ROLES[role]) or settings.query_model
+    chosen = preferences.current()
+    return getattr(chosen, ROLES[role]) or chosen.query_model
+
+
+def build(spec: str, options: dict, chosen: Preferences, **overrides) -> BaseChatModel:
+    """A model from a form, saved or not — the test call builds one before anything is stored."""
+    prefix, _, name = spec.partition(":")
+    provider, kwargs, *_ = PROVIDERS[prefix]
+    return init_chat_model(
+        name, model_provider=provider, **{**kwargs(name, options, chosen), **overrides}
+    )
 
 
 def build_model(role: str = "query", **overrides) -> BaseChatModel:
-    prefix, _, name = model_for(role).partition(":")
-    provider, kwargs, *_ = PROVIDERS[prefix]
-    return init_chat_model(name, model_provider=provider, **{**kwargs(name), **overrides})
+    spec = model_for(role)
+    if refused := problems_of(spec):
+        raise NotConfigured(refused[0])
+    return build(
+        spec, preferences.options(spec.partition(":")[0]), preferences.current(), **overrides
+    )
 
 
-def check() -> list[str]:
-    """Every reason a configured model cannot be built, worded for whoever edits `.env`.
+def installed(prefix: str) -> bool:
+    return find_spec(PROVIDERS[prefix][2]) is not None
 
-    At startup rather than at the first turn, because a missing package or key otherwise
-    surfaces as one failed chat after another with nothing pointing at the setting.
-    """
+
+def problems_of(spec: str, typed: dict | None = None) -> list[str]:
+    """Every reason a model cannot be built from `spec` and its provider's fields, worded for
+    someone looking at the form. Before the first turn rather than at it, because a missing
+    package or key otherwise surfaces as one failed chat after another."""
+    if not spec:
+        return ["No language model is chosen yet. Choose one in Setup › Assistant."]
+    prefix = spec.partition(":")[0]
+    if prefix not in PROVIDERS or ":" not in spec:
+        return [f"{spec} must start with a provider: " + ", ".join(f"{p}:" for p in PROVIDERS)]
+    form = FORMS[prefix]
     problems: list[str] = []
-    for setting in ROLES.values():
-        spec = getattr(settings, setting)
-        if not spec:
-            continue
-        prefix = spec.partition(":")[0]
-        if prefix not in PROVIDERS or ":" not in spec:
-            problems.append(
-                f"{setting.upper()}={spec} must start with a provider: "
-                + ", ".join(f"{p}:" for p in PROVIDERS)
-            )
-            continue
-        _, _, package, extra, key = PROVIDERS[prefix]
-        if find_spec(package) is None:
-            problems.append(f"{setting.upper()} uses {prefix}. Install praxis[{extra}].")
-        if key and not getattr(settings, key):
-            problems.append(f"{setting.upper()} uses {prefix}, and {key.upper()} is empty.")
+    if not installed(prefix):
+        problems.append(f"{form.label} needs its package: install praxis[{PROVIDERS[prefix][3]}].")
+    resolved = preferences.options(prefix, typed)
+    problems += [
+        f"{form.label} needs its {field.label.lower()}."
+        for field in form.fields
+        if field.required and not resolved[field.name]
+    ]
     return problems
+
+
+def problems() -> list[str]:
+    """What stops either role's model from being built, each problem once."""
+    found: list[str] = []
+    for role in ROLES:
+        found += [problem for problem in problems_of(model_for(role)) if problem not in found]
+    return found
 
 
 def provider_of(role: str = "query") -> str:
@@ -154,21 +168,36 @@ def provider_of(role: str = "query") -> str:
 UNREACHABLE = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout"}
 
 
-def failure(exc: BaseException, role: str = "query") -> str:
+def failure(
+    exc: BaseException,
+    role: str = "query",
+    spec: str = "",
+    advice: str = "Check the network and the model's address and key in Setup › Assistant, then "
+    "send again.",
+) -> str:
     """A failed turn, worded so whoever reads it knows which model, and what to check.
 
     The SDKs say only "Connection error." when the model cannot be reached — true, and the
     whole of what a person saw. The cause (a name that does not resolve, a refused port, a
     proxy) is on `__cause__`. Matched by class name, so no provider's package is imported.
+    `advice` is what to do next, which depends on where it is read: a chat, or the form that
+    is testing the model.
     """
+    # An HTTP refusal (a wrong key, an unknown model) carries the provider's own sentence inside
+    # a JSON body; `str` is that whole body. OpenAI's and Anthropic's both nest it under `error`.
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        body = getattr(exc, "body", None)
+        said = body.get("error", body) if isinstance(body, dict) else None
+        message = said.get("message") if isinstance(said, dict) else None
+        return (
+            f"The model refused the request ({status}): {message or getattr(exc, 'message', exc)}"
+        )
     if not UNREACHABLE & {cls.__name__ for cls in type(exc).__mro__}:
         return str(exc) or type(exc).__name__
     cause = exc.__cause__ or exc.__context__
     why = f" ({cause})" if cause and str(cause) else ""
-    return (
-        f"Could not reach the model, {model_for(role)}{why}. Check the network and the "
-        "model's address and key in .env, then send again."
-    )
+    return f"Could not reach the model, {spec or model_for(role)}{why}. {advice}"
 
 
 def answered_by(messages: list[BaseMessage]) -> str | None:

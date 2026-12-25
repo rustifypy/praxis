@@ -10,7 +10,7 @@ The rail on the left has the three things you do with your data, and **Setup** a
 | **Chat** | Ask a question in plain English. Get a checked query, a table, a chart and every step the agent took |
 | **Boards** | Dashboards: questions you want to see again, refreshed with one button |
 | **Agents** | AI agents for repeated work, in numbered steps, with a person checking each step |
-| **Setup** | **Warehouses** (what praxis reads), **Model** (the model editor), **Access** (the same safe, read-only tools for Claude Desktop, Claude Code and other MCP clients), and **Deployment** (where the services run). A dot on it means something there needs you |
+| **Setup** | **Warehouses** (what praxis reads), **Model** (the model editor), **Assistant** (the language model and the limits), **Access** (the same safe, read-only tools for Claude Desktop, Claude Code and other MCP clients), and **Deployment** (where the services run). A dot on it means something there needs you |
 
 
 <div class="ui">
@@ -42,6 +42,7 @@ and its header counts are that ref's.
 | | [Dashboards](boards.md) | Tiles, layout, refresh, chart types |
 | | [Run an Agent](running-agents.md) | Briefs, the run story, review points, re-running |
 | **Looking after it** | [Change the model](editing-the-model.md) | Refs, the editor, Validate → Deploy, the default ref, warehouse changes |
+| | [Choose the language model](language-model.md) | Setup → Assistant: the provider, reasoning, the limits, and what a chat does when the provider changes |
 | | [Give tools to other agents](mcp.md) | Setup → Access: MCP, one connection per ref |
 | | [What each assistant can do](assistants.md) | The tools behind every chat, and what none of them can do |
 | | [Add, change or remove a warehouse](../getting-started/connect.md#changing-it-later) | Setup → Warehouses, and applying a change to the running semantic layer |

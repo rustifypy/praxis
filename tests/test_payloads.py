@@ -118,6 +118,11 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
 
     # Every deployment and warehouse write answers the same body, so this one payload is the
     # contract for those routes.
+    out["setup: nothing done"] = (await api.get("/api/onboarding/setup")).json()
+    out["assistant: nothing chosen"] = (await api.get("/api/onboarding/assistant")).json()
+    out["assistant: a limit changed"] = (
+        await api.put("/api/onboarding/assistant", json={"values": {"max_rows": 200}})
+    ).json()
     out["deployment: none yet"] = (await api.get("/api/onboarding/deployment")).json()
     out["deployment: a warehouse added"] = (
         await api.post("/api/onboarding/warehouses", json=CHINOOK)
@@ -214,7 +219,6 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     from praxis.core.access import Access
 
     server.app.state.mcp = {"": Access(enabled=True, token="tok-for-the-snapshot")}
-    server.app.state.mcp_max_rows = 100
     out["agent access: enabled"] = (await api.get("/api/mcp")).json()
 
     async def files(ref="main"):

@@ -26,7 +26,6 @@ import httpx
 from langchain.tools import tool
 
 from ..core import refs
-from ..core.config import settings
 from ..llm_turn.retrieval import LexicalRetriever, render
 from ..llm_turn.tools.trace import end, start
 from ..modelstore import gate
@@ -291,7 +290,7 @@ def build_agent_tools(context: AgentContext) -> list:
             async with await open_store() as store:
                 bound = store.at(await store.resolve(model_ref()))
                 catalog = await bound.catalog()
-                checked = await gate.check(query, catalog, bound, settings.agent_page_rows)
+                checked = await gate.check(query, catalog, bound, gate.PAGE_ROWS)
         except (StoreError, httpx.RequestError) as exc:
             end("check_query", False, errors=[str(exc)])
             return f"The query could not be checked — the data model did not answer: {exc}"
@@ -326,9 +325,7 @@ def build_agent_tools(context: AgentContext) -> list:
                         for name in phase.spec.queries:
                             text = (phase.directory / layout.QUERIES / name).read_text()
                             prepared = json.loads(text)
-                            checked = await gate.check(
-                                prepared, catalog, bound, settings.agent_page_rows
-                            )
+                            checked = await gate.check(prepared, catalog, bound, gate.PAGE_ROWS)
                             report.warnings += [
                                 f"{phase.dir_name}: query {name} — {warning}"
                                 for warning in clock_relative(prepared)

@@ -30,7 +30,7 @@ is inside each compose file is in [The two deployments](deployment.md).
 | Page | What it covers |
 |---|---|
 | [The two deployments](deployment.md) | What each compose file contains, and the connect → hand over → paste addresses sequence |
-| [Configuration](configuration.md) | Every setting in `.env` |
+| [Configuration](configuration.md) | What is chosen in Setup › Assistant, and the settings read from the environment |
 | [Security](security.md) | Where secrets live, what holds which credential, what is exposed |
 | [Upgrading](upgrading.md) | Image pins, and why a pin is the only compatibility control |
 | [Troubleshooting](troubleshooting.md) | Every common error, by the words you see |

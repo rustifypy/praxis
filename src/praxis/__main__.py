@@ -6,13 +6,19 @@ import webbrowser
 
 
 def main() -> None:
-    from .core import llm
+    from pydantic import ValidationError
 
-    if problems := llm.check():
-        print("\nPraxis cannot start:", *(f"    {p}" for p in problems), sep="\n", flush=True)
-        raise SystemExit(1)
+    from .core import db, preferences
 
-    from .core import db
+    # A model that is not set up is not a reason to stop: the wizard's first step asks for one.
+    # A setting the environment overrides with a value out of bounds is, since nothing in the
+    # portal can change it.
+    try:
+        preferences.current()
+    except ValidationError as exc:
+        refused = [f"    {'.'.join(map(str, e['loc'])).upper()}: {e['msg']}" for e in exc.errors()]
+        print("\nPraxis cannot start:", *refused, sep="\n", flush=True)
+        raise SystemExit(1) from None
 
     if stale := db.refusal():
         print("\nPraxis cannot start:", stale, sep="\n", flush=True)

@@ -1,6 +1,6 @@
 # 2. Connect your warehouse
 
-Step 2 of 5 — setup step 1, **Your warehouse**. At the end of it, the portal has your
+Step 2 of 5 — setup step 2, **Your warehouse**. At the end of it, the portal has your
 warehouse's settings stored under a key. Nothing has contacted the warehouse yet.
 { .ax-step }
 
@@ -103,7 +103,7 @@ read by the agent.
 warehouse option the form does not list.
 
 Click **Store the warehouse**. If something required is blank, the form says
-*Still needed: …*. When it is stored, setup step 2 opens.
+*Still needed: …*. When it is stored, setup step 3 opens.
 
 **Next:** [3. Start the services](services.md)
 

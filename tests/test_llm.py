@@ -7,7 +7,7 @@ misspelt field fails in this file rather than at the first turn against a live s
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from praxis.core import llm
+from praxis.core import llm, preferences
 from praxis.core.config import settings
 
 
@@ -38,7 +38,10 @@ def use(monkeypatch, spec: str, setting: str = "query_model"):
 
 def test_an_azure_env_builds_the_responses_api_with_reasoning_summaries(monkeypatch):
     """The keyword arguments an Azure OpenAI model is built with."""
-    assert llm.PROVIDERS["azure_openai"][1]("gpt-5.1") == {
+    kwargs = llm.PROVIDERS["azure_openai"][1](
+        "gpt-5.1", preferences.options("azure_openai"), preferences.current()
+    )
+    assert kwargs == {
         "azure_endpoint": "https://example.openai.azure.com",
         "api_version": "2025-04-01-preview",
         "azure_deployment": "gpt-5.1",
@@ -115,7 +118,9 @@ def test_litellm_carries_effort_in_its_request(monkeypatch):
 def test_an_empty_effort_asks_no_provider_for_reasoning(monkeypatch, prefix):
     """A model that cannot reason refuses the parameter, so emptying the setting must remove it."""
     monkeypatch.setattr(settings, "reasoning_effort", "")
-    kwargs = llm.PROVIDERS[prefix][1]("some-model")
+    kwargs = llm.PROVIDERS[prefix][1](
+        "some-model", preferences.options(prefix), preferences.current()
+    )
     assert not {"reasoning", "reasoning_effort", "include_thoughts", "model_kwargs"} & set(kwargs)
 
 
@@ -131,27 +136,41 @@ def test_model_generation_uses_the_query_model_unless_given_its_own(monkeypatch)
 
 def test_a_complete_configuration_has_no_problems(monkeypatch):
     use(monkeypatch, "anthropic:claude-opus-5-5")
-    assert llm.check() == []
+    assert llm.problems() == []
 
 
-def test_a_model_without_a_provider_is_refused(monkeypatch):
-    use(monkeypatch, "gpt-5.1")
-    assert llm.check() == [
-        "QUERY_MODEL=gpt-5.1 must start with a provider: "
-        "azure_openai:, openai:, openai_compatible:, anthropic:, google_genai:, ollama:, litellm:"
-    ]
+def test_no_model_chosen_says_where_to_choose_one():
+    assert llm.problems() == ["No language model is chosen yet. Choose one in Setup › Assistant."]
+    with pytest.raises(llm.NotConfigured):
+        llm.build_model()
 
 
-def test_a_missing_key_names_the_setting(monkeypatch):
+def test_a_missing_key_names_the_provider_and_the_field(monkeypatch):
     use(monkeypatch, "anthropic:claude-opus-5-5", "modelgen_model")
-    monkeypatch.setattr(settings, "anthropic_api_key", "")
-    assert llm.check() == ["MODELGEN_MODEL uses anthropic, and ANTHROPIC_API_KEY is empty."]
+    use(monkeypatch, "openai:gpt-5.1")
+    monkeypatch.setattr(settings, "anthropic_api_key", None)
+    assert llm.problems() == ["Anthropic needs its api key."]
 
 
 def test_a_missing_package_names_the_extra(monkeypatch):
     use(monkeypatch, "google_genai:gemini-2.5-pro")
     monkeypatch.setattr(llm, "find_spec", lambda name: None)
-    assert llm.check() == ["QUERY_MODEL uses google_genai. Install praxis[google]."]
+    assert llm.problems() == ["Gemini needs its package: install praxis[google]."]
+
+
+def test_a_form_not_yet_saved_is_checked_as_typed(monkeypatch):
+    """The test call's form: what was typed counts, and a field it leaves blank falls back to
+    what is stored, then to the field's default."""
+    monkeypatch.setattr(settings, "openai_api_key", None)
+    assert llm.problems_of("openai:gpt-5.1", {"api_key": ""}) == ["OpenAI needs its api key."]
+    assert llm.problems_of("openai:gpt-5.1", {"api_key": "typed"}) == []
+    # Ollama's address has a default, so an empty form still names one.
+    assert preferences.options("ollama", {})["base_url"] == "http://localhost:11434"
+
+
+def test_a_model_without_a_provider_is_refused():
+    with pytest.raises(ValueError, match="gpt-5.1 must start with a provider: openai:"):
+        preferences.Preferences(query_model="gpt-5.1")
 
 
 @pytest.mark.parametrize(
@@ -209,3 +228,16 @@ def test_any_other_failure_is_passed_through_as_it_is():
         "this chat was answered by anthropic"
     )
     assert llm.failure(RuntimeError()) == "RuntimeError"
+
+
+def test_a_refusal_is_the_providers_own_sentence():
+    """A wrong key comes back as a JSON body; the person needs the sentence inside it."""
+    import httpx
+    from openai import AuthenticationError
+
+    response = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com/v1"))
+    body = {"error": {"message": "Incorrect API key provided.", "code": "invalid_api_key"}}
+    refused = AuthenticationError("Error code: 401 - {...}", response=response, body=body)
+    assert (
+        llm.failure(refused) == "The model refused the request (401): Incorrect API key provided."
+    )

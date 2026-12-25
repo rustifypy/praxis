@@ -5,12 +5,14 @@ colleague's ref, a deployment already serving thirteen cubes. `steps` is empty f
 and a pipeline keyed on it would report a working model as unstarted.
 """
 
-from praxis.api.onboarding.controller import warehouse_view
+import pytest
+
+from praxis.api.onboarding.controller import setup_steps, warehouse_view
 from praxis.core.deployment import Deployment
 from praxis.core.warehouses import Warehouse
 from praxis.modelstore.definitions import Definition
 from praxis.modelstore.modelgen import evidence
-from praxis.modelstore.modelgen.evidence import STEPS, onboarded
+from praxis.modelstore.modelgen.evidence import STEPS
 
 SHOP = Warehouse(
     key="shop",
@@ -94,30 +96,6 @@ def test_views_needs_the_decisions_describe_makes():
     assert evidence.of({}, BUILT).blocked("views") == ""
 
 
-# --- whether setup is finished -----------------------------------------------
-
-
-def test_setup_is_finished_when_both_addresses_and_a_model_are_there():
-    """Cubes and not views: enrichment is skippable in the wizard and reachable afterwards
-    through the editor chat, so demanding it would trap someone in setup over work they chose
-    not to do."""
-    whole = Deployment(store_url="http://store", sandbox_url="http://box")
-    assert onboarded(whole, evidence.of(model({"a": False}), BUILT))
-    assert not onboarded(whole, evidence.of({}, BUILT))
-
-
-def test_addresses_without_a_model_is_not_finished_setup():
-    """The wizard's last step builds the model, so this is the state it is entered in."""
-    both = Deployment(store_url="http://store", sandbox_url="http://box")
-    assert not onboarded(both, evidence.of({}, {}))
-
-
-def test_a_model_without_a_sandbox_is_not_finished_setup():
-    """The sandbox step is required, which is the whole difference from `deployed`."""
-    no_sandbox = Deployment(store_url="http://store")
-    assert not onboarded(no_sandbox, evidence.of(model({"a": True}), BUILT))
-
-
 # --- what leaves the process -------------------------------------------------
 
 
@@ -146,3 +124,62 @@ def test_evidence_scoped_to_a_key_ignores_other_warehouses():
     both = model({"shop_a": True, "crm_b": True})
     assert evidence.of(both, BUILT, "shop").cubes == ("shop_a",)
     assert evidence.of(both, BUILT, "none").cubes == ()
+
+
+# --- whether setup is finished -----------------------------------------------
+
+WHOLE = Deployment(store_url="http://store", sandbox_url="http://box")
+
+
+@pytest.fixture
+def answering(monkeypatch):
+    """A model chosen in the environment, with its key there too."""
+    from praxis.core.config import settings
+
+    monkeypatch.setattr(settings, "query_model", "openai:gpt-5.1")
+    monkeypatch.setattr(settings, "openai_api_key", "sk-test")
+
+
+def done(listed: list[dict]) -> dict[str, bool]:
+    return {step["id"]: step["done"] for step in listed}
+
+
+def test_the_steps_are_in_order_and_the_model_comes_first(answering):
+    listed = setup_steps(WHOLE, True, evidence.of(model({"a": False}), BUILT))
+    assert [step["id"] for step in listed] == [
+        "model",
+        "warehouse",
+        "semantic",
+        "sandbox",
+        "data_model",
+    ]
+    assert all(done(listed).values())
+
+
+def test_without_a_model_setup_is_not_finished_whatever_else_is_there():
+    """Every later step needs it — the build most of all — so nothing else counts without it."""
+    assert not done(setup_steps(WHOLE, True, evidence.of(model({"a": False}), BUILT)))["model"]
+
+
+def test_cubes_and_not_views_finish_the_data_model(answering):
+    """Enrichment is skippable in the wizard and reachable afterwards through the editor chat,
+    so demanding it would trap someone in setup over work they chose not to do."""
+    assert done(setup_steps(WHOLE, True, evidence.of(model({"a": False}), BUILT)))["data_model"]
+    assert not done(setup_steps(WHOLE, True, evidence.of({}, BUILT)))["data_model"]
+
+
+def test_a_model_without_a_sandbox_is_not_finished_setup(answering):
+    """The sandbox step is required, which is the whole difference from `deployed`."""
+    listed = done(setup_steps(Deployment(store_url="http://store"), True, evidence.of({}, {})))
+    assert (listed["semantic"], listed["sandbox"]) == (True, False)
+
+
+def test_before_any_warehouse_only_the_model_can_be_done(answering):
+    listed = done(setup_steps(None, False, evidence.Evidence()))
+    assert listed == {
+        "model": True,
+        "warehouse": False,
+        "semantic": False,
+        "sandbox": False,
+        "data_model": False,
+    }

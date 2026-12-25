@@ -795,9 +795,9 @@ async def test_extract_writes_every_row_and_shows_the_model_only_the_shape(
     """The point of the tool: past the chat's 5,000-row cap, and with no rows in the reply
     beyond the few a shape shows."""
     from praxis.agents import tools
-    from praxis.core.config import settings
+    from praxis.modelstore import gate
 
-    monkeypatch.setattr(settings, "agent_page_rows", 10)
+    monkeypatch.setattr(gate, "PAGE_ROWS", 10)
     with_sandbox(monkeypatch, tools, None)
     paged(cube, STATUSES)
     built, _ = extract_phase(catalog, cube, tmp_path)
@@ -818,8 +818,9 @@ async def test_extract_past_the_ceiling_writes_nothing(catalog, cube, tmp_path, 
     result."""
     from praxis.agents import tools
     from praxis.core.config import settings
+    from praxis.modelstore import gate
 
-    monkeypatch.setattr(settings, "agent_page_rows", 10)
+    monkeypatch.setattr(gate, "PAGE_ROWS", 10)
     monkeypatch.setattr(settings, "agent_max_rows", 20)
     with_sandbox(monkeypatch, tools, None)
     paged(cube, STATUSES)
