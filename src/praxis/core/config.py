@@ -1,56 +1,24 @@
 from pathlib import Path
-from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """What the environment and `.env` say.
+
+    Four settings live only here, because they are read before anything else can be: where the
+    database is (`data_dir`), where the portal listens, and where Agents are found. Everything
+    else is chosen in the portal and stored in the database (`core.preferences`); a name below
+    that is set in the environment overrides the stored value, and Setup shows it locked. None
+    means "not set", which is how an override is told apart from a value that happens to equal
+    the default.
+
+    `pydantic-settings` reads `.env` without putting anything in `os.environ`, so every SDK is
+    handed its key explicitly.
+    """
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
-    azure_openai_api_key: str = ""
-    azure_openai_endpoint: str = ""
-    azure_openai_api_version: str = ""
-    azure_openai_deployment: str = ""
-    query_model: str = "azure_openai:gpt-5.1"
-    # The model generation's many structured calls, on a cheaper model if wanted. Empty is
-    # `query_model`.
-    modelgen_model: str = ""
-
-    # One key and one address per provider. Each is handed to its SDK explicitly, because
-    # `pydantic-settings` reads `.env` without putting anything in `os.environ`.
-    openai_api_key: str = ""
-    openai_base_url: str = ""
-    # Any server speaking OpenAI's chat completions — vLLM, LM Studio, llama.cpp. Most ignore the
-    # key, but the OpenAI client refuses to start without one.
-    openai_compatible_base_url: str = ""
-    openai_compatible_api_key: str = "unused"
-    anthropic_api_key: str = ""
-    google_api_key: str = ""
-    ollama_base_url: str = "http://localhost:11434"
-    # Ollama answers 400 when asked to think with a model that cannot, so this is opt-in.
-    ollama_reasoning: bool = False
-    litellm_api_key: str = ""
-    litellm_api_base: str = ""
-
-    reasoning_effort: str = "medium"
-    reasoning_summary: str = "detailed"
-
-    # What an existing chat does when its history came from another provider. `refuse` ends the
-    # turn with a message; `new_thread` answers on a thread of the new provider's own, so the
-    # agent no longer sees the turns before the switch.
-    on_provider_change: Literal["refuse", "new_thread"] = "refuse"
-
-    max_rows: int = 5_000
-    query_timeout_s: float = 60.0
-    # A Phase's `extract` writes a file rather than a reply, so the chat's `max_rows` does not
-    # apply to it. The page is Cube's own per-request maximum; the ceiling is not a cap but a
-    # refusal — past it, `extract` writes nothing rather than a file that looks finished.
-    agent_page_rows: int = 50_000
-    agent_max_rows: int = 5_000_000
-    # How many distinct values a chat's lookup carries from one result into the next query's
-    # filter (`modelstore.lookup`): an `IN` list past this is slow everywhere and refused by some
-    # warehouses, and narrowing the first query is the answer.
-    lookup_max_values: int = 5_000
 
     data_dir: str = "~/.praxis"
     # Relative on purpose, and deliberately not under `data_dir`: an Agent beside the code is an
@@ -58,11 +26,37 @@ class Settings(BaseSettings):
     # is that Agents are found relative to where `praxis` was launched — set an absolute path here
     # to pin them.
     agents_dir: str = "agents"
-
     web_host: str = "127.0.0.1"
     web_port: int = 8420
 
-    approve_scripts: bool = True
+    # --- overrides of what Setup › Assistant stores (`preferences.Preferences`) ---
+    query_model: str | None = None
+    modelgen_model: str | None = None
+    reasoning_effort: str | None = None
+    reasoning_summary: str | None = None
+    on_provider_change: str | None = None
+    max_rows: int | None = None
+    query_timeout_s: float | None = None
+    agent_max_rows: int | None = None
+    lookup_max_values: int | None = None
+    approve_scripts: bool | None = None
+
+    # --- overrides of a provider's stored fields (`preferences.FORMS`) ---
+    # Keys are kept out of `repr`, so a traceback that prints the settings prints no secret.
+    azure_openai_api_key: str | None = Field(None, repr=False)
+    azure_openai_endpoint: str | None = None
+    azure_openai_api_version: str | None = None
+    azure_openai_deployment: str | None = None
+    openai_api_key: str | None = Field(None, repr=False)
+    openai_base_url: str | None = None
+    openai_compatible_base_url: str | None = None
+    openai_compatible_api_key: str | None = Field(None, repr=False)
+    anthropic_api_key: str | None = Field(None, repr=False)
+    google_api_key: str | None = Field(None, repr=False)
+    ollama_base_url: str | None = None
+    ollama_reasoning: bool | None = None
+    litellm_api_key: str | None = Field(None, repr=False)
+    litellm_api_base: str | None = None
 
     @property
     def dir_path(self) -> Path:

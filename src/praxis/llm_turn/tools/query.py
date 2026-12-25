@@ -4,8 +4,7 @@ from dataclasses import asdict
 from langchain.tools import tool
 from pydantic import BaseModel, Field
 
-from ...core import transcript
-from ...core.config import settings
+from ...core import preferences, transcript
 from ...modelstore import gate, lookup
 from ...modelstore.charts import MAX_POINTS, chart_for, validate_spec
 from ...modelstore.definitions import warehouse_of
@@ -93,7 +92,7 @@ def build_query_tools(
             member=member,
             catalog=session.catalog,
             max_rows=session.max_rows,
-            max_values=settings.lookup_max_values,
+            max_values=preferences.current().lookup_max_values,
         )
         recorded = {
             "result_id": result_id,

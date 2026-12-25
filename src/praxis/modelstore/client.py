@@ -34,8 +34,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from ..core import preferences
 from ..core import refs as ref_rows
-from ..core.config import settings
 from ..core.deployenv import MODELSTORE_IMAGE
 from ..core.deployment import MAIN, Deployment, current
 from .catalog import Catalog
@@ -71,7 +71,7 @@ def hidden(name: str) -> bool:
 ROUTES = {"sql": "sql", "load": "query", "meta": "meta"}
 
 # Cube-bound, so all of these stay under the store's proxy cap: above it they can never elapse,
-# and a slow query arrives as a 502 instead. Same rule for `settings.query_timeout_s`.
+# and a slow query arrives as a 502 instead. Same rule for `Preferences.query_timeout_s`.
 ADMIN_TIMEOUT_S = 10.0
 POLL_EVERY_S = 2.0
 POLL_TIMEOUT_S = 90.0
@@ -215,7 +215,7 @@ class ModelStore:
         # An unset token is a first run, not a mistake, and normalises to no auth.
         self._token = token or ""
         # The session's own cap covers the model half, whose calls are small and local to the
-        # store. Cube-bound calls pass their own — `settings.query_timeout_s` by default — so the
+        # store. Cube-bound calls pass their own — `Preferences.query_timeout_s` by default — so the
         # two bands are named at the call rather than decided by which object a caller built.
         self._client = httpx.AsyncClient(base_url=self._root, timeout=timeout or TIMEOUT_S)
 
@@ -296,7 +296,7 @@ class ModelStore:
                 f"/refs/{ref}/{route}",
                 json=json,
                 headers=self._headers(),
-                timeout=settings.query_timeout_s if timeout is None else timeout,
+                timeout=preferences.current().query_timeout_s if timeout is None else timeout,
             )
             body = response.json()
         except httpx.RequestError as exc:

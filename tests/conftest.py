@@ -26,6 +26,19 @@ def scratch_data_dir(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def no_overrides(monkeypatch):
+    """The developer's own `.env` must not decide a test. Every setting that overrides a stored
+    preference starts unset, and nothing is held from an earlier test's database; a test that
+    wants an override sets it."""
+    from praxis.core import preferences
+
+    for name in type(settings).model_fields:
+        if name not in ("data_dir", "agents_dir", "web_host", "web_port"):
+            monkeypatch.setattr(settings, name, None)
+    preferences.forget()
+
+
+@pytest.fixture(autouse=True)
 def fresh_process_state():
     """The client's caches and the save locks are the process's, so one test's catalog or held
     lock must not reach the next."""

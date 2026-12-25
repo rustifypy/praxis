@@ -5,8 +5,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessageChunk
 
-from ..core import transcript
-from ..core.config import settings
+from ..core import preferences, transcript
 from ..core.deployment import MAIN
 from ..core.events import Event
 from ..core.llm import answered_by, failure, provider_of, reasoning_of, text_of
@@ -69,11 +68,12 @@ async def run_turn(
             history = (await agent.aget_state(config)).values.get("messages", [])
             before, now = answered_by(history), provider_of()
             if before and before != now:
-                if settings.on_provider_change == "refuse":
+                if preferences.current().on_provider_change == "refuse":
                     raise RuntimeError(
                         f"This chat was answered by {before}, and the model is now {now}. "
-                        "Start a new chat, or set ON_PROVIDER_CHANGE=new_thread to continue "
-                        "this one without its earlier turns."
+                        "Start a new chat, or in Setup › Assistant choose to start a new thread "
+                        "when the provider changes, which continues this one without its "
+                        "earlier turns."
                     )
                 # Named by provider, so switching back finds the original thread again.
                 config = {"configurable": {"thread_id": f"{thread}@{now}"}}
@@ -138,7 +138,7 @@ async def stream_turn(
             catalog=await cube.catalog(),
             # Bound by the caller to the chat's own ref, once for the whole turn.
             client=cube,
-            max_rows=settings.max_rows,
+            max_rows=preferences.current().max_rows,
             chat_id=chat_id,
             turn_id=turn_id,
             cancel=cancel,

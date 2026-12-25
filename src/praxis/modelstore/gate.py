@@ -188,6 +188,10 @@ async def execute(checked: GateResult, client: Bound) -> GateResult:
         return GateResult(ok=False, errors=[f"Execution failed: {exc}"], sql=checked.sql)
 
 
+# The most rows Cube answers to one request, so a larger result is read a page at a time.
+PAGE_ROWS = 50_000
+
+
 async def pages(
     checked: GateResult, client: Bound, size: int, most: int
 ) -> AsyncIterator[list[dict]]:

@@ -1432,7 +1432,6 @@ async def test_agent_access_reports_the_token_and_a_config_for_the_address_it_wa
     from praxis.core.access import Access
 
     server.app.state.mcp = {"": Access(enabled=True, token="tok-abc")}
-    server.app.state.mcp_max_rows = 100
 
     body = (await api.get("/api/mcp")).json()
     assert body["enabled"] is True and body["ref"] == ""
@@ -1460,7 +1459,6 @@ async def test_a_connection_per_ref_is_made_by_switching_it_on_and_names_its_ref
     from praxis.core import access
 
     server.app.state.mcp = {"": access.Access(enabled=True, token="tok-default")}
-    server.app.state.mcp_max_rows = 100
     unknown = await api.post("/api/mcp/enabled", json={"ref": "nope", "enabled": True})
     assert unknown.status_code == 404
 

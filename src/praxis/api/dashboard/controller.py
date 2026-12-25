@@ -10,9 +10,8 @@ arrival and the verdict on the button cannot disagree about what a legal tile is
 import asyncio
 from dataclasses import asdict, dataclass, field
 
-from ...core import boards
+from ...core import boards, preferences
 from ...core.boards import Dashboard, Tile
-from ...core.config import settings
 from ...modelstore import charts, gate
 from ...modelstore.catalog import Catalog
 from ...modelstore.client import Bound, StoreError
@@ -265,7 +264,7 @@ async def checks(dashboard_id: str, cube: Bound) -> dict:
     # dropped by a model rebuild becomes a banner on arrival.
     try:
         catalog = await cube.catalog()
-        outcome = await validate(dashboard_id, catalog, cube, settings.max_rows)
+        outcome = await validate(dashboard_id, catalog, cube, preferences.current().max_rows)
         return {
             "available": True,
             "reason": "",
@@ -308,7 +307,9 @@ async def listing() -> list[dict]:
 async def run(dashboard_id: str, cube: Bound) -> dict:
     """One refresh, as the button reports it. `StoreError` is left to the route: Cube being
     unreachable is a 502 and not a failed run."""
-    outcome = await refresh(dashboard_id, await cube.catalog(), cube, settings.max_rows)
+    outcome = await refresh(
+        dashboard_id, await cube.catalog(), cube, preferences.current().max_rows
+    )
     return {
         "ok": outcome.ok,
         "status": outcome.status,

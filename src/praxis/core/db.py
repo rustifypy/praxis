@@ -219,11 +219,40 @@ warehouses = Table(
 )
 
 
+# --- the assistant -----------------------------------------------------------
+
+# One row per language-model provider someone has set up, so switching back to one keeps its
+# key. `options` holds the provider's other fields (an endpoint, an API version); `api_key` is
+# its own column because it is the one value no route ever returns. `checked_at` is the test
+# call that let the row be stored, and `model` the model it was tested with.
+providers = Table(
+    "providers",
+    metadata,
+    Column("prefix", String, primary_key=True),
+    Column("model", String, nullable=False, default=""),
+    Column("options", JSON, nullable=False, default=dict),
+    Column("api_key", String, nullable=False, default=""),
+    Column("checked_at", Float),
+    Column("updated_at", Float, nullable=False),
+)
+
+# Only what someone changed: a value equal to its default is never written, so a default moved
+# in code reaches everyone who did not choose otherwise.
+preferences = Table(
+    "preferences",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("values", JSON, nullable=False, default=dict),
+    Column("updated_at", Float, nullable=False),
+    CheckConstraint("id = 1"),
+)
+
+
 # --- the version -------------------------------------------------------------
 
 # Bumped by any change to the tables above, so a file made by another version is refused at
 # startup. Recorded in `PRAGMA user_version`.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class StaleDatabase(RuntimeError):

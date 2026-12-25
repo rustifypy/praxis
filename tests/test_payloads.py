@@ -214,7 +214,6 @@ async def collect(api, monkeypatch, catalog, model_store, opening) -> dict:
     from praxis.core.access import Access
 
     server.app.state.mcp = {"": Access(enabled=True, token="tok-for-the-snapshot")}
-    server.app.state.mcp_max_rows = 100
     out["agent access: enabled"] = (await api.get("/api/mcp")).json()
 
     async def files(ref="main"):

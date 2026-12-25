@@ -19,7 +19,7 @@ import json
 
 from mcp.server.mcpserver import Context, MCPServer
 
-from ...core import access, warehouses
+from ...core import access, preferences, warehouses
 from ...llm_turn.prompts import grounding_section
 from ...llm_turn.retrieval import LexicalRetriever, render, render_certified
 from ...modelstore import gate, grounding
@@ -79,7 +79,7 @@ def build(app) -> MCPServer:
         rejection explaining what to fix."""
         cube = await bound(ctx)
         catalog = await cube.catalog()
-        result = await gate.run(query, catalog, cube, app.state.mcp_max_rows)
+        result = await gate.run(query, catalog, cube, preferences.current().max_rows)
         if not result.ok:
             return result.as_message()
 

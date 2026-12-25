@@ -13,7 +13,6 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..core import access
-from ..core.config import settings
 from ..core.transcript import checkpointer
 from ..modelstore.client import StoreError
 from ..sandbox import SandboxError
@@ -44,7 +43,6 @@ async def lifespan(app: FastAPI):
         # restart is a fair moment to start asking again.
         app.state.approvals = {}
         app.state.always = set()
-        app.state.mcp_max_rows = settings.max_rows
         # Read once and written through by the routes, so the guard tests memory rather than
         # opening the database on every tool call. After `init_state`, which creates the table.
         app.state.mcp = await access.load()

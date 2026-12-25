@@ -12,7 +12,7 @@ reads is part of the rule, not a string each route gets to spell for itself.
 from fastapi import HTTPException
 
 from ...agents import layout, revise, runner
-from ...core import db, jobs, refs
+from ...core import db, jobs, preferences, refs
 from ...core import deployment as connection
 from ...modelstore.client import Bound, ModelStore, StoreError
 
@@ -21,6 +21,8 @@ async def init_state(app) -> None:
     # One creator for the schema and the file mode, called once here rather than by each store,
     # where every call would be reflection round trips to create nothing.
     await db.create_tables()
+    # Held in memory and replaced on every write, so a turn reads its model without a query.
+    await preferences.load()
     # Before every chat, board and Agent was made on a named ref, `''` meant "the default".
     # Each is written down as the default it followed, once, so none moves when it moves.
     await refs.pin_blank()
