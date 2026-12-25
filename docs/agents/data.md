@@ -29,10 +29,10 @@ sequenceDiagram
 - The query passes the same checks a chat query does — shape, member names, operators,
   granularities, and Cube compiling it — before anything runs. A rejection comes back as text the
   model can fix, e.g. *"`orders.cnt` does not exist. Closest matches: orders.count"*.
-- Rows are read from Cube in pages (`AGENT_PAGE_ROWS`, default 50,000 — Cube's per-request
-  maximum) and written straight to disk. Memory holds one page, whatever the result's size.
+- Rows are read from Cube in pages of 50,000 — Cube's per-request maximum — and written
+  straight to disk. Memory holds one page, whatever the result's size.
 - There is no 5,000-row cap. Leave `limit` out to get every row; set it only for a top-N.
-- The ceiling is `AGENT_MAX_ROWS` (default 5,000,000). A result larger than that writes
+- The ceiling is **Rows an Agent may extract** in Setup › Assistant (default 5,000,000). A result larger than that writes
   **nothing** — a file cut at the ceiling would look finished and not be. Narrow the query or
   split it, one file per time window.
 - The header row is the **member ids**, in order, e.g. `daily_sales.sale_date.day,

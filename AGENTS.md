@@ -33,7 +33,7 @@ uv run pytest -q -k dashboard
 ```
 
 **`__main__.py` is a launcher, not a passthrough.** `praxis` takes no arguments — host, port and
-`DATA_DIR` come from `.env`/settings, so `WEB_PORT=8481 uv run praxis` moves it. It cannot be
+`DATA_DIR` come from the environment or `.env`, so `WEB_PORT=8481 uv run praxis` moves it. It cannot be
 replaced by `uvicorn praxis.api.server:app`: `api.server.TOKEN` is minted at import and the
 launcher is the only thing that prints it, so pointing uvicorn at the app serves a portal nobody
 can authenticate against. It prints with `print(..., flush=True)` because stdout is block-buffered
@@ -68,7 +68,7 @@ runner, the deployment row and the hand-over it renders — is tier 0.
 
 | tier | package | why it sits here |
 |---|---|---|
-| 0 | `core/` | settings, the sqlite file and the accessors over every table in it (`deployment`, `transcript`, `boards`), the event format, the LLM builder, the job runner, `deployenv`. Imports nothing else in the project — the moment that relaxes, `core` becomes a junk drawer |
+| 0 | `core/` | settings, the sqlite file and the accessors over every table in it (`deployment`, `transcript`, `boards`, `preferences`), the event format, the LLM builder, the job runner, `deployenv`. Imports nothing else in the project — the moment that relaxes, `core` becomes a junk drawer |
 | 1 | `modelstore/` | the model store, Cube behind it, the model it serves, and everything that generates or edits that model |
 | 1 | `sandbox/` | where the agent runs Python |
 | 2 | `llm_turn/` | everything the LLM touches: prompts, the toolsets, one turn |
@@ -445,11 +445,16 @@ parameters get — under a shared `/api/onboarding` prefix it would have answere
 The browser is separate products, so separate modes, read off the hash and nowhere else. The
 rail (`Rail.tsx`) splits them by how often they are visited: **work** — chat / boards / agents —
 is what someone does with their data every day, and **Setup** (`#setup/<section>`, `SetupNav.tsx`)
-is everything about connecting and shaping it — Warehouses, Model, Access (the page that hands these
-tools out over MCP), Deployment — visited when something changes. Setup's sections are a list
+is everything about connecting and shaping it — Warehouses, Model, Assistant (the language model
+and the limits), Access (the page that hands these tools out over MCP), Deployment — visited when
+something changes. Setup's sections are a list
 beside the page, as Chat's chats are, and what one of them owes (`SetupNav.owed`) is the one rule
 behind both its own dot and the rail's. The first-run wizard is `Onboarding.tsx`, which owns the
-whole screen until a warehouse is modelled; it is not Setup. Agents has two tabs over one Agent,
+whole screen until every step `GET /api/onboarding/setup` lists is done — the language model first,
+then a warehouse, both deployments and a built model; it is not Setup. Which steps are done is
+`onboarding.controller.setup_steps`, shipped, read off what is true now, so a cleared key reopens
+the first. The wizard's first step and Setup › Assistant are one `ProviderForm`, drawn from
+`preferences.FORMS` as the server ships it. Agents has two tabs over one Agent,
 because authoring it is an unbounded editing session and running it is a stateful object with
 consequential buttons — the same argument the rail makes about work versus setup.
 
@@ -513,12 +518,13 @@ cost a request. `api/onboarding/reachable.py` holds both reachability questions.
 
 `core.db.metadata` is every table this process creates and `~/.praxis/praxis.db` holds all of them:
 `chats`/`events` (the transcript), `results`, the dashboard tables, `deployment`, `warehouses`,
-`refs`, `mcp`, and LangGraph's `checkpoints`/`writes`. `core.db.connect` is the one opener, so `PRAGMA foreign_keys` can't drift.
+`refs`, `mcp`, `providers`/`preferences` (Setup › Assistant), and LangGraph's `checkpoints`/`writes`. `core.db.connect` is the one opener, so `PRAGMA foreign_keys` can't drift.
 **The accessors live beside the schema**, one module per group: `deployment.py`, `warehouses.py`,
-`refs.py`, `access.py`, `transcript.py`, `boards.py`. That is the rule that keeps `core` from being a junk drawer despite its size — a module
+`refs.py`, `access.py`, `transcript.py`, `boards.py`, `preferences.py`. That is the rule that keeps `core` from being a junk drawer despite its size — a module
 belongs here when it needs nothing from above, and a table's accessors never do.
 The file is **chmod 600** (`db.create_tables` sets it) because the `deployment` row holds the
-secrets the hand-over is minted with; no warehouse password is in it. `DATA_DIR` scopes the whole install, warehouses
+secrets the hand-over is minted with and `providers` the language-model keys; no warehouse
+password is in it. `DATA_DIR` scopes the whole install, warehouses
 included — a scratch dir is a scratch everything.
 
 **The file carries `core.db.SCHEMA_VERSION`** in `PRAGMA user_version`. A file with tables and
@@ -610,8 +616,9 @@ None of these is guessable from Cube's docs:
 - **The Responses API makes `.content` a list of blocks, not a str.** Never read it directly —
   `core/llm.py` (`text_of`, `reasoning_of`) is the only correct accessor, and it takes the
   message: Ollama and LiteLLM put reasoning in `additional_kwargs`, not in the content.
-- **A provider is one row of `core.llm.PROVIDERS`**, and its kwargs are pure functions of
-  `settings`, which is why `test_llm` can build every class with no network. No proxy: a service
+- **A provider is one row of `core.llm.PROVIDERS` and one form in `core.preferences.FORMS`**, and
+  its kwargs are pure functions of its resolved fields and the `Preferences`, which is why
+  `test_llm` can build every class with no network. No proxy: a service
   in front of the model would be one more thing the portal does not run. LiteLLM is a row, not
   the route, because its chat-completions shape drops the Responses API's reasoning summaries.
 - **A thread is pinned to the provider that wrote it.** Its history holds that provider's own
@@ -620,8 +627,16 @@ None of these is guessable from Cube's docs:
   acts on `ON_PROVIDER_CHANGE`. That tag is per package, not per prefix — Azure writes `openai`.
 - **Structured output is `method="json_schema"` at every call.** It is the default everywhere
   except Anthropic, whose default forces a tool call, and thinking refuses a forced tool.
+- **What the portal chooses is stored, not read from `.env`.** `Settings` holds four startup
+  settings (`DATA_DIR`, `WEB_HOST`, `WEB_PORT`, `AGENTS_DIR`) and, for everything else, an
+  optional override: `preferences.current()` and `preferences.options()` resolve default → stored
+  → environment on every read, and `preferences.locked()` is what Setup shows read-only. Read a
+  preference through `preferences.current()`, never `settings` — the setting is None unless
+  overridden. Tests start with every override unset (`conftest.no_overrides`), so a developer's
+  `.env` decides nothing.
 - **`pydantic-settings` reads `.env` into `Settings` and puts nothing in `os.environ`**, so SDKs
-  looking up their own env vars find nothing; `build_model` passes `api_key` explicitly.
+  looking up their own env vars find nothing; `build_model` passes `api_key` explicitly. Keys
+  are `Field(repr=False)`, so a traceback printing `Settings` prints no secret.
 - **`get_stream_writer()` raises outside a runnable context** (how unit tests invoke a tool
   directly); `core.events.emit` swallows exactly that `RuntimeError` into a no-op.
 - **Event-assertion tests monkeypatch `emit`**, so the real no-op path and serialization bugs

@@ -10,14 +10,13 @@ You need the tools in [Before you begin](index.md#before-you-begin).
 ```bash
 git clone https://github.com/rustifypy/praxis.git
 cd praxis
-cp .env.example .env      # set QUERY_MODEL and its provider's key
 make install              # uv sync --all-groups --all-extras
 make web                  # build the browser app, then start the portal
 ```
 
-`QUERY_MODEL` picks the provider: Azure OpenAI, OpenAI, Anthropic, Gemini, Ollama, any
-OpenAI-compatible server, or anything else through LiteLLM. [Configuration](../operations/configuration.md#model)
-lists each one's settings. `praxis` will not start until the one you chose has its key.
+Nothing needs configuring first: the model, its key and everything else are chosen in the
+portal. To start with them set anyway — a CI run, or a database you wipe often — copy
+`.env.example` to `.env`; anything set there wins over what the portal stores.
 
 `praxis` prints a URL and opens it in your browser:
 
@@ -33,12 +32,32 @@ so later page loads in the same browser do not need it. Any other request gets
 `401 Unauthorized. Open the URL printed by praxis.`
 
 !!! warning "Always start the portal with `praxis`"
-    `praxis` takes no arguments. Host, port and data directory come from `.env`
+    `praxis` takes no arguments. Host, port and data directory come from the environment or `.env`
     (`WEB_PORT=8481 uv run praxis` moves it). Do not run `uvicorn praxis.api.server:app`
     directly: the token is printed only by the launcher, so a portal started that way cannot be
     logged into.
 
-You now see **Set up your data**, the setup screen, with four numbered steps.
+You now see **Set up your data**, the setup screen, with five numbered steps across the top.
+
+## Choose the language model
+
+Setup step 1, **The language model**, is what answers questions, writes queries and describes
+your tables. It comes first because the data model is built with it, and a wrong key is cheaper
+to find before you start two deployments.
+
+1. Pick a provider: OpenAI, Azure OpenAI, Anthropic, Gemini, Ollama, any OpenAI-compatible
+   server, or anything else through LiteLLM. Its fields appear below.
+2. Type the model, such as `gpt-5.1`, and the provider's key or address.
+3. Click **Test and save**. Praxis sends one short message; only if it answers is anything
+   saved. The key is stored in `praxis.db` and no page shows it again.
+
+**Advanced** holds a cheaper model for building the data model, which makes one call per table,
+and how hard the model reasons. Both can be changed later in **Setup › Assistant**.
+
+Anthropic, Gemini, Ollama and LiteLLM need their package; `make install` installs all of them. A
+form missing one says which `uv sync --extra` to run.
+
+When it answers, **Continue →** opens setup step 2.
 
 **Next:** [2. Connect your warehouse](connect.md)
 

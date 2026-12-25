@@ -8,11 +8,13 @@ Find the words you see, then read the fix.
 |---|---|---|
 | `The frontend has not been built. Run make web.` (503) | Fresh clone or clean checkout | `make web-build` |
 | `Unauthorized. Open the URL printed by praxis.` (401) | No token, or a token from before a restart | Use the URL printed at the last start |
-| `Praxis cannot start:` … `QUERY_MODEL=… must start with a provider` | `QUERY_MODEL` (or `MODELGEN_MODEL`) has no known `<provider>:` prefix | Use one of the providers in [Configuration](configuration.md#model) |
-| `Praxis cannot start:` … `uses anthropic. Install praxis[anthropic].` | The provider's package is not installed | Install the extra it names, or `make install` in a checkout |
-| `Praxis cannot start:` … `uses openai, and OPENAI_API_KEY is empty.` | The provider's key is not set | Set it in `.env` |
+| `Praxis cannot start:` … `QUERY_MODEL: … must start with a provider` | `QUERY_MODEL` (or `MODELGEN_MODEL`) in the environment has no known `<provider>:` prefix | Use one of the providers in [Configuration](configuration.md#model) |
+| `Praxis cannot start:` … `MAX_ROWS: Input should be greater than or equal to 1` | A setting in the environment is out of bounds | Fix or remove it; the bound is in the message |
+| `… needs its package: install praxis[anthropic].` | The provider's package is not installed | Install the extra it names, or `make install` in a checkout, then restart |
+| `… needs its api key.` | The chosen provider has no key | Type it in Setup › Assistant and click **Test** |
+| The setup wizard is back on its first step | The model's key was cleared, or no longer answers | Test a provider again in the first step |
 | `Praxis cannot start:` … `was made by another version of praxis (schema …)` | `praxis.db` was made by a portal with another schema version | Follow the steps printed with it — see [Upgrading](upgrading.md#the-database) |
-| An empty thinking panel | `REASONING_SUMMARY=auto`, or API version earlier than `2025-03-01-preview` | Set `REASONING_SUMMARY=detailed` and a newer API version |
+| An empty thinking panel | Reasoning summary `auto`, or API version earlier than `2025-03-01-preview` | In Setup › Assistant, choose the `detailed` summary, and test Azure with a newer API version |
 
 ## Connecting
 
@@ -68,8 +70,8 @@ A database on the same machine as Docker is `host.docker.internal`, not `localho
 | A query rejected with "closest matches" | A member name that does not exist | The agent normally retries on its own |
 | A slow query arrives as a 502 | It ran past the store's 120 s limit | Narrow the question, or add a filter |
 | Upload refused with 413 | Over 100 MB | Split the file |
-| `This chat was answered by …, and the model is now …` | `QUERY_MODEL` moved to another provider, whose model refuses the earlier turns' blocks | Start a new chat, or set `ON_PROVIDER_CHANGE=new_thread` to continue without the earlier turns |
-| `Could not reach the model, …` | The model's address or key, or the network | Check the address and key in `.env`, then send again |
+| `This chat was answered by …, and the model is now …` | The model moved to another provider, whose model refuses the earlier turns' blocks | Start a new chat, or in Setup › Assistant choose to start a new thread when the provider changes |
+| `Could not reach the model, …` | The model's address or key, or the network | Check the address and key in Setup › Assistant, then send again |
 | `members come from 2 warehouses …, and one query reads one warehouse` | The question needs two warehouses, which Cube cannot join | The agent normally answers with a lookup or the sandbox — see [Across warehouses](../architecture/query-gate.md#across-warehouses) |
 | `… reached the 5,000-row limit, so it may be missing keys` | A lookup's first result was cut off at `MAX_ROWS` | Narrow the first question |
 

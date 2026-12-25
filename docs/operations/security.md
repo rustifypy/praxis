@@ -10,6 +10,7 @@
 | Sandbox token | `praxis.db`, and the sandbox compose file | the portal, to call the sandbox |
 | Portal token | memory only, new each start | your browser |
 | MCP tokens, one per ref | `praxis.db` | external agents calling `/mcp` |
+| Language-model keys, one per provider | `praxis.db`, or the environment when set there | the portal, to call the model |
 
 The three deployment secrets are minted with `secrets.token_urlsafe` when you first connect, and
 leave the portal only inside the compose files you download.
@@ -31,10 +32,21 @@ The value then lives in two places, both yours: the compose file, and the `cube-
 environment (visible to anyone who can run `docker inspect`). Keep the file private and out of
 version control.
 
+## Language-model keys are kept, and never shown again
+
+Unlike a warehouse password, which only Cube needs, a model's key is needed by the portal itself
+on every turn, so it is stored: in `praxis.db`, in plain text, one per provider. Encrypting it
+with a key kept on the same disk would protect nothing the file mode does not.
+
+It goes in through **Test and save** and never comes back out. No route returns it: Setup shows
+`set · ••••` and its last four characters, with **Replace** and **Clear**. A key set in the
+environment or `.env` is used instead and is not stored. The portal's settings object keeps keys
+out of its printed form, so a traceback does not carry one.
+
 ## The database file
 
-`~/.praxis/praxis.db` holds the deployment's own secrets and the MCP tokens, but no warehouse
-secret. The portal sets it to mode `600` (readable only by you) every time it starts. Keep
+`~/.praxis/praxis.db` holds the deployment's own secrets, the MCP tokens and the language-model
+keys, but no warehouse secret. The portal sets it to mode `600` (readable only by you) every time it starts. Keep
 `DATA_DIR` on a disk you trust.
 
 `GET /api/onboarding/deployment/{service}/compose` is the only route that returns secret values
@@ -47,7 +59,7 @@ secret. The portal sets it to mode `600` (readable only by you) every time it st
   used.
 - **The sandbox holds no credential.** It cannot sign a Cube token and has no warehouse
   password, so the Python the agent runs there can only see rows the gate already let through.
-- **Script approval** (`APPROVE_SCRIPTS`) shows each chat script before it runs. In an Agent, an
+- **Script approval** (Setup › Assistant, or `APPROVE_SCRIPTS`) shows each chat script before it runs. In an Agent, an
   unchanged prepared script runs without approval because it was reviewed when it was saved;
   any other script asks.
 - **The question chat cannot start an Agent run**, and no agent can refresh a dashboard. Both are
