@@ -4,12 +4,18 @@ There are two deployments, and they share nothing — no network, no volume, no 
 
 | | Semantic deployment | Sandbox |
 |---|---|---|
-| Compose project | `praxis-semantic` | `praxis-sandbox` |
+| Compose project | `praxis-semantic-<id>` | `praxis-sandbox-<id>` |
 | Services | `modelstore`, `cube-api`, `cubestore` | `sandbox` |
 | Published port | `127.0.0.1:8000` (model store) | `127.0.0.1:8600` |
 | Volumes | `model` (every data model you have — **back it up**), `cubestore` | `workspaces` |
 | Needed for | everything: the model, every query | running Python: chat scripts, file uploads, Agents. Required by onboarding |
 | Holds | the warehouse credentials, `CUBEJS_API_SECRET` | no credential at all |
+
+`<id>` is eight hex digits naming this deployment, the same in both files and the same every
+time they are downloaded. Compose keys a stack and its volumes on the project name, so a second
+install on the same machine gets stacks of its own instead of taking over the first one's. Its
+ports still clash: change the left-hand number of each published port in the second install's
+files.
 
 ## Connecting is two steps
 

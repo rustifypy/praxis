@@ -28,6 +28,13 @@ If the new portal moved a pin, **download a fresh compose file** from the portal
 `docker compose up -d` with it. Do not edit the image line in your old file: the rest of the file
 may have changed too.
 
+!!! warning "A deployment made before projects were named per deployment"
+    Its stacks run as `praxis-semantic` and `praxis-sandbox`, and a fresh file names
+    `praxis-semantic-<id>`. Run as it is, that file starts a second, empty stack beside the old
+    one, and fails on the published port. Before `up -d`, change the fresh file's `name:` line
+    back to the name the stack runs under (`docker compose ls` shows it), so the `model`
+    volume, which holds every ref's model, carries over.
+
 ## Upgrading a service
 
 Move the pin in `core/deployenv.py`, re-download the file, `docker compose up -d`. The `model`
@@ -44,6 +51,9 @@ made by another version before the server starts, and prints the steps to start 
    and `docker compose up -d` with each.
 4. Reconfigure every MCP client: its token went with the file.
 
-The `model` volume is not touched, so every ref's model is still in the store. A warehouse's
+The `model` volume is not touched, so every ref's model is still in the store — but the new
+secrets give the deployment a new id, so the fresh semantic file names another compose project.
+Change its `name:` line to the one the running stack has (`docker compose ls`) before `up -d`,
+or it starts beside the old stack with an empty `model` volume. A warehouse's
 password is in your semantic compose file, never in `praxis.db`. Agents are files, not rows, and
 are never affected.

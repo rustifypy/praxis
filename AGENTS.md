@@ -473,6 +473,12 @@ observe a stop. **Two deployments, sharing nothing:**
   rather than left at the image's defaults, so `sandbox.client`'s caps can be held above them
   from this side — `test_timeouts` is what holds both pairs in order.
 
+**Each file names its compose project after the deployment** (`deployenv.deployment_id`, a hash
+of the API secret): compose keys a stack and its volumes on that name alone, so a fixed one let a
+second install's `up -d` take over the first one's containers. It must stay derived from
+something minted once per row — a name that changed between downloads would start an empty
+stack beside the running one.
+
 **One deployment, one row** in `deployment` (`id = 1` is a CHECK), holding addresses and
 secrets only; each **Warehouse** is a row of `warehouses` (`core/warehouses.py`), keyed by its
 **Key**, holding its settings, steps, cached tables and last check. The semantic hand-over
