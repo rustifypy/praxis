@@ -28,6 +28,10 @@ you tell the portal the address. There are two services, and they share nothing:
 3. Type its address — `http://localhost:8000` on the same machine — and click
    **Check and continue**.
 
+The file starts a compose project named `praxis-semantic-<id>`, the id being this
+deployment's own, so a second praxis install on the same machine gets stacks of its own. It
+still needs other ports: see [The two deployments](../operations/deployment.md).
+
 The portal checks that something answers at the address, that it is the model store, and that
 it accepts the token in the file. A wrong address is refused with a reason; see
 [Troubleshooting](../operations/troubleshooting.md#connecting).
