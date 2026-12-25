@@ -375,6 +375,7 @@ function Handover({
       <label className="setup-url">
         <span>Its address, as this machine reaches it</span>
         <input
+          className="field mono"
           value={url}
           placeholder={placeholder}
           spellCheck={false}

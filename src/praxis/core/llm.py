@@ -168,12 +168,20 @@ def provider_of(role: str = "query") -> str:
 UNREACHABLE = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout"}
 
 
-def failure(exc: BaseException, role: str = "query", spec: str = "") -> str:
+def failure(
+    exc: BaseException,
+    role: str = "query",
+    spec: str = "",
+    advice: str = "Check the network and the model's address and key in Setup › Assistant, then "
+    "send again.",
+) -> str:
     """A failed turn, worded so whoever reads it knows which model, and what to check.
 
     The SDKs say only "Connection error." when the model cannot be reached — true, and the
     whole of what a person saw. The cause (a name that does not resolve, a refused port, a
     proxy) is on `__cause__`. Matched by class name, so no provider's package is imported.
+    `advice` is what to do next, which depends on where it is read: a chat, or the form that
+    is testing the model.
     """
     # An HTTP refusal (a wrong key, an unknown model) carries the provider's own sentence inside
     # a JSON body; `str` is that whole body. OpenAI's and Anthropic's both nest it under `error`.
@@ -189,10 +197,7 @@ def failure(exc: BaseException, role: str = "query", spec: str = "") -> str:
         return str(exc) or type(exc).__name__
     cause = exc.__cause__ or exc.__context__
     why = f" ({cause})" if cause and str(cause) else ""
-    return (
-        f"Could not reach the model, {spec or model_for(role)}{why}. Check the network and the "
-        "model's address and key in Setup › Assistant, then send again."
-    )
+    return f"Could not reach the model, {spec or model_for(role)}{why}. {advice}"
 
 
 def answered_by(messages: list[BaseMessage]) -> str | None:

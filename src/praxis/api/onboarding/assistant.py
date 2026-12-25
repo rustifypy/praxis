@@ -97,7 +97,15 @@ async def check(prefix: str, model: str, typed: dict[str, Any], use: bool) -> di
         detail = f"{spec} did not answer within {CHECK_TIMEOUT_S:.0f} s."
         return {"ok": False, "detail": detail, "assistant": view()}
     except Exception as exc:  # any SDK's own failure is the answer, worded by `llm.failure`
-        return {"ok": False, "detail": llm.failure(exc, spec=spec), "assistant": view()}
+        return {
+            "ok": False,
+            "detail": llm.failure(
+                exc,
+                spec=spec,
+                advice="Check the network, the address and the key, then test again.",
+            ),
+            "assistant": view(),
+        }
     seconds = round(time.monotonic() - started, 1)
     await preferences.save_provider(prefix, model.strip(), typed)
     if use and "query_model" not in preferences.locked():

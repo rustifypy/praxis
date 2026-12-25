@@ -4978,6 +4978,11 @@ a.btn {
   box-shadow: var(--shadow-sm);
 }
 
+/* A column, so a direct button would stretch to the panel's width. */
+.wiz-panel > .btn {
+  align-self: flex-start;
+}
+
 .wiz-panel h2 {
   margin: 0;
   font-size: var(--text-xl);
