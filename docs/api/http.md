@@ -25,6 +25,11 @@ is missing from this page.
 
 | Method | Path | Does |
 |---|---|---|
+| GET | `/api/onboarding/setup` | The wizard's five steps in order — `model`, `warehouse`, `semantic`, `sandbox`, `data_model` — each with `done`, and `onboarded` when all are. Each is read off what is true now, so a cleared key or a deleted model reopens its step. Answers before the first warehouse |
+| GET | `/api/onboarding/assistant` | The language model, the limits and every provider's form: `preferences`, `defaults`, `locked` (each preference the environment sets, with its variable), `in_use`, `answering`, `problems`, and per provider its fields, whether its package is installed, and the model it last answered with. A key is only ever `set` and its last four characters |
+| PUT | `/api/onboarding/assistant` | Set preferences. Body `{values}`, where `null` puts one back to its default. 400 for one the environment sets, or a `query_model` whose provider has not answered a test; 422 with the bound for a value out of range |
+| POST | `/api/onboarding/assistant/providers/{prefix}/check` | Send one short message to the model as typed. Body `{model, values, use}`; a blank key keeps the stored one. Stored only if it answers, and with `use` made the model praxis answers with. Returns `{ok, detail | seconds, assistant}`. 404 for an unknown provider |
+| DELETE | `/api/onboarding/assistant/providers/{prefix}/key` | Forget a provider's key; it has to answer a test again. 400 when the environment sets it |
 | GET | `/api/onboarding/deployment` | Addresses, health, what is being served, `pending_apply`, the default ref and every warehouse; `null` before the first warehouse is added |
 | POST | `/api/onboarding/deployment/applied` | "I've run the hand-over again": forgets removed keys from `pending_apply` and checks every key still pending, settling each that passes |
 | GET | `/api/onboarding/deployment/{service}/compose` | Download the compose file for `semantic` or `sandbox`. The semantic file declares every warehouse as a data source. **The only route that returns secret values** — the deployment's own; every warehouse password is `""  # fill in`, since praxis keeps none. No side effects. 404 before the first warehouse; 503 if it cannot be rendered |

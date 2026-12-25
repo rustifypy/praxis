@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 
 from fastapi import HTTPException, Request
 
-from ...core import deployenv, warehouses
+from ...core import deployenv, llm, preferences, warehouses
 from ...core import deployment as connection
 from ...core import jobs as job_runner
 from ...core.deployment import Deployment
@@ -263,12 +263,55 @@ async def default_files(default: str) -> dict:
         return {}
 
 
+# --- setup ------------------------------------------------------------------
+
+# The wizard's steps, in order. Each is done by what is true now, never by a record of what the
+# portal once did, so a model someone deleted or a key someone cleared reopens its step.
+SETUP = (
+    ("model", "Language model"),
+    ("warehouse", "Warehouse"),
+    ("semantic", "Semantic layer"),
+    ("sandbox", "Sandbox"),
+    ("data_model", "Data model"),
+)
+
+
+def setup_steps(
+    deployment: Deployment | None, has_warehouse: bool, found: evidence.Evidence
+) -> list[dict]:
+    """Which of the wizard's steps are done — the one rule the wizard, the rail and `onboarded`
+    all read. The sandbox is required here though only `run_python` needs it: skipped, it never
+    gets set up. Cubes and not views, because enrichment is skippable in the wizard and
+    reachable afterwards through the editor chat."""
+    done = {
+        "model": preferences.chosen() and not llm.problems(),
+        "warehouse": has_warehouse,
+        "semantic": bool(deployment and deployment.store_url),
+        "sandbox": bool(deployment and deployment.sandbox_url),
+        "data_model": found.done("cubes"),
+    }
+    return [{"id": id_, "title": title, "done": done[id_]} for id_, title in SETUP]
+
+
+async def setup() -> dict:
+    """The wizard's steps, answerable before there is a deployment row to read."""
+    deployment = await connection.current()
+    rows = await warehouses.listed()
+    found = evidence.Evidence()
+    if deployment and deployment.deployed:
+        _, default, _ = await held_by(rows)
+        found = evidence.of(definitions.read(await default_files(default))[0], {})
+    listed = setup_steps(deployment, bool(rows), found)
+    return {"steps": listed, "onboarded": all(step["done"] for step in listed)}
+
+
 async def view(request: Request, deployment: Deployment) -> dict:
     probed = await probe(request.app, deployment)
     rows = await warehouses.listed()
     holding, default, store_error = await held_by(rows) if deployment.deployed else ({}, "", "")
     files = await default_files(default)
     found = evidence.of(definitions.read(files)[0], {})
+    listed = setup_steps(deployment, bool(rows), found)
     carried = await connection.state()
     # What the running deployment has not been told yet, derived from each key's check.
     pending = connection.pending(carried, {found.key: found.last_check for found in rows})
@@ -278,7 +321,8 @@ async def view(request: Request, deployment: Deployment) -> dict:
         # well and just cannot run Python.
         "sandbox_url": deployment.sandbox_url,
         "deployed": deployment.deployed,
-        "onboarded": evidence.onboarded(deployment, found),
+        "onboarded": all(step["done"] for step in listed),
+        "steps": listed,
         "default_ref": default,
         "pending_apply": pending,
         "warehouses": [warehouse_view(found, holding.get(found.key, []), files) for found in rows],

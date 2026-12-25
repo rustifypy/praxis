@@ -31,6 +31,586 @@
     ],
     "url": "http://test/mcp"
   },
+  "assistant: a limit changed": {
+    "answering": false,
+    "defaults": {
+      "agent_max_rows": 5000000,
+      "approve_scripts": true,
+      "lookup_max_values": 5000,
+      "max_rows": 5000,
+      "modelgen_model": "",
+      "on_provider_change": "refuse",
+      "query_model": "",
+      "query_timeout_s": 60.0,
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed"
+    },
+    "in_use": "",
+    "locked": {},
+    "preferences": {
+      "agent_max_rows": 5000000,
+      "approve_scripts": true,
+      "lookup_max_values": 5000,
+      "max_rows": 200,
+      "modelgen_model": "",
+      "on_provider_change": "refuse",
+      "query_model": "",
+      "query_timeout_s": 60.0,
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed"
+    },
+    "problems": [],
+    "providers": [
+      {
+        "checked_at": null,
+        "example": "gpt-5.1",
+        "extra": null,
+        "fields": [
+          {
+            "env": "OPENAI_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          },
+          {
+            "env": "OPENAI_BASE_URL",
+            "hint": "Only for a proxy or a regional endpoint.",
+            "kind": "text",
+            "label": "Base URL",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "https://api.openai.com/v1",
+            "required": false,
+            "secret": false,
+            "value": ""
+          }
+        ],
+        "installed": true,
+        "label": "OpenAI",
+        "model": "",
+        "note": "Responses API",
+        "prefix": "openai"
+      },
+      {
+        "checked_at": null,
+        "example": "gpt-5.1",
+        "extra": null,
+        "fields": [
+          {
+            "env": "AZURE_OPENAI_API_KEY",
+            "hint": "Empty uses Azure AD sign-in.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          },
+          {
+            "env": "AZURE_OPENAI_ENDPOINT",
+            "hint": "",
+            "kind": "text",
+            "label": "Endpoint",
+            "locked": false,
+            "name": "endpoint",
+            "placeholder": "https://<resource>.openai.azure.com",
+            "required": true,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "AZURE_OPENAI_API_VERSION",
+            "hint": "Reasoning summaries need 2025-03-01-preview or later.",
+            "kind": "text",
+            "label": "API version",
+            "locked": false,
+            "name": "api_version",
+            "placeholder": "",
+            "required": true,
+            "secret": false,
+            "value": "2025-04-01-preview"
+          },
+          {
+            "env": "AZURE_OPENAI_DEPLOYMENT",
+            "hint": "Only if the deployment is not named after the model.",
+            "kind": "text",
+            "label": "Deployment",
+            "locked": false,
+            "name": "deployment",
+            "placeholder": "Named after the model",
+            "required": false,
+            "secret": false,
+            "value": ""
+          }
+        ],
+        "installed": true,
+        "label": "Azure OpenAI",
+        "model": "",
+        "note": "Responses API",
+        "prefix": "azure_openai"
+      },
+      {
+        "checked_at": null,
+        "example": "claude-sonnet-5-5",
+        "extra": "anthropic",
+        "fields": [
+          {
+            "env": "ANTHROPIC_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "Anthropic",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "anthropic"
+      },
+      {
+        "checked_at": null,
+        "example": "gemini-2.5-pro",
+        "extra": "google",
+        "fields": [
+          {
+            "env": "GOOGLE_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "Gemini",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "google_genai"
+      },
+      {
+        "checked_at": null,
+        "example": "qwen3:32b",
+        "extra": "ollama",
+        "fields": [
+          {
+            "env": "OLLAMA_BASE_URL",
+            "hint": "Where Ollama answers, as this machine reaches it.",
+            "kind": "text",
+            "label": "Address",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "",
+            "required": true,
+            "secret": false,
+            "value": "http://localhost:11434"
+          },
+          {
+            "env": "OLLAMA_REASONING",
+            "hint": "Ollama refuses the request when a model that cannot think is asked to.",
+            "kind": "bool",
+            "label": "The model can think",
+            "locked": false,
+            "name": "reasoning",
+            "placeholder": "",
+            "required": false,
+            "secret": false,
+            "value": false
+          }
+        ],
+        "installed": true,
+        "label": "Ollama",
+        "model": "",
+        "note": "local \u00b7 needs an extra",
+        "prefix": "ollama"
+      },
+      {
+        "checked_at": null,
+        "example": "my-model",
+        "extra": null,
+        "fields": [
+          {
+            "env": "OPENAI_COMPATIBLE_BASE_URL",
+            "hint": "Any server speaking OpenAI's chat completions.",
+            "kind": "text",
+            "label": "Address",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "http://localhost:8000/v1",
+            "required": true,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "OPENAI_COMPATIBLE_API_KEY",
+            "hint": "Most servers ignore it.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "OpenAI-compatible",
+        "model": "",
+        "note": "vLLM, LM Studio, llama.cpp",
+        "prefix": "openai_compatible"
+      },
+      {
+        "checked_at": null,
+        "example": "anthropic/claude-sonnet-5-5",
+        "extra": "litellm",
+        "fields": [
+          {
+            "env": "LITELLM_API_BASE",
+            "hint": "",
+            "kind": "text",
+            "label": "API base",
+            "locked": false,
+            "name": "api_base",
+            "placeholder": "https://litellm.internal",
+            "required": false,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "LITELLM_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "LiteLLM",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "litellm"
+      }
+    ]
+  },
+  "assistant: nothing chosen": {
+    "answering": false,
+    "defaults": {
+      "agent_max_rows": 5000000,
+      "approve_scripts": true,
+      "lookup_max_values": 5000,
+      "max_rows": 5000,
+      "modelgen_model": "",
+      "on_provider_change": "refuse",
+      "query_model": "",
+      "query_timeout_s": 60.0,
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed"
+    },
+    "in_use": "",
+    "locked": {},
+    "preferences": {
+      "agent_max_rows": 5000000,
+      "approve_scripts": true,
+      "lookup_max_values": 5000,
+      "max_rows": 5000,
+      "modelgen_model": "",
+      "on_provider_change": "refuse",
+      "query_model": "",
+      "query_timeout_s": 60.0,
+      "reasoning_effort": "medium",
+      "reasoning_summary": "detailed"
+    },
+    "problems": [],
+    "providers": [
+      {
+        "checked_at": null,
+        "example": "gpt-5.1",
+        "extra": null,
+        "fields": [
+          {
+            "env": "OPENAI_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          },
+          {
+            "env": "OPENAI_BASE_URL",
+            "hint": "Only for a proxy or a regional endpoint.",
+            "kind": "text",
+            "label": "Base URL",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "https://api.openai.com/v1",
+            "required": false,
+            "secret": false,
+            "value": ""
+          }
+        ],
+        "installed": true,
+        "label": "OpenAI",
+        "model": "",
+        "note": "Responses API",
+        "prefix": "openai"
+      },
+      {
+        "checked_at": null,
+        "example": "gpt-5.1",
+        "extra": null,
+        "fields": [
+          {
+            "env": "AZURE_OPENAI_API_KEY",
+            "hint": "Empty uses Azure AD sign-in.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          },
+          {
+            "env": "AZURE_OPENAI_ENDPOINT",
+            "hint": "",
+            "kind": "text",
+            "label": "Endpoint",
+            "locked": false,
+            "name": "endpoint",
+            "placeholder": "https://<resource>.openai.azure.com",
+            "required": true,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "AZURE_OPENAI_API_VERSION",
+            "hint": "Reasoning summaries need 2025-03-01-preview or later.",
+            "kind": "text",
+            "label": "API version",
+            "locked": false,
+            "name": "api_version",
+            "placeholder": "",
+            "required": true,
+            "secret": false,
+            "value": "2025-04-01-preview"
+          },
+          {
+            "env": "AZURE_OPENAI_DEPLOYMENT",
+            "hint": "Only if the deployment is not named after the model.",
+            "kind": "text",
+            "label": "Deployment",
+            "locked": false,
+            "name": "deployment",
+            "placeholder": "Named after the model",
+            "required": false,
+            "secret": false,
+            "value": ""
+          }
+        ],
+        "installed": true,
+        "label": "Azure OpenAI",
+        "model": "",
+        "note": "Responses API",
+        "prefix": "azure_openai"
+      },
+      {
+        "checked_at": null,
+        "example": "claude-sonnet-5-5",
+        "extra": "anthropic",
+        "fields": [
+          {
+            "env": "ANTHROPIC_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "Anthropic",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "anthropic"
+      },
+      {
+        "checked_at": null,
+        "example": "gemini-2.5-pro",
+        "extra": "google",
+        "fields": [
+          {
+            "env": "GOOGLE_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": true,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "Gemini",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "google_genai"
+      },
+      {
+        "checked_at": null,
+        "example": "qwen3:32b",
+        "extra": "ollama",
+        "fields": [
+          {
+            "env": "OLLAMA_BASE_URL",
+            "hint": "Where Ollama answers, as this machine reaches it.",
+            "kind": "text",
+            "label": "Address",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "",
+            "required": true,
+            "secret": false,
+            "value": "http://localhost:11434"
+          },
+          {
+            "env": "OLLAMA_REASONING",
+            "hint": "Ollama refuses the request when a model that cannot think is asked to.",
+            "kind": "bool",
+            "label": "The model can think",
+            "locked": false,
+            "name": "reasoning",
+            "placeholder": "",
+            "required": false,
+            "secret": false,
+            "value": false
+          }
+        ],
+        "installed": true,
+        "label": "Ollama",
+        "model": "",
+        "note": "local \u00b7 needs an extra",
+        "prefix": "ollama"
+      },
+      {
+        "checked_at": null,
+        "example": "my-model",
+        "extra": null,
+        "fields": [
+          {
+            "env": "OPENAI_COMPATIBLE_BASE_URL",
+            "hint": "Any server speaking OpenAI's chat completions.",
+            "kind": "text",
+            "label": "Address",
+            "locked": false,
+            "name": "base_url",
+            "placeholder": "http://localhost:8000/v1",
+            "required": true,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "OPENAI_COMPATIBLE_API_KEY",
+            "hint": "Most servers ignore it.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "OpenAI-compatible",
+        "model": "",
+        "note": "vLLM, LM Studio, llama.cpp",
+        "prefix": "openai_compatible"
+      },
+      {
+        "checked_at": null,
+        "example": "anthropic/claude-sonnet-5-5",
+        "extra": "litellm",
+        "fields": [
+          {
+            "env": "LITELLM_API_BASE",
+            "hint": "",
+            "kind": "text",
+            "label": "API base",
+            "locked": false,
+            "name": "api_base",
+            "placeholder": "https://litellm.internal",
+            "required": false,
+            "secret": false,
+            "value": ""
+          },
+          {
+            "env": "LITELLM_API_KEY",
+            "hint": "Stored on this machine. No page or route shows it again.",
+            "kind": "text",
+            "label": "API key",
+            "last4": "",
+            "locked": false,
+            "name": "api_key",
+            "placeholder": "",
+            "required": false,
+            "secret": true,
+            "set": false
+          }
+        ],
+        "installed": true,
+        "label": "LiteLLM",
+        "model": "",
+        "note": "needs an extra",
+        "prefix": "litellm"
+      }
+    ]
+  },
   "chats: none yet": [],
   "chats: one created": {
     "created_at": "<time>",
@@ -115,6 +695,33 @@
     "sandbox_url": "",
     "serving": null,
     "serving_state": "not deployed",
+    "steps": [
+      {
+        "done": false,
+        "id": "model",
+        "title": "Language model"
+      },
+      {
+        "done": true,
+        "id": "warehouse",
+        "title": "Warehouse"
+      },
+      {
+        "done": false,
+        "id": "semantic",
+        "title": "Semantic layer"
+      },
+      {
+        "done": false,
+        "id": "sandbox",
+        "title": "Sandbox"
+      },
+      {
+        "done": false,
+        "id": "data_model",
+        "title": "Data model"
+      }
+    ],
     "store_error": "",
     "store_url": "",
     "warehouses": [
@@ -181,6 +788,33 @@
     "sandbox_url": "",
     "serving": null,
     "serving_state": "not deployed",
+    "steps": [
+      {
+        "done": false,
+        "id": "model",
+        "title": "Language model"
+      },
+      {
+        "done": true,
+        "id": "warehouse",
+        "title": "Warehouse"
+      },
+      {
+        "done": false,
+        "id": "semantic",
+        "title": "Semantic layer"
+      },
+      {
+        "done": false,
+        "id": "sandbox",
+        "title": "Sandbox"
+      },
+      {
+        "done": false,
+        "id": "data_model",
+        "title": "Data model"
+      }
+    ],
     "store_error": "",
     "store_url": "",
     "warehouses": [
@@ -706,6 +1340,36 @@
     "rows": [
       {
         "orders.status": "paid"
+      }
+    ]
+  },
+  "setup: nothing done": {
+    "onboarded": false,
+    "steps": [
+      {
+        "done": false,
+        "id": "model",
+        "title": "Language model"
+      },
+      {
+        "done": false,
+        "id": "warehouse",
+        "title": "Warehouse"
+      },
+      {
+        "done": false,
+        "id": "semantic",
+        "title": "Semantic layer"
+      },
+      {
+        "done": false,
+        "id": "sandbox",
+        "title": "Sandbox"
+      },
+      {
+        "done": false,
+        "id": "data_model",
+        "title": "Data model"
       }
     ]
   },

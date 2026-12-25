@@ -168,7 +168,7 @@ def provider_of(role: str = "query") -> str:
 UNREACHABLE = {"APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout"}
 
 
-def failure(exc: BaseException, role: str = "query") -> str:
+def failure(exc: BaseException, role: str = "query", spec: str = "") -> str:
     """A failed turn, worded so whoever reads it knows which model, and what to check.
 
     The SDKs say only "Connection error." when the model cannot be reached — true, and the
@@ -180,7 +180,7 @@ def failure(exc: BaseException, role: str = "query") -> str:
     cause = exc.__cause__ or exc.__context__
     why = f" ({cause})" if cause and str(cause) else ""
     return (
-        f"Could not reach the model, {model_for(role)}{why}. Check the network and the "
+        f"Could not reach the model, {spec or model_for(role)}{why}. Check the network and the "
         "model's address and key in Setup › Assistant, then send again."
     )
 

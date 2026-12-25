@@ -25,7 +25,7 @@ from ...core.warehouses import Warehouse
 from ...modelstore.modelgen.evidence import STAGES
 from ..support import state
 from ..support.stream import sse
-from . import controller, reachable, removal
+from . import assistant, controller, reachable, removal
 from .controller import COMPOSE_FILE, SERVICES
 from .dto import (
     Additions,
@@ -35,6 +35,8 @@ from .dto import (
     EditWarehouse,
     JobSnapshot,
     NewWarehouse,
+    PreferenceChange,
+    ProviderCheck,
     StageRequest,
     TableCatalog,
 )
@@ -44,6 +46,42 @@ router = APIRouter(prefix="/api/onboarding")
 # The model being built out of a warehouse. Its own router so `POST /{key}/{stage}` cannot reach
 # past `/pipeline`.
 pipeline = APIRouter(prefix="/api/onboarding/pipeline")
+
+
+# --- setup ------------------------------------------------------------------
+
+
+@router.get("/setup")
+async def get_setup() -> dict:
+    """The wizard's steps and whether each is done. Answers before any warehouse is added, which
+    `/deployment` cannot: the language model is the first step."""
+    return await controller.setup()
+
+
+# --- the assistant -----------------------------------------------------------
+
+
+@router.get("/assistant")
+def get_assistant() -> dict:
+    """The language model, every provider's fields and the limits, each with the environment
+    variable that overrides it. No key is ever in it."""
+    return assistant.view()
+
+
+@router.put("/assistant")
+async def change_assistant(body: PreferenceChange) -> dict:
+    return await assistant.change(body.values)
+
+
+@router.post("/assistant/providers/{prefix}/check")
+async def check_provider(prefix: str, body: ProviderCheck) -> dict:
+    """One short message to the model as typed; stored only if it answers."""
+    return await assistant.check(prefix, body.model, body.values, body.use)
+
+
+@router.delete("/assistant/providers/{prefix}/key")
+async def forget_key(prefix: str) -> dict:
+    return await assistant.forget_key(prefix)
 
 
 # --- the deployment ----------------------------------------------------------

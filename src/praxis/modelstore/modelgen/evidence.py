@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from ...core.deployment import Deployment
 from ..definitions import Definition, warehouse_of
 
 # In order. Connecting is not a step: a step records that something once succeeded, while being
@@ -70,18 +69,3 @@ def of(definitions: dict[str, Definition], state: dict, key: str = "") -> Eviden
         bodies="bodies" in state,
         enrichment="enrichment" in state,
     )
-
-
-def onboarded(deployment: Deployment, found: Evidence) -> bool:
-    """Whether setup is finished: both addresses stored, and a model in the store.
-
-    Read off the cubes the store holds and not off a recorded step, the same way every other
-    question here is: a step record says what this portal once did, and the model is what is
-    true now. The wizard is owed until this is true, so getting it from `steps` would let a
-    model someone deleted read as finished setup.
-
-    Views and descriptions are deliberately not part of it. Enrichment is optional in the
-    wizard and reachable afterwards through the editor chat, so demanding it here would trap
-    someone in setup over work they chose to skip.
-    """
-    return bool(deployment.store_url and deployment.sandbox_url) and found.done("cubes")

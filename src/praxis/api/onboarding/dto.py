@@ -141,3 +141,18 @@ class EditWarehouse(BaseModel):
 class Addresses(BaseModel):
     store_url: str = ""
     sandbox_url: str = ""
+
+
+class ProviderCheck(BaseModel):
+    """A provider's form as typed. A blank secret keeps the stored key, so the form is never
+    sent one back; `use` makes it the model praxis answers with once it answers."""
+
+    model: str
+    values: dict[str, str | bool] = Field(default_factory=dict)
+    use: bool = True
+
+
+class PreferenceChange(BaseModel):
+    """Preferences to set; None puts one back to its default."""
+
+    values: dict[str, str | int | float | bool | None]
