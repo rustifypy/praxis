@@ -7,6 +7,7 @@ import { IconButton } from "./Button";
 export const SECTIONS = [
   { id: "warehouses", label: "Warehouses", blurb: "What praxis reads, and how to reach it" },
   { id: "model", label: "Model", blurb: "The cubes and views every question goes through" },
+  { id: "assistant", label: "Assistant", blurb: "The language model, and the limits it works within" },
   { id: "access", label: "Access", blurb: "These tools for other clients, over MCP" },
   { id: "deployment", label: "Deployment", blurb: "Where the semantic layer and sandbox run" },
 ] as const;
@@ -43,6 +44,9 @@ export function owed(
           : source.warehouses.some((w) => w.removing || w.last_check.status === "failed")
             ? "a warehouse needs attention"
             : "",
+    assistant: source.steps.find((step) => step.id === "model")?.done
+      ? ""
+      : "no language model answers",
     deployment: source.store_error
       ? "the model store is not answering"
       : health.tone === "bad"

@@ -3,6 +3,7 @@
  */
 
 import { json } from "./api";
+import type { SetupStep } from "./assistant";
 import type { WarehouseRow } from "./warehouses";
 
 /** From `serving.state`. No "stopped": the portal starts nothing, so it never observes a stop. */
@@ -43,8 +44,10 @@ export interface DeploymentRow {
   sandbox_url: string;
   /** Whether the semantic layer's address is set — told, not arranged, by the portal. */
   deployed: boolean;
-  /** Both addresses **and** a model in the store: whether the wizard is still owed. */
+  /** Every one of the wizard's `steps`: whether it is still owed. */
   onboarded: boolean;
+  /** The wizard's steps, each done by what is true now — the one rule the rail reads too. */
+  steps: SetupStep[];
   /** What a chat, a dashboard and a build use when they name no ref. */
   default_ref: string;
   /** Warehouses changed since the running deployment was last checked against them. */

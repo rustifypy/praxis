@@ -38,6 +38,9 @@ const Onboarding = lazyPart(() =>
 );
 const Warehouses = lazyPart(() => import("./components/Warehouses").then((m) => m.Warehouses));
 const ModelPage = lazyPart(() => import("./components/ModelPage").then((m) => m.ModelPage));
+const AssistantPage = lazyPart(() =>
+  import("./components/AssistantPage").then((m) => m.AssistantPage),
+);
 const DeploymentPage = lazyPart(() =>
   import("./components/DeploymentPage").then((m) => m.DeploymentPage),
 );
@@ -345,7 +348,7 @@ export default function App() {
     >
       <Rail
         view={view}
-        attention={owes.warehouses || owes.deployment || ""}
+        attention={owes.warehouses || owes.assistant || owes.deployment || ""}
         onSelect={(next) => {
           if (next === "chat") window.location.hash = "";
           else if (next === "dashboards") showBoards();
@@ -488,6 +491,9 @@ export default function App() {
                 job={job}
                 onRefresh={() => void refreshSource()}
               />
+            )}
+            {setup.section === "assistant" && (
+              <AssistantPage onChanged={() => void refreshSource()} />
             )}
             {setup.section === "access" && <McpPage />}
             {source && setup.section === "deployment" && (
