@@ -148,6 +148,9 @@ def agent_detail(name: str) -> dict:
     }
 
 
+STATUS = {"bad": 400, "missing": 404, "conflict": 409}
+
+
 def answered[T](result: definition.Refusal | T) -> T:
     """A definition write's result, or the HTTP error its refusal kind stands for."""
     if isinstance(result, definition.Refusal):
@@ -155,19 +158,14 @@ def answered[T](result: definition.Refusal | T) -> T:
     return result
 
 
-STATUS = {"bad": 400, "missing": 404, "conflict": 409}
-
-
-async def write_file(directory: Path, path: str, text: str, gone: definition.Gone) -> dict:
+async def write_file(directory: Path, path: str, text: str) -> dict:
     """One definition file, written and the Agent re-checked, by `definition.write`: the same
     refusals the agent chat gets, in the same words."""
-    report = answered(await definition.write(directory, path, text, gone))
+    report = answered(await definition.write(directory, path, text))
     return {"path": path, "ok": report.ok, "errors": report.errors, "warnings": report.warnings}
 
 
-async def revise_phase(
-    directory: Path, dir_name: str, change: revise.Change, gone: definition.Gone
-) -> dict:
+async def revise_phase(directory: Path, dir_name: str, change: revise.Change) -> dict:
     """A connector drawn on the canvas: the reading Phase's new `phase.yml`, written the way any
     file is.
 
@@ -178,7 +176,7 @@ async def revise_phase(
         text = revise.revise(directory, dir_name, change)
     except revise.Refused as refused:
         raise HTTPException(422, "; ".join(refused.reasons)) from None
-    return await write_file(directory, f"{layout.PHASES}/{dir_name}/{layout.PHASE_YML}", text, gone)
+    return await write_file(directory, f"{layout.PHASES}/{dir_name}/{layout.PHASE_YML}", text)
 
 
 def restructure(directory: Path, change: structure.Restructure) -> structure.Proposal:

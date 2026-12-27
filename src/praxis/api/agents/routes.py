@@ -29,11 +29,6 @@ router = APIRouter(prefix="/api/agents")
 chats = APIRouter(prefix="/api/agents/chats")
 
 
-def gone_from(request: Request) -> definition.Gone:
-    """`definition`'s question about a ref, asked through the app's own store session."""
-    return lambda ref: app_state.gone(request.app, ref)
-
-
 # --- the agent ----------------------------------------------------------------
 
 
@@ -81,16 +76,14 @@ async def read_file(agent: str, path: str) -> str:
 
 
 @router.put("/{agent}/files/{path:path}", response_model=dto.Written)
-async def write_file(agent: str, path: str, body: dto.FileBody, request: Request) -> dict:
-    directory = controller.agent_or_404(agent)
-    return await controller.write_file(directory, path, body.text, gone_from(request))
+async def write_file(agent: str, path: str, body: dto.FileBody) -> dict:
+    return await controller.write_file(controller.agent_or_404(agent), path, body.text)
 
 
 @router.patch("/{agent}/phases/{dir_name}", response_model=dto.Written)
-async def revise_phase(agent: str, dir_name: str, body: revise.Change, request: Request) -> dict:
+async def revise_phase(agent: str, dir_name: str, body: revise.Change) -> dict:
     """Connect files to a phase — a connector drawn on the canvas — keeping the rest of its file."""
-    directory = controller.agent_or_404(agent)
-    return await controller.revise_phase(directory, dir_name, body, gone_from(request))
+    return await controller.revise_phase(controller.agent_or_404(agent), dir_name, body)
 
 
 @router.post("/{agent}/structure/proposal", response_model=structure.Proposal)

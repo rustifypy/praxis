@@ -159,9 +159,9 @@ change theirs while empty and keep it once they hold anything. **Deleting a ref 
 what was made on it keeps naming it, opens with a notice, and is the one case where a chat,
 board or Agent holding work may choose another ref (`state.gone` is the test). Both writers of
 `agent.yml` — the agent chat and the file route — write through `agents/definition.py`, which
-refuses a changed `ref:` by that test (`revise.moved_ref`, with `ModelStore.gone` handed in), and the dashboard tools list, read and change only the chat's own ref's
-boards, answering for any other as for one that is not there. An MCP
-connection and a build may still name no ref, and there blank means the default. Startup pins
+refuses a changed `ref:` (`revise.moved_ref`) unless `ModelStore.gone` says the ref was deleted,
+and the dashboard tools list, read and change only the chat's own ref's boards, answering for
+any other as for one that is not there. An MCP connection and a build may still name no ref, and there blank means the default. Startup pins
 any blank chat, board or `agent.yml` to the default once (`refs.pin_blank`, `revise.pin_ref`).
 
 **A chat answers across warehouses with a lookup** (`modelstore/lookup.py`, `run_query`'s
@@ -372,8 +372,7 @@ Every canvas edit is a request about files:
 - `agents/definition.py` is the only module that writes a definition file, for the agent chat's
   tools and the HTTP routes alike: making an Agent, reading, writing and deleting its files. Every
   refusal is asked there once and comes back as a `Refusal` whose kind a route turns into a
-  status, so the two doors cannot drift. What it cannot look up, whether a ref is gone, it is
-  handed.
+  status, so the two doors cannot drift.
 - `agents/revise.py` appends a drawn connector's inputs to one `phase.yml`, round-trip with
   `ruamel.yaml` so a person's comments survive, re-validated against `PhaseSpec` before anything
   is written. Its refusal of its own is connecting a file the source does not declare.

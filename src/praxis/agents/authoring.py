@@ -95,15 +95,6 @@ def build_agent_tools(context: AgentContext) -> list:
         agent, _ = contract.load(context.directory) if context.name else (None, None)
         return agent.spec.ref if agent else context.ref
 
-    async def gone(ref: str) -> bool:
-        """`ModelStore.gone`, through a session of its own. No store configured has not said
-        the ref is gone either."""
-        try:
-            async with await open_store() as store:
-                return await store.gone(ref)
-        except (StoreError, httpx.RequestError):
-            return False
-
     @tool
     def list_agents() -> str:
         """Every agent on this machine, and which one this chat is about."""
@@ -155,7 +146,7 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := scoped():
             end("write_agent_file", False, errors=[refusal])
             return refusal
-        report = await definition.write(context.directory, path, text, gone)
+        report = await definition.write(context.directory, path, text)
         if isinstance(report, definition.Refusal):
             end("write_agent_file", False, errors=[report.reason])
             return report.reason

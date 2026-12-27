@@ -1372,47 +1372,27 @@ async def test_an_agent_made_in_a_chat_is_made_on_the_chats_ref(tmp_path, monkey
     assert "ref: ex-vat" in (tmp_path / "weekly" / "agent.yml").read_text()
 
 
-async def test_the_agent_chat_asks_the_store_whether_its_ref_is_gone(tmp_path, monkeypatch):
-    """The rule is `definition`'s; this is the door. The tool asks `ModelStore.gone` on a session
-    of its own, and a store that cannot be reached has not said the ref is gone."""
-    import httpx
-
+async def test_the_agent_chat_cannot_move_its_agent_off_a_ref_that_exists(
+    tmp_path, monkeypatch, opening
+):
+    """The rule is `definition`'s; this is the door. A refusal reaches the model as a sentence,
+    and nothing is written."""
     from praxis.agents import authoring, definition
 
-    exists = {"main": True}
-
     class Store:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_):
+        async def gone(self, ref):
             return False
 
-        async def gone(self, ref):
-            if exists.get(ref) is None:
-                raise httpx.ConnectError("refused")
-            return not exists[ref]
-
-    async def opening():
-        return Store()
-
-    monkeypatch.setattr(authoring, "open_store", opening)
+    monkeypatch.setattr(definition, "open_store", opening(Store()))
     definition.create(tmp_path, "weekly", "Weekly", "main")
     context = authoring.AgentContext(root=tmp_path, name="weekly", ref="main")
     built = {t.name: t for t in authoring.build_agent_tools(context)}
-    agent_yml = tmp_path / "weekly" / "agent.yml"
-    moving = {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
 
-    said = await built["write_agent_file"].ainvoke(moving)
-    assert "stays on the ref it was made on" in said and "ref: main" in agent_yml.read_text()
-
-    del exists["main"]
-    said = await built["write_agent_file"].ainvoke(moving)
-    assert "stays on the ref it was made on" in said, "unreachable is not gone"
-
-    exists["main"] = False
-    said = await built["write_agent_file"].ainvoke(moving)
-    assert said.startswith("Wrote agent.yml") and "ref: finance" in agent_yml.read_text()
+    said = await built["write_agent_file"].ainvoke(
+        {"path": "agent.yml", "text": "title: Weekly\nref: finance\n"}
+    )
+    assert "stays on the ref it was made on" in said
+    assert "ref: main" in (tmp_path / "weekly" / "agent.yml").read_text()
 
 
 async def test_the_agent_chat_cannot_make_an_agent_whose_name_is_a_route(tmp_path):

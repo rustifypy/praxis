@@ -9,12 +9,24 @@ import pytest
 from praxis.agents import definition
 
 
-async def never_gone(_ref: str) -> bool:
-    return False
+class Store:
+    """The store as `definition.write` asks it: which refs it says are gone, and what it was
+    asked."""
+
+    def __init__(self):
+        self.deleted: set[str] = set()
+        self.asked: list[str] = []
+
+    async def gone(self, ref: str) -> bool:
+        self.asked.append(ref)
+        return ref in self.deleted
 
 
-async def always_gone(_ref: str) -> bool:
-    return True
+@pytest.fixture
+def store(monkeypatch, opening):
+    fake = Store()
+    monkeypatch.setattr(definition, "open_store", opening(fake))
+    return fake
 
 
 @pytest.fixture
@@ -71,50 +83,54 @@ def test_a_read_outside_the_definition_is_refused(agent, tmp_path_factory):
         assert refused.kind == kind, path
 
 
-async def test_a_write_answers_whether_the_agent_still_runs(agent):
-    report = await definition.write(
-        agent, "phases/01_pull/phase.yml", "outputs: [a.csv]\n", never_gone
-    )
+async def test_a_write_answers_whether_the_agent_still_runs(agent, store):
+    report = await definition.write(agent, "phases/01_pull/phase.yml", "outputs: [a.csv]\n")
     assert not isinstance(report, definition.Refusal)
     assert report.ok is False and any("CONTEXT.md" in line for line in report.errors)
 
 
 async def test_a_write_outside_the_definition_is_refused_and_writes_nothing(
-    agent, tmp_path_factory
+    agent, store, tmp_path_factory
 ):
     outside = tmp_path_factory.mktemp("elsewhere")
     (agent / "_config" / "linked").symlink_to(outside, target_is_directory=True)
 
-    refused = await definition.write(agent, "runs/r1/run.json", "{}", never_gone)
+    refused = await definition.write(agent, "runs/r1/run.json", "{}")
     assert isinstance(refused, definition.Refusal) and refused.kind == "bad"
-    refused = await definition.write(agent, "_config/linked/x.md", "hi", never_gone)
+    refused = await definition.write(agent, "_config/linked/x.md", "hi")
     assert isinstance(refused, definition.Refusal) and refused.kind == "bad"
     assert "outside the agent folder" in refused.reason
     assert list(outside.iterdir()) == []
 
 
-async def test_agent_yml_leaves_its_ref_only_once_that_ref_is_gone(agent):
-    asked = []
-
-    async def gone(ref: str) -> bool:
-        asked.append(ref)
-        return False
-
+async def test_agent_yml_leaves_its_ref_only_once_that_ref_is_gone(agent, store):
     described = await definition.write(
-        agent, "agent.yml", "title: Weekly\ndescription: Mondays\nref: main\n", gone
+        agent, "agent.yml", "title: Weekly\ndescription: Mondays\nref: main\n"
     )
-    assert not isinstance(described, definition.Refusal) and asked == []
+    assert not isinstance(described, definition.Refusal)
+    assert store.asked == [], "the store is asked only when ref: changes"
 
     moved = "title: Weekly\nref: finance\n"
-    refused = await definition.write(agent, "agent.yml", moved, gone)
+    refused = await definition.write(agent, "agent.yml", moved)
     assert isinstance(refused, definition.Refusal) and refused.kind == "conflict"
-    assert "stays on the ref it was made on" in refused.reason and asked == ["main"]
+    assert "stays on the ref it was made on" in refused.reason and store.asked == ["main"]
     assert "ref: main" in (agent / "agent.yml").read_text()
 
-    assert not isinstance(
-        await definition.write(agent, "agent.yml", moved, always_gone), definition.Refusal
-    )
+    store.deleted.add("main")
+    assert not isinstance(await definition.write(agent, "agent.yml", moved), definition.Refusal)
     assert "ref: finance" in (agent / "agent.yml").read_text()
+
+
+async def test_agent_yml_stays_on_its_ref_when_no_store_can_say(agent, monkeypatch):
+    """No store configured, or one that does not answer, has not said the ref is gone."""
+    from praxis.modelstore.client import StoreError
+
+    async def unconfigured():
+        raise StoreError("no model store is configured")
+
+    monkeypatch.setattr(definition, "open_store", unconfigured)
+    refused = await definition.write(agent, "agent.yml", "title: Weekly\nref: finance\n")
+    assert isinstance(refused, definition.Refusal) and refused.kind == "conflict"
 
 
 def test_agent_yml_is_never_deleted_and_an_emptied_phase_goes_with_its_last_file(agent):

@@ -8,23 +8,18 @@ A refusal is a value, never an exception: a `Refusal` with a kind the routes tur
 status, and a sentence the tools hand the model as it is. A write and a delete answer with
 `contract.load`'s report, so nothing can write a file without re-checking the Agent.
 
-What this does not know, by design: which chat is asking (the tools check that), which ref a new
-Agent is made on (each caller resolves it and passes it in), and whether a ref still exists.
-That last one is asked of the model store, which sits a tier below; this module takes the
-question as `gone` rather than opening a store itself. That is AGENTS.md's "What a lower tier
-can't look up, it takes as an argument".
+What this does not know, by design: which chat is asking (the tools check that) and which ref a
+new Agent is made on (each caller resolves it and passes it in).
 """
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from . import contract, layout, revise
+import httpx
 
-# Whether a ref was deleted. A store that cannot be reached answers False, so an Agent leaves
-# its ref only when the store has said that ref is gone.
-Gone = Callable[[str], Awaitable[bool]]
+from ..modelstore.client import StoreError, open_store
+from . import contract, layout, revise
 
 
 @dataclass(frozen=True)
@@ -77,11 +72,12 @@ def read(directory: Path, path: str) -> Refusal | str:
     return target.read_text(errors="replace")
 
 
-async def write(directory: Path, path: str, text: str, gone: Gone) -> Refusal | contract.Report:
+async def write(directory: Path, path: str, text: str) -> Refusal | contract.Report:
     """Write one file, the whole of it, then re-check the Agent.
 
-    `agent.yml` may name another ref only once the ref it names was deleted, which is the same
-    rule as choosing another ref on the Agent's page.
+    `agent.yml` may name another ref only once the store says the ref it names was deleted, the
+    same rule as choosing another ref on the Agent's page. A store that cannot be reached, or none
+    configured, has not said so, and the write is refused.
     """
     if refusal := layout.writable(path):
         return Refusal("bad", refusal)
@@ -91,8 +87,14 @@ async def write(directory: Path, path: str, text: str, gone: Gone) -> Refusal | 
     if not layout.contained(directory, target):
         return Refusal("bad", f"{path} resolves outside the agent folder")
     moved = revise.moved_ref(directory, text) if path == layout.AGENT_YML else None
-    if moved is not None and not await gone(moved[0]):
-        return Refusal("conflict", revise.ref_refusal(moved))
+    if moved is not None:
+        try:
+            async with await open_store() as store:
+                gone = await store.gone(moved[0])
+        except (StoreError, httpx.RequestError):
+            gone = False
+        if not gone:
+            return Refusal("conflict", revise.ref_refusal(moved))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text)
     return contract.load(directory)[1]
