@@ -38,8 +38,12 @@ def create(root: Path, name: str, title: str, ref: str, description: str = "") -
     the authoring conversation exists to ask instead. `ref` is the ref it is made on, written by
     name and never blank, so moving the default never moves the Agent.
     """
-    if refusal := layout.valid_name(name):
-        return Refusal("bad", refusal)
+    if name in layout.RESERVED:
+        return Refusal("bad", f"{name!r} is reserved")
+    if not layout.AGENT_NAME.match(name):
+        return Refusal(
+            "bad", f"{name!r} cannot be an agent name — lower case letters, digits and hyphens only"
+        )
     directory = layout.agent_dir(root, name)
     if directory.exists():
         return Refusal("conflict", f"{name} already exists")
@@ -88,13 +92,22 @@ async def write(directory: Path, path: str, text: str) -> Refusal | contract.Rep
         return Refusal("bad", f"{path} resolves outside the agent folder")
     moved = revise.moved_ref(directory, text) if path == layout.AGENT_YML else None
     if moved is not None:
+        was, now = moved
         try:
             async with await open_store() as store:
-                gone = await store.gone(moved[0])
-        except (StoreError, httpx.RequestError):
+                await store.resolve(was)
+            gone = False
+        except StoreError as exc:
+            gone = exc.missing
+        except httpx.RequestError:
             gone = False
         if not gone:
-            return Refusal("conflict", revise.ref_refusal(moved))
+            return Refusal(
+                "conflict",
+                f"agent.yml names the ref `{was}`, and an Agent stays on the ref it was made on; "
+                f"`{now or 'no ref'}` was not written. Choose another ref on the agent's page "
+                f"only once `{was}` is deleted.",
+            )
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text)
     return contract.load(directory)[1]

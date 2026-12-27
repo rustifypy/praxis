@@ -159,7 +159,7 @@ change theirs while empty and keep it once they hold anything. **Deleting a ref 
 what was made on it keeps naming it, opens with a notice, and is the one case where a chat,
 board or Agent holding work may choose another ref (`state.gone` is the test). Both writers of
 `agent.yml` — the agent chat and the file route — write through `agents/definition.py`, which
-refuses a changed `ref:` (`revise.moved_ref`) unless `ModelStore.gone` says the ref was deleted,
+refuses a changed `ref:` (`revise.moved_ref`) unless the store says the ref was deleted,
 and the dashboard tools list, read and change only the chat's own ref's boards, answering for
 any other as for one that is not there. An MCP connection and a build may still name no ref, and there blank means the default. Startup pins
 any blank chat, board or `agent.yml` to the default once (`refs.pin_blank`, `revise.pin_ref`).

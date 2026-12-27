@@ -1024,12 +1024,15 @@ async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(
     """Writing agent.yml is refused by the rule the move route keeps: a new description goes
     through, a new `ref:` only once the store says the old ref is deleted."""
     from praxis.agents import definition, runner
+    from praxis.modelstore.client import StoreError
 
     deleted: set[str] = set()
 
     class Store:
-        async def gone(self, ref):
-            return ref in deleted
+        async def resolve(self, ref):
+            if ref in deleted:
+                raise StoreError(f"unknown ref {ref!r}", status=404)
+            return ref
 
     monkeypatch.setattr(definition, "open_store", opening(Store()))
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})

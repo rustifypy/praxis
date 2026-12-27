@@ -1380,8 +1380,8 @@ async def test_the_agent_chat_cannot_move_its_agent_off_a_ref_that_exists(
     from praxis.agents import authoring, definition
 
     class Store:
-        async def gone(self, ref):
-            return False
+        async def resolve(self, ref):
+            return ref
 
     monkeypatch.setattr(definition, "open_store", opening(Store()))
     definition.create(tmp_path, "weekly", "Weekly", "main")

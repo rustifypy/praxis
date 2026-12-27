@@ -50,15 +50,6 @@ AGENT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RESERVED = frozenset({"chats"})
 
 
-def valid_name(name: str) -> str:
-    """Why `name` cannot name an Agent, or ""."""
-    if name in RESERVED:
-        return f"{name!r} is reserved"
-    if not AGENT_NAME.match(name):
-        return f"{name!r} cannot be an agent name — lower case letters, digits and hyphens only"
-    return ""
-
-
 def agent_dir(root: Path, agent: str) -> Path:
     return root / agent
 

@@ -186,19 +186,3 @@ async def test_an_unconfigured_store_is_refused_before_a_request(monkeypatch):
     monkeypatch.setattr("praxis.modelstore.client.current", none)
     with pytest.raises(StoreError, match="no model store is configured"):
         await open_store()
-
-
-@respx.mock
-async def test_a_ref_is_gone_only_when_the_store_says_it_does_not_have_it(store):
-    """`gone` is what lets something made on a deleted ref move to another, so it answers yes
-    only to the store's own "no such ref": never for the default, never for an outage."""
-    ref_route(3, "sales")
-    respx.get(f"{URL}/refs/old").mock(return_value=httpx.Response(404, json={"detail": "no"}))
-    respx.get(f"{URL}/refs/down").mock(side_effect=httpx.ConnectError("refused"))
-    respx.get(f"{URL}/refs/busy").mock(return_value=httpx.Response(500, json={"detail": "x"}))
-
-    assert await store.gone("old") is True
-    assert await store.gone("sales") is False
-    assert await store.gone("") is False
-    assert await store.gone("down") is False
-    assert await store.gone("busy") is False

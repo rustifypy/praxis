@@ -4,9 +4,11 @@ The agent chat's tools and the HTTP routes both write through it, so a refusal t
 for both. `test_agents` and `test_http` keep one test per door that a refusal reaches it.
 """
 
+import httpx
 import pytest
 
 from praxis.agents import definition
+from praxis.modelstore.client import StoreError
 
 
 class Store:
@@ -17,9 +19,13 @@ class Store:
         self.deleted: set[str] = set()
         self.asked: list[str] = []
 
-    async def gone(self, ref: str) -> bool:
+    async def resolve(self, ref: str) -> str:
         self.asked.append(ref)
-        return ref in self.deleted
+        if ref in self.deleted:
+            raise StoreError(f"unknown ref {ref!r}", status=404)
+        if ref == "down":
+            raise httpx.ConnectError("refused")
+        return ref
 
 
 @pytest.fixture
@@ -121,9 +127,8 @@ async def test_agent_yml_leaves_its_ref_only_once_that_ref_is_gone(agent, store)
     assert "ref: finance" in (agent / "agent.yml").read_text()
 
 
-async def test_agent_yml_stays_on_its_ref_when_no_store_can_say(agent, monkeypatch):
+async def test_agent_yml_stays_on_its_ref_when_no_store_can_say(agent, monkeypatch, opening):
     """No store configured, or one that does not answer, has not said the ref is gone."""
-    from praxis.modelstore.client import StoreError
 
     async def unconfigured():
         raise StoreError("no model store is configured")
@@ -131,6 +136,12 @@ async def test_agent_yml_stays_on_its_ref_when_no_store_can_say(agent, monkeypat
     monkeypatch.setattr(definition, "open_store", unconfigured)
     refused = await definition.write(agent, "agent.yml", "title: Weekly\nref: finance\n")
     assert isinstance(refused, definition.Refusal) and refused.kind == "conflict"
+
+    down = Store()
+    monkeypatch.setattr(definition, "open_store", opening(down))
+    (agent / "agent.yml").write_text("title: Weekly\nref: down\n")
+    refused = await definition.write(agent, "agent.yml", "title: Weekly\nref: finance\n")
+    assert isinstance(refused, definition.Refusal) and down.asked == ["down"]
 
 
 def test_agent_yml_is_never_deleted_and_an_emptied_phase_goes_with_its_last_file(agent):
