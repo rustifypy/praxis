@@ -1515,6 +1515,19 @@ async def test_an_agent_name_that_would_shadow_the_chat_surface_is_refused(api):
     assert again.status_code == 409
 
 
+async def test_a_definition_file_linked_out_of_the_agent_is_not_there(api, tmp_path_factory):
+    """The route reads through `definition`, which resolves a symlink before it trusts a path."""
+    from praxis.agents import runner
+
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    outside = tmp_path_factory.mktemp("elsewhere") / "secret.txt"
+    outside.write_text("not the agent's")
+    (runner.root() / "weekly" / "_config" / "voice.md").symlink_to(outside)
+    read = await api.get("/api/agents/weekly/files/_config/voice.md")
+    assert read.status_code == 404
+    assert (await api.get("/api/agents/weekly/files/runs/r1/run.json")).status_code == 400
+
+
 async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):
     """Every write is checked, and the answer is the same one the authoring agent is given — the
     route does not spell its own version of "is this an agent"."""

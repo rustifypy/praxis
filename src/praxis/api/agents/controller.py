@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from ...agents import chat, contract, events, layout, revise, runner, state, structure
+from ...agents import chat, contract, definition, events, layout, revise, runner, state, structure
 from ..support import preview as previews
 from ..support.preview import FilePreview
 from . import canvas
@@ -28,19 +28,6 @@ def run_or_404(directory: Path, run_id: str) -> tuple[Path, state.RunState]:
     if current is None:
         raise HTTPException(404, f"no run {run_id!r}")
     return run, current
-
-
-def definition_files(directory: Path) -> list[str]:
-    """Every file the Agent's definition is made of. `runs/` is not among them — `layout.writable`
-    is the one place that draws that line, and this asks it rather than filtering by name."""
-    found = []
-    for path in directory.rglob("*"):
-        if not path.is_file():
-            continue
-        relative = str(path.relative_to(directory))
-        if not layout.writable(relative):
-            found.append(relative)
-    return sorted(found)
 
 
 def editable_phase(current: state.RunState) -> str:
@@ -156,30 +143,31 @@ def agent_detail(name: str) -> dict:
         ]
     return chat.summary(name) | {
         "phases_detail": phases,
-        "files": definition_files(directory),
+        "files": definition.files(directory),
         "graph": canvas.graph(directory, agent, report),
     }
 
 
-def write_file(directory: Path, path: str, text: str) -> dict:
-    """Write one definition file, then re-check the Agent.
+def answered[T](result: definition.Refusal | T) -> T:
+    """A definition write's result, or the HTTP error its refusal kind stands for."""
+    if isinstance(result, definition.Refusal):
+        raise HTTPException(STATUS[result.kind], result.reason)
+    return result
 
-    The same two refusals the authoring agent gets, in the same words: `layout.writable` decides
-    what a definition file is, and `contract.load` decides whether the Agent still runs. A route
-    that spelled either itself would be a second answer to a question with one.
-    """
-    if refusal := layout.writable(path):
-        raise HTTPException(400, refusal)
-    target = directory / path
-    if not layout.contained(directory, target):
-        raise HTTPException(400, f"{path} resolves outside the agent folder")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text)
-    _, report = contract.load(directory)
+
+STATUS = {"bad": 400, "missing": 404, "conflict": 409}
+
+
+async def write_file(directory: Path, path: str, text: str, gone: definition.Gone) -> dict:
+    """One definition file, written and the Agent re-checked, by `definition.write`: the same
+    refusals the agent chat gets, in the same words."""
+    report = answered(await definition.write(directory, path, text, gone))
     return {"path": path, "ok": report.ok, "errors": report.errors, "warnings": report.warnings}
 
 
-def revise_phase(directory: Path, dir_name: str, change: revise.Change) -> dict:
+async def revise_phase(
+    directory: Path, dir_name: str, change: revise.Change, gone: definition.Gone
+) -> dict:
     """A connector drawn on the canvas: the reading Phase's new `phase.yml`, written the way any
     file is.
 
@@ -190,7 +178,7 @@ def revise_phase(directory: Path, dir_name: str, change: revise.Change) -> dict:
         text = revise.revise(directory, dir_name, change)
     except revise.Refused as refused:
         raise HTTPException(422, "; ".join(refused.reasons)) from None
-    return write_file(directory, f"{layout.PHASES}/{dir_name}/{layout.PHASE_YML}", text)
+    return await write_file(directory, f"{layout.PHASES}/{dir_name}/{layout.PHASE_YML}", text, gone)
 
 
 def restructure(directory: Path, change: structure.Restructure) -> structure.Proposal:

@@ -44,6 +44,19 @@ SCRATCH = "scratch"
 PHASE_DIR = re.compile(r"^(\d{2,})_([a-z0-9][a-z0-9_]*)$")
 # An Agent's folder name is its identity, so it has to survive being typed, sorted and put in a URL.
 AGENT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# `/api/agents/chats` is the agent chat's routes, so `chats` cannot also name a folder: its
+# routes would be shadowed by `/api/agents/{agent}`. Kept beside the name rule rather than in the
+# routes, so every way of making an Agent refuses it.
+RESERVED = frozenset({"chats"})
+
+
+def valid_name(name: str) -> str:
+    """Why `name` cannot name an Agent, or ""."""
+    if name in RESERVED:
+        return f"{name!r} is reserved"
+    if not AGENT_NAME.match(name):
+        return f"{name!r} cannot be an agent name — lower case letters, digits and hyphens only"
+    return ""
 
 
 def agent_dir(root: Path, agent: str) -> Path:
@@ -116,8 +129,8 @@ def phase_dirs(agent: Path) -> list[str]:
 def contained(base: Path, candidate: Path) -> bool:
     """Whether `candidate` stays inside `base` once `..` has had its say.
 
-    The rule `workspace` applies to a model file, for the same reason: the authoring agent and the
-    HTTP route must be refused in the same words, so both ask here. Resolved rather than compared
+    The rule `workspace` applies to a model file, for the same reason: `definition` asks it for the
+    agent chat and the HTTP routes alike. Resolved rather than compared
     as text, because `agents/a/../../etc` is inside nothing until it is normalised.
     """
     try:
@@ -132,7 +145,7 @@ def writable(path: str) -> str:
 
     An Agent's folder holds two unrelated things: the definition, which people and the authoring
     agent edit, and everything a Run produced, which is a record. This is the line between them,
-    kept here so the authoring agent and the HTTP route are refused in the same words — the rule
+    asked by `definition` for the agent chat and the routes alike — the rule
     `workspace` applies to `cubes/<key>/*.yml` and `views/<key>/*.yml`, for the reason it applies
     it.
 

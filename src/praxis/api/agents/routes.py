@@ -15,8 +15,8 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from ...agents import authoring, contract, layout, revise, runner, state, structure
 from ...agents import chat as agent_chat
+from ...agents import contract, definition, layout, revise, runner, state, structure
 from ...core import refs, transcript
 from ..support import state as app_state
 from ..support.preview import FilePreview
@@ -28,8 +28,10 @@ router = APIRouter(prefix="/api/agents")
 # agent can never be named in a way that swallows the chat surface.
 chats = APIRouter(prefix="/api/agents/chats")
 
-# `chats` is a path segment under this prefix, so it cannot also be an agent's folder name.
-RESERVED = frozenset({"chats"})
+
+def gone_from(request: Request) -> definition.Gone:
+    """`definition`'s question about a ref, asked through the app's own store session."""
+    return lambda ref: app_state.gone(request.app, ref)
 
 
 # --- the agent ----------------------------------------------------------------
@@ -42,17 +44,10 @@ async def list_agents() -> list[dict]:
 
 @router.post("")
 async def create_agent(body: dto.NewAgent) -> dict:
-    if not layout.AGENT_NAME.match(body.name):
-        raise HTTPException(400, "an agent name is lower case letters, digits and hyphens")
-    if body.name in RESERVED:
-        raise HTTPException(400, f"{body.name!r} is reserved")
-    directory = layout.agent_dir(runner.root(), body.name)
-    if directory.exists():
-        raise HTTPException(409, f"{body.name} already exists")
-    # Scaffolded through `authoring`, which is where what a new Agent *is* lives. The route had
-    # its own copy for an hour and the two already disagreed about the opening line of CONTEXT.md.
-    authoring.scaffold(
-        runner.root(), body.name, body.title, await refs.pinned(body.ref), body.description
+    controller.answered(
+        definition.create(
+            runner.root(), body.name, body.title, await refs.pinned(body.ref), body.description
+        )
     )
     return agent_chat.summary(body.name)
 
@@ -77,34 +72,25 @@ async def read_agent(agent: str) -> dict:
 
 @router.get("/{agent}/files")
 async def list_files(agent: str) -> list[str]:
-    return controller.definition_files(controller.agent_or_404(agent))
+    return definition.files(controller.agent_or_404(agent))
 
 
 @router.get("/{agent}/files/{path:path}", response_class=PlainTextResponse)
 async def read_file(agent: str, path: str) -> str:
-    directory = controller.agent_or_404(agent)
-    if refusal := layout.writable(path):
-        raise HTTPException(400, refusal)
-    target = directory / path
-    if not layout.contained(directory, target) or not target.is_file():
-        raise HTTPException(404, f"{path} is not there")
-    return target.read_text(errors="replace")
+    return controller.answered(definition.read(controller.agent_or_404(agent), path))
 
 
 @router.put("/{agent}/files/{path:path}", response_model=dto.Written)
 async def write_file(agent: str, path: str, body: dto.FileBody, request: Request) -> dict:
     directory = controller.agent_or_404(agent)
-    # The rule the agent chat is refused by: an Agent leaves its ref only once that is deleted.
-    moved = revise.moved_ref(directory, body.text) if path == layout.AGENT_YML else None
-    if moved is not None and not await app_state.gone(request.app, moved[0]):
-        raise HTTPException(409, revise.ref_refusal(moved))
-    return controller.write_file(directory, path, body.text)
+    return await controller.write_file(directory, path, body.text, gone_from(request))
 
 
 @router.patch("/{agent}/phases/{dir_name}", response_model=dto.Written)
-async def revise_phase(agent: str, dir_name: str, body: revise.Change) -> dict:
+async def revise_phase(agent: str, dir_name: str, body: revise.Change, request: Request) -> dict:
     """Connect files to a phase — a connector drawn on the canvas — keeping the rest of its file."""
-    return controller.revise_phase(controller.agent_or_404(agent), dir_name, body)
+    directory = controller.agent_or_404(agent)
+    return await controller.revise_phase(directory, dir_name, body, gone_from(request))
 
 
 @router.post("/{agent}/structure/proposal", response_model=structure.Proposal)
