@@ -1018,12 +1018,20 @@ async def test_an_agent_moves_only_once_its_ref_is_gone(api, monkeypatch, cube):
     assert "ref: sales" in agent_yml.read_text()
 
 
-async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(api, monkeypatch, cube):
+async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(
+    api, monkeypatch, opening
+):
     """Writing agent.yml is refused by the rule the move route keeps: a new description goes
-    through, a new `ref:` only once the old ref is deleted."""
-    from praxis.agents import runner
-    from praxis.api.support import state
+    through, a new `ref:` only once the store says the old ref is deleted."""
+    from praxis.agents import definition, runner
 
+    deleted: set[str] = set()
+
+    class Store:
+        async def gone(self, ref):
+            return ref in deleted
+
+    monkeypatch.setattr(definition, "open_store", opening(Store()))
     await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
     agent_yml = runner.root() / "weekly" / "agent.yml"
     described = await api.put(
@@ -1037,7 +1045,7 @@ async def test_the_file_editor_cannot_move_an_agent_off_a_ref_that_exists(api, m
     assert moved.status_code == 409 and "`main`" in moved.json()["detail"]
     assert "ref: main" in agent_yml.read_text()
 
-    monkeypatch.setattr(state, "cube", refusing("main", cube))
+    deleted.add("main")
     rescued = await api.put(
         "/api/agents/weekly/files/agent.yml", json={"text": "title: Weekly\nref: sales\n"}
     )
@@ -1513,6 +1521,19 @@ async def test_an_agent_name_that_would_shadow_the_chat_surface_is_refused(api):
     await api.post("/api/agents", json={"name": "weekly", "title": "x"})
     again = await api.post("/api/agents", json={"name": "weekly", "title": "x"})
     assert again.status_code == 409
+
+
+async def test_a_definition_file_linked_out_of_the_agent_is_not_there(api, tmp_path_factory):
+    """The route reads through `definition`, which resolves a symlink before it trusts a path."""
+    from praxis.agents import runner
+
+    await api.post("/api/agents", json={"name": "weekly", "title": "Weekly"})
+    outside = tmp_path_factory.mktemp("elsewhere") / "secret.txt"
+    outside.write_text("not the agent's")
+    (runner.root() / "weekly" / "_config" / "voice.md").symlink_to(outside)
+    read = await api.get("/api/agents/weekly/files/_config/voice.md")
+    assert read.status_code == 404
+    assert (await api.get("/api/agents/weekly/files/runs/r1/run.json")).status_code == 400
 
 
 async def test_writing_a_phase_reports_whether_the_agent_still_runs(api):

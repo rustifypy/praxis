@@ -19,8 +19,9 @@ this page is how it runs.
 An Agent names one ref, `ref:` in `agent.yml`, required — the ref every Run reads and every
 prepared query is checked against. A Run records it in `run.json` when it begins (`state.begin`),
 so no Phase reads another ref than the first. Both writers of `agent.yml`, the agent chat and the
-file route, refuse a changed `ref:` (`revise.moved_ref`) unless the ref was deleted, the same
-rule as choosing another on the Agent's page.
+file route, write through `agents/definition.py`, which refuses a changed `ref:`
+(`revise.moved_ref`) unless the store says the ref was deleted (`ModelStore.gone`), the same rule
+as choosing another on the Agent's page.
 
 ```mermaid
 stateDiagram-v2
@@ -88,9 +89,10 @@ order cannot change now).
 
 ```mermaid
 flowchart LR
-    C["Agent chat<br/>write_agent_file · delete_agent_file"] --> F[("agents/&lt;name&gt;/<br/>the folder")]
-    D["Canvas gestures<br/>draw a connector · drag a block · +"] --> R["revise.py · structure.py"] --> F
-    E["Files tab<br/>hand edits"] --> F
+    C["Agent chat<br/>write_agent_file · delete_agent_file"] --> W["definition.py<br/>every refusal, once"] --> F[("agents/&lt;name&gt;/<br/>the folder")]
+    E["Files tab<br/>hand edits"] --> W
+    D["Canvas gestures<br/>draw a connector · drag a block · +"] --> R["revise.py"] --> W
+    D --> S["structure.py"] --> F
     F --> L["contract.load"] --> G["canvas.graph"] --> V["Canvas and block card<br/>(read-only)"]
 ```
 

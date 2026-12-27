@@ -9,8 +9,8 @@ exception is deliberate and this docstring is where it is written down.
 The tools are file tools, not builders. There is no `create_phase(name, kind, tools)`: an Agent is
 its folder, and a structured tool would become the real interface with the files as its output —
 the two would drift the first time somebody hand-edited one. What keeps that honest is that every
-write is validated the same way a route's write is, and the agent is told what is wrong in the
-same words.
+write goes through `definition`, as a route's does, so the agent is refused for the same things in
+the same words.
 
 Two tools read the data model, never data: `search_model` and `check_query`. They exist for a
 Phase's prepared queries — written when the Agent is, so a Run does not search for its data each
@@ -31,7 +31,7 @@ from ..llm_turn.tools.trace import end, start
 from ..modelstore import gate
 from ..modelstore.client import StoreError, open_store
 from ..modelstore.shape import columns_of
-from . import contract, layout, revise, runner, state
+from . import contract, definition, layout, runner, state
 
 
 @dataclass
@@ -53,30 +53,6 @@ class AgentContext:
     @property
     def directory(self) -> Path:
         return layout.agent_dir(self.root, self.name)
-
-
-def scaffold(root: Path, name: str, title: str, ref: str, description: str = "") -> Path:
-    """The folders and two files a new Agent starts as.
-
-    One function for the tool and the route both, because what a new Agent *is* is one rule. The
-    two spellings of it drifted within an hour of existing — the route's version wrote a different
-    `CONTEXT.md` opening line than the agent's did.
-
-    No phases: an Agent with an invented `01_something` would be a guess at the work, and the whole
-    point of the authoring conversation is to ask instead. `ref` is the one it was made on, by
-    name: never blank, so moving the default never moves it.
-    """
-    directory = layout.agent_dir(root, name)
-    (directory / layout.PHASES).mkdir(parents=True)
-    (directory / layout.CONFIG).mkdir(exist_ok=True)
-    (directory / layout.AGENT_YML).write_text(
-        f"title: {title}\n"
-        + (f"description: {description}\n" if description else "")
-        + f"ref: {ref}\n"
-    )
-    opening = description or "What this agent is for, and how its phases fit."
-    (directory / layout.CONTEXT_MD).write_text(f"# {title}\n\n{opening}\n")
-    return directory
 
 
 def clock_relative(query: dict) -> list[str]:
@@ -140,16 +116,13 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := scoped():
             end("read_agent_file", False, errors=[refusal])
             return refusal
-        if refusal := layout.writable(path):
-            end("read_agent_file", False, errors=[refusal])
-            return refusal
-        target = context.directory / path
-        if not target.is_file():
-            end("read_agent_file", False, errors=["not there"])
-            return f"{path} is not there. `list_agent_files` shows what is."
-        text = target.read_text(errors="replace")
-        end("read_agent_file", True, note=f"{len(text)} characters")
-        return text
+        found = definition.read(context.directory, path)
+        if isinstance(found, definition.Refusal):
+            end("read_agent_file", False, errors=[found.reason])
+            hint = " `list_agent_files` shows what is." if found.kind == "missing" else ""
+            return f"{found.reason}.{hint}"
+        end("read_agent_file", True, note=f"{len(found)} characters")
+        return found
 
     @tool
     def list_agent_files() -> str:
@@ -158,28 +131,9 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := scoped():
             end("list_agent_files", False, errors=[refusal])
             return refusal
-        found = sorted(
-            str(p.relative_to(context.directory))
-            for p in context.directory.rglob("*")
-            if p.is_file() and not layout.writable(str(p.relative_to(context.directory)))
-        )
+        found = definition.files(context.directory)
         end("list_agent_files", True, note=f"{len(found)} files")
         return "\n".join(f"- {path}" for path in found) or "(this agent has no files yet)"
-
-    async def leaves_ref(path: str, text: str) -> str:
-        """Why writing `text` to `path` would move this Agent off a ref that still exists, or ""."""
-        moved = revise.moved_ref(context.directory, text) if path == layout.AGENT_YML else None
-        if moved is None:
-            return ""
-        try:
-            async with await open_store() as store:
-                await store.rev(moved[0])
-        except StoreError as exc:
-            if exc.missing:
-                return ""
-        except httpx.RequestError:
-            pass
-        return revise.ref_refusal(moved)
 
     @tool
     async def write_agent_file(path: str, text: str) -> str:
@@ -192,22 +146,10 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := scoped():
             end("write_agent_file", False, errors=[refusal])
             return refusal
-        if refusal := layout.writable(path):
-            end("write_agent_file", False, errors=[refusal])
-            return refusal
-        target = context.directory / path
-        # Checked even though `writable` refused `..` already: the string rule and the resolved
-        # path are two different questions, and a symlink inside the folder answers them
-        # differently.
-        if not layout.contained(context.directory, target):
-            end("write_agent_file", False, errors=["outside the agent"])
-            return f"{path} resolves outside the agent folder."
-        if refusal := await leaves_ref(path, text):
-            end("write_agent_file", False, errors=["another ref"])
-            return refusal
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
-        _, report = contract.load(context.directory)
+        report = await definition.write(context.directory, path, text)
+        if isinstance(report, definition.Refusal):
+            end("write_agent_file", False, errors=[report.reason])
+            return report.reason
         end("write_agent_file", report.ok, note=f"{path}, {len(text)} characters")
         return f"Wrote {path}.\n\n{said(report)}"
 
@@ -218,23 +160,10 @@ def build_agent_tools(context: AgentContext) -> list:
         if refusal := scoped():
             end("delete_agent_file", False, errors=[refusal])
             return refusal
-        if refusal := layout.writable(path):
-            end("delete_agent_file", False, errors=[refusal])
-            return refusal
-        # Every Agent has one, and one rewritten from nothing would name any ref it liked.
-        if path == layout.AGENT_YML:
-            end("delete_agent_file", False, errors=["agent.yml"])
-            return f"{path} is what makes this an agent, so it is rewritten, never deleted."
-        target = context.directory / path
-        if not target.is_file():
-            end("delete_agent_file", False, errors=["not there"])
-            return f"{path} is not there, so nothing was deleted."
-        target.unlink()
-        # The folder goes too when it empties, because an empty `NN_name/` is a phase with no
-        # contract and `contract.load` would refuse the whole agent for it.
-        if not any(target.parent.iterdir()):
-            target.parent.rmdir()
-        _, report = contract.load(context.directory)
+        report = definition.delete(context.directory, path)
+        if isinstance(report, definition.Refusal):
+            end("delete_agent_file", False, errors=[report.reason])
+            return f"{report.reason}."
         end("delete_agent_file", True, note=path)
         return f"Deleted {path}.\n\n{said(report)}"
 
@@ -245,18 +174,14 @@ def build_agent_tools(context: AgentContext) -> list:
         `name` is the folder's name and the agent's identity: lower case, digits and hyphens.
         """
         start("create_agent", name)
-        if not layout.AGENT_NAME.match(name):
-            end("create_agent", False, errors=["bad name"])
-            return (
-                f"{name!r} cannot be an agent name — lower case letters, digits and hyphens only."
-            )
-        directory = layout.agent_dir(context.root, name)
-        if directory.exists():
-            end("create_agent", False, errors=["exists"])
-            return f"{name} already exists. Read it with `list_agent_files` before changing it."
         # On this chat's ref, written down by name: what a chat makes is on the chat's ref.
         ref = context.ref or await refs.default()
-        scaffold(context.root, name, title, ref, description)
+        made = definition.create(context.root, name, title, ref, description)
+        if isinstance(made, definition.Refusal):
+            end("create_agent", False, errors=[made.reason])
+            if made.kind == "conflict":
+                return f"{made.reason}. Read it with `list_agent_files` before changing it."
+            return f"{made.reason}."
         context.name = name
         end("create_agent", True, note=name)
         return (

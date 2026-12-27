@@ -280,7 +280,8 @@ and reusing it would name two different things.
 **Agent**:
 The folder defining one AI agent's pipeline: its numbered **Phases**, the prose instructing each, and the
 reference material they share. The folder *is* the definition — nothing else describes an Agent,
-and editing the files is how an Agent is changed.
+and editing the files is how an Agent is changed. Those files are written in one place,
+`agents/definition`, whoever writes them: the agent chat or a person in **Files**.
 _Avoid_: pipeline — that is the model build (`/api/onboarding/pipeline`); workspace — that is a
 **Draft**'s tree; workflow
 

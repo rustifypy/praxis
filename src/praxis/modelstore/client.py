@@ -316,6 +316,20 @@ class ModelStore:
         finally:
             forget(self._root, name)
 
+    async def gone(self, ref: str) -> bool:
+        """Whether the store says it no longer has `ref`. Blank means the default, which always
+        resolves, so it is never gone. A store that does not answer has not said so: False, which
+        is what keeps anything waiting on a deleted ref from moving on a guess."""
+        if not ref:
+            return False
+        try:
+            await self.resolve(ref)
+        except StoreError as exc:
+            return exc.missing
+        except httpx.RequestError:
+            return False
+        return False
+
     async def rev(self, ref: str) -> int:
         return int((await self._send("GET", f"/refs/{ref}")).json()["rev"])
 
